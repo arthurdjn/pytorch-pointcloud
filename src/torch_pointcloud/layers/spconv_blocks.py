@@ -1,5 +1,6 @@
 """Sparse convolution blocks: submanifold, strided, transposed, and residual variants."""
 
+from collections import OrderedDict
 from typing import TYPE_CHECKING, Any, Callable, Dict, Optional, Tuple, Union
 
 import torch
@@ -274,18 +275,19 @@ class StridedSparseConvTranspose3d(SparseConvTranspose3d):
 class SparseConvBlock(SparseSequential):
     r"""Sparse 3D convolution followed by normalization and activation.
 
-    A `subm` (submanifold), `spconv` (regular, optionally strided), or `inverseconv` convolution over a
-    `SparseConvTensor`, followed by normalization and activation on the features. As a `SparseSequential`
-    subclass it drops directly into the sparse voxel backbones' convolution stacks.
+    A `subm` (submanifold), `spconv` (regular, optionally strided), `inverseconv` or `transposeconv` (transposed,
+    generating the output voxels of every input voxel's window) convolution over a `SparseConvTensor`, followed by
+    normalization and activation on the features. As a `SparseSequential` subclass it drops directly into the
+    sparse voxel backbones' convolution stacks.
 
     Args:
         in_channels: Number of input channels.
         out_channels: Number of output channels.
         kernel_size: Convolution kernel size.
-        stride: Convolution stride (used by `spconv`).
-        padding: Convolution padding (used by `spconv`).
+        stride: Convolution stride (used by `spconv` and `transposeconv`).
+        padding: Convolution padding (used by `spconv` and `transposeconv`).
         indice_key: spconv index key for the convolution.
-        conv_type: One of `subm`, `spconv`, or `inverseconv`.
+        conv_type: One of `subm`, `spconv`, `inverseconv`, or `transposeconv`.
         norm: Normalization passed to `create_norm`.
         norm_kwargs: Extra keyword arguments for the normalization (e.g. `eps`, `momentum`).
         act: Activation passed to `create_act`.
@@ -300,7 +302,7 @@ class SparseConvBlock(SparseSequential):
         *,
         stride: Union[int, Tuple[int, ...]] = 1,
         padding: Union[int, Tuple[int, ...]] = 0,
-        indice_key: str,
+        indice_key: Optional[str],
         conv_type: str = "subm",
         norm: Union[str, Callable, None] = "batch_norm",
         norm_kwargs: Optional[Dict[str, Any]] = None,
@@ -321,8 +323,20 @@ class SparseConvBlock(SparseSequential):
             )
         elif conv_type == "inverseconv":
             conv = spconv.SparseInverseConv3d(in_channels, out_channels, kernel_size, bias=False, indice_key=indice_key)
+        elif conv_type == "transposeconv":
+            conv = spconv.SparseConvTranspose3d(
+                in_channels,
+                out_channels,
+                kernel_size,
+                stride=stride,
+                padding=padding,
+                bias=False,
+                indice_key=indice_key,
+            )
         else:
-            raise ValueError(f"Unknown conv_type {conv_type!r}. Expected 'subm', 'spconv', or 'inverseconv'.")
+            raise ValueError(
+                f"Unknown conv_type {conv_type!r}. Expected 'subm', 'spconv', 'inverseconv', or 'transposeconv'."
+            )
 
         super().__init__(
             conv,
@@ -384,16 +398,19 @@ class SparseResidualBlock(SparseModule):
 
 
 class SparseBasicBlock(SparseModule):
-    r"""Residual block of two submanifold sparse convolutions: conv, norm, act, conv, norm, add the input, act.
+    r"""Residual block of two sparse convolutions: conv, norm, act, conv, norm, add the input, act.
 
-    A pointwise submanifold convolution projects the skip connection when the channel count changes.
+    Both convolutions are submanifold, except a strided first one (`stride` above $1$), a `StridedSparseConv3d` onto
+    the parent voxels. A pointwise convolution and a normalization project the skip connection when the channel
+    count or the resolution changes (strided like the first convolution).
 
     Args:
         in_channels: Number of input channels.
         out_channels: Number of output channels.
-        kernel_size: Kernel size of the two submanifold convolutions.
-        bias: Whether the two submanifold convolutions carry a bias.
-        indice_key: spconv index key shared by the two submanifold convolutions.
+        kernel_size: Kernel size of the two convolutions.
+        bias: Whether the two convolutions carry a bias.
+        indice_key: spconv index key shared by the submanifold convolutions.
+        stride: Stride of the first convolution and the skip projection.
         act: Activation passed to `create_act`.
         act_kwargs: Extra keyword arguments for the activation.
         norm: Normalization passed to `create_norm`.
@@ -411,28 +428,43 @@ class SparseBasicBlock(SparseModule):
         act_kwargs: Optional[Dict[str, Any]] = None,
         norm: Union[str, Callable, None] = "batch_norm",
         norm_kwargs: Optional[Dict[str, Any]] = None,
+        stride: int = 1,
     ) -> None:
         super().__init__()
         act_kwargs = act_kwargs or {}
         norm_kwargs = norm_kwargs or {}
         padding = kernel_size // 2
 
-        if in_channels == out_channels:
+        if in_channels == out_channels and stride == 1:
             self.proj: nn.Module = spconv.SparseSequential(nn.Identity())
-        else:
+        elif stride == 1:
             self.proj = spconv.SparseSequential(
                 spconv.SubMConv3d(in_channels, out_channels, kernel_size=1, bias=False),
                 create_norm(norm, out_channels, **norm_kwargs) or nn.Identity(),
             )
+        else:
+            self.proj = spconv.SparseSequential(
+                StridedSparseConv3d(in_channels, out_channels, kernel_size=1, stride=stride),
+                create_norm(norm, out_channels, **norm_kwargs) or nn.Identity(),
+            )
 
-        self.conv1 = spconv.SubMConv3d(
-            in_channels,
-            out_channels,
-            kernel_size=kernel_size,
-            padding=padding,
-            bias=bias,
-            indice_key=indice_key,
-        )
+        if stride == 1:
+            self.conv1: nn.Module = spconv.SubMConv3d(
+                in_channels,
+                out_channels,
+                kernel_size=kernel_size,
+                padding=padding,
+                bias=bias,
+                indice_key=indice_key,
+            )
+        else:
+            self.conv1 = StridedSparseConv3d(
+                in_channels,
+                out_channels,
+                kernel_size=kernel_size,
+                stride=stride,
+                bias=bias,
+            )
         self.norm1 = create_norm(norm, out_channels, **norm_kwargs) or nn.Identity()
         self.conv2 = spconv.SubMConv3d(
             out_channels,
@@ -453,6 +485,59 @@ class SparseBasicBlock(SparseModule):
         out = out.replace_feature(self.norm2(out.features))
         out = out.replace_feature(self.act(out.features + self.proj(residual).features))
         return out
+
+
+class SparseBasicStage(SparseSequential):
+    r"""`SparseBasicBlock` residual blocks at one resolution, sharing one spconv index key.
+
+    The first block maps `in_channels` to `out_channels`, projecting its skip connection when they differ; the others
+    keep `out_channels`. The blocks are the children `block0`, `block1`, ...
+
+    Args:
+        in_channels: Number of input channels.
+        out_channels: Number of output channels.
+        depth: Number of residual blocks, at least $1$.
+        indice_key: spconv index key shared by the submanifold convolutions of the stage.
+        kernel_size: Kernel size of the submanifold convolutions.
+        act: Activation passed to `create_act`.
+        act_kwargs: Extra keyword arguments for the activation.
+        norm: Normalization passed to `create_norm`.
+        norm_kwargs: Extra keyword arguments for the normalization.
+    """
+
+    def __init__(
+        self,
+        in_channels: int,
+        out_channels: int,
+        depth: int,
+        *,
+        indice_key: str,
+        kernel_size: int = 3,
+        act: Union[str, Callable, None] = "relu",
+        act_kwargs: Optional[Dict[str, Any]] = None,
+        norm: Union[str, Callable, None] = "batch_norm",
+        norm_kwargs: Optional[Dict[str, Any]] = None,
+    ) -> None:
+        if depth < 1:
+            raise ValueError(f"`depth` must be at least 1, got {depth}.")
+
+        blocks = OrderedDict(
+            (
+                f"block{i}",
+                SparseBasicBlock(
+                    in_channels if i == 0 else out_channels,
+                    out_channels,
+                    kernel_size=kernel_size,
+                    indice_key=indice_key,
+                    act=act,
+                    act_kwargs=act_kwargs,
+                    norm=norm,
+                    norm_kwargs=norm_kwargs,
+                ),
+            )
+            for i in range(depth)
+        )
+        super().__init__(blocks)
 
 
 class SparseResNetBlock(SparseModule):
