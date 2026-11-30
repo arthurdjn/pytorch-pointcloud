@@ -722,8 +722,8 @@ def create_model(
 
     Registered weights load into the registered configuration, then an overridden `num_classes` rebuilds the head
     at its fresh initialization (`0` drops it). Other overrides (e.g. `in_channels`) keep the matching weights, and
-    the keys whose shape changed keep their initialization with a warning. Model keys missing from the checkpoint
-    raise.
+    the keys whose shape changed keep their initialization. Without an override, a key whose shape differs from the
+    model's is skipped with a warning. Model keys missing from the checkpoint raise.
 
     Args:
         name: Registered model name (see `list_models`).
@@ -774,6 +774,9 @@ def create_model(
     # Registered weights load into the registered head; an overridden `num_classes` rebuilds it afterwards.
     rebuild_head = pretrained and task not in ("detection", "pretraining") and "num_classes" in kwargs
     overrides = {key: value for key, value in kwargs.items() if key != "num_classes"} if rebuild_head else kwargs
+    # A checkpoint is expected to differ from the model where the caller changed a registered hparam (or
+    # gave one the entry leaves open, such as `in_channels`): those shape mismatches load quietly.
+    overridden = any(key not in entry["hparams"] or entry["hparams"][key] != value for key, value in overrides.items())
     try:
         model = entry["fn"](**{**entry["hparams"], **overrides})
     except ImportError as err:
@@ -829,7 +832,7 @@ def create_model(
         if "pretrained_filter_fn" in weights:
             state_dict = weights["pretrained_filter_fn"](state_dict, model)
 
-        load_state_dict(model, state_dict, source=", ".join(urls))
+        load_state_dict(model, state_dict, source=", ".join(urls), allow_weights_mismatch=overridden)
         if rebuild_head and model.num_classes != kwargs["num_classes"]:
             model.reset_classifier(kwargs["num_classes"])
     elif checkpoint_path is not None:
@@ -837,7 +840,7 @@ def create_model(
         if not path.exists():
             raise FileNotFoundError(f"Checkpoint not found at {path.as_posix()}.")
 
-        load_state_dict(model, read_state_dict(path), source=path.as_posix())
+        load_state_dict(model, read_state_dict(path), source=path.as_posix(), allow_weights_mismatch=overridden)
 
     if return_info:
         info: ModelInfoDict = {

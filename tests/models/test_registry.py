@@ -579,9 +579,9 @@ def test_create_model_pretrained_registered_num_classes_keeps_head(_register_pre
     assert torch.equal(model.fc.weight, state_dict["fc.weight"])
 
 
+@pytest.mark.filterwarnings("error::UserWarning")
 def test_create_model_pretrained_in_channels_override_keeps_fresh_stem(_register_pretrained_dummy: Path) -> None:
-    with pytest.warns(UserWarning, match=r": encoder\.weight \(checkpoint \(8, 3\), model \(8, 4\)\)\.$"):
-        model = create_model("dummy-pretrained.classification", task="classification", pretrained=True, in_channels=4)
+    model = create_model("dummy-pretrained.classification", task="classification", pretrained=True, in_channels=4)
     assert isinstance(model, DummyClassificationModel)
     assert model.encoder.weight.shape == (8, 4)
     state_dict = torch.load(_register_pretrained_dummy, weights_only=True)
@@ -696,6 +696,26 @@ def test_create_model_checkpoint_path(tmp_path: Path) -> None:
     model = create_model("dummy.classification", task="classification", checkpoint_path=checkpoint_path)
     assert isinstance(model, DummyClassificationModel)
     assert torch.equal(model.encoder.weight, reference.encoder.weight)
+
+
+def test_create_model_checkpoint_of_another_shape_warns_unless_hparams_are_overridden(tmp_path: Path) -> None:
+    checkpoint_path = tmp_path / "checkpoint.pt"
+    torch.save(DummyClassificationModel(in_channels=4).state_dict(), checkpoint_path)
+    # Nothing was asked that changes the model: weights that do not fit are a surprise.
+    with pytest.warns(UserWarning, match=r": encoder\.weight \(checkpoint \(8, 4\), model \(8, 3\)\)\.$"):
+        create_model("dummy.classification", task="classification", checkpoint_path=checkpoint_path)
+
+
+@pytest.mark.filterwarnings("error::UserWarning")
+def test_create_model_checkpoint_of_another_shape_is_quiet_when_hparams_are_overridden(tmp_path: Path) -> None:
+    reference = DummyClassificationModel(in_channels=4)
+    checkpoint_path = tmp_path / "checkpoint.pt"
+    torch.save(reference.state_dict(), checkpoint_path)
+    model = create_model("dummy.classification", task="classification", checkpoint_path=checkpoint_path, num_classes=7)
+    assert isinstance(model, DummyClassificationModel)
+    assert isinstance(model.fc, nn.Linear)
+    assert model.fc.weight.shape == (7, 8)
+    assert torch.equal(model.encoder.bias, reference.encoder.bias)
 
 
 def test_create_model_checkpoint_path_safetensors(tmp_path: Path) -> None:

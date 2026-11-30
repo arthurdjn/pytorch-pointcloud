@@ -95,13 +95,19 @@ def read_state_dict(path: PathLike) -> Dict[str, Any]:
     return state_dict
 
 
-def load_state_dict(model: nn.Module, state_dict: Dict[str, Any], source: str, strict: bool = True) -> None:
+def load_state_dict(
+    model: nn.Module,
+    state_dict: Dict[str, Any],
+    source: str,
+    strict: bool = True,
+    allow_weights_mismatch: bool = False,
+) -> None:
     """Load `state_dict` into `model`, keeping the initialization of the keys whose shapes do not match.
 
     Checkpoint keys absent from the model are ignored with a warning, keys with mismatched tensor shapes are
-    skipped with a warning and keep their fresh initialization (e.g. the stem after an `in_channels` override), and
-    model keys missing from the checkpoint raise. A checkpoint matching the model exactly loads completely, as with
-    a strict load. The model is left untouched when the load raises.
+    skipped with a warning and keep their fresh initialization, and model keys missing from the checkpoint raise. A
+    checkpoint matching the model exactly loads completely, as with a strict load. The model is left untouched when
+    the load raises.
 
     Args:
         model: Module to load the parameters into.
@@ -110,6 +116,10 @@ def load_state_dict(model: nn.Module, state_dict: Dict[str, Any], source: str, s
         strict: Raise when the checkpoint is missing model keys. Pass `False` to warm-start from a partial
             checkpoint (e.g. a backbone-only or pretraining export): missing keys warn and keep their fresh
             initialization.
+        allow_weights_mismatch: Pass `True` when the model was built with other hyperparameters than the checkpoint
+            (e.g. an `in_channels` override): the keys whose shapes then differ are skipped without a warning. A
+            key with as many elements as the model's in another shape still warns: it is the same weight stored
+            in another layout, which no hyperparameter produces.
 
     Raises:
         RuntimeError: If the checkpoint shares no key with the model (e.g. every key carries the prefix of a module
@@ -148,10 +158,15 @@ def load_state_dict(model: nn.Module, state_dict: Dict[str, Any], source: str, s
             f"Ignoring checkpoint keys from {source!r} absent from the model: {', '.join(unexpected)}.",
             stacklevel=2,
         )
-    if mismatched:
+    # A hyperparameter that differs changes the number of elements of the keys it affects; the same number of
+    # elements in another shape is a weight stored in another layout.
+    reported = [
+        key for key in mismatched if not allow_weights_mismatch or state_dict[key].numel() == model_state[key].numel()
+    ]
+    if reported:
         shapes = (
             f"{key} (checkpoint {tuple(state_dict[key].shape)}, model {tuple(model_state[key].shape)})"
-            for key in mismatched
+            for key in reported
         )
         warnings.warn(
             f"Skipping checkpoint keys from {source!r} with mismatched shapes, keeping their initialization: "
