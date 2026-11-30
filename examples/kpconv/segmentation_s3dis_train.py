@@ -39,9 +39,8 @@ SPHERES_PER_EPOCH = 500 * 6  # epoch_steps x batch_num
 VAL_SPHERES = 50 * 6  # validation_size x batch_num
 POINT_KEYS = [DataKeys.POS, DataKeys.COLOR, DataKeys.SEGMENT]
 
-# Features = ones + rgb + z of the (augmented) sphere.
+# Features = ones + rgb + height above the lowest point of the room.
 FEATURE_TRANSFORMS = [
-    T.Slice(keys=DataKeys.POS, start=2, stop=3, dim=1, dst_keys="height"),
     T.OnesLike(keys="height", dst_keys="ones"),
     T.Cat(keys=["ones", DataKeys.COLOR, "height"], dst_key=DataKeys.X),
 ]
@@ -60,7 +59,9 @@ def main() -> None:
     num_train, num_val = len(train_loader.sampler), len(val_loader.sampler)  # type: ignore[arg-type]
     print(f"Training {args.model!r} (radius {args.radius}) on {num_train} spheres per epoch, validating on {num_val}.")
     output: Optional[Path] = Path(args.output) if args.output else None
-    best_loss = float("inf")
+    if output is not None:
+        output.mkdir(parents=True, exist_ok=True)
+    best_miou = float("-inf")
     for epoch in range(args.epochs):
         loss = train_one_epoch(
             model, criterion, regularizer, optimizer, train_loader, args.device, args.grad_clip_value
@@ -70,15 +71,14 @@ def main() -> None:
         print(f"Epoch {epoch + 1}/{args.epochs}  lr={lr:.2e}  train/loss {loss:.4f}")
 
         if (epoch + 1) % args.eval_every == 0 or epoch + 1 == args.epochs:
-            val = evaluate(model, val_loader, args.device)
+            val = evaluate(model, val_loader, args.device, seed=args.seed)
             print("  " + " | ".join(f"val/{key} {value * 100:.2f}" for key, value in val.items()))
+            if output is not None and val["mIoU"] > best_miou:
+                best_miou = val["mIoU"]
+                torch.save(model.state_dict(), output / "best.pt")
 
         if output is not None:
-            output.mkdir(parents=True, exist_ok=True)
             torch.save(model.state_dict(), output / "last.pt")
-            if loss < best_loss:
-                best_loss = loss
-                torch.save(model.state_dict(), output / "best.pt")
 
 
 def parse_args() -> Namespace:
@@ -94,6 +94,7 @@ def parse_args() -> Namespace:
     parser.add_argument("--batch-size", default=6, type=int)
     parser.add_argument("--lr", default=1e-2, type=float)
     parser.add_argument("--momentum", default=0.98, type=float)
+    parser.add_argument("--weight-decay", default=1e-3, type=float)
     parser.add_argument("--lr-decay", default=0.1 ** (1 / 150), type=float, help="Learning-rate factor per epoch.")
     parser.add_argument("--grad-clip-value", default=100.0, type=float)
     parser.add_argument("--num-workers", default=NUM_WORKERS, type=int)
@@ -124,10 +125,11 @@ def configure_train_transform(args: Namespace) -> T.Transform:
                 method="grid",
             ),
             T.Scale(keys=DataKeys.COLOR, scale=1.0 / 255),
+            T.AxisMinOffset(keys=DataKeys.POS, dst_keys="height", axis=2),
             T.SphereCrop(
                 pos_key=DataKeys.POS,
                 radius=args.radius,
-                keys=[DataKeys.COLOR, DataKeys.SEGMENT],
+                keys=[DataKeys.COLOR, DataKeys.SEGMENT, "height"],
                 center="random_point",
                 dst_center_key="center",
                 seed=None,
@@ -144,7 +146,7 @@ def configure_train_transform(args: Namespace) -> T.Transform:
 
 
 def configure_val_transform(args: Namespace) -> T.Transform:
-    # The validation spheres are drawn from a fixed seed, so every validation scores the same spheres.
+    # `evaluate` restarts the random draws from `--seed`, so every validation scores the same spheres.
     return T.Compose(
         [
             T.KeepItems(keys=POINT_KEYS),
@@ -157,13 +159,13 @@ def configure_val_transform(args: Namespace) -> T.Transform:
                 method="grid",
             ),
             T.Scale(keys=DataKeys.COLOR, scale=1.0 / 255),
+            T.AxisMinOffset(keys=DataKeys.POS, dst_keys="height", axis=2),
             T.SphereCrop(
                 pos_key=DataKeys.POS,
                 radius=args.radius,
-                keys=[DataKeys.COLOR, DataKeys.SEGMENT],
+                keys=[DataKeys.COLOR, DataKeys.SEGMENT, "height"],
                 center="random_point",
                 dst_center_key="center",
-                seed=0,
             ),
             T.SubtractItems(keys=DataKeys.POS, sub_keys="center"),
             *FEATURE_TRANSFORMS,
@@ -221,7 +223,11 @@ def configure_model(args: Namespace) -> nn.Module:
 
 
 def configure_optimizers(args: Namespace, model: nn.Module) -> tuple[Optimizer, LRScheduler]:
-    groups = generate_param_groups(model, overrides=[dict(keyword="offset", lr=args.lr * 0.1)])  # deform_lr_factor
+    groups = generate_param_groups(
+        model,
+        weight_decay=args.weight_decay,
+        overrides=[dict(keyword="offset", lr=args.lr * 0.1)],  # deform_lr_factor
+    )
     optimizer = torch.optim.SGD(groups, lr=args.lr, momentum=args.momentum)
 
     # Stepped once per epoch: lr x 0.1^(1/150) per epoch.
@@ -263,7 +269,9 @@ def train_one_epoch(
 
 
 @torch.no_grad()
-def evaluate(model: nn.Module, loader: DataLoader, device: str) -> dict[str, float]:
+@torch.random.fork_rng()
+def evaluate(model: nn.Module, loader: DataLoader, device: str, seed: int) -> dict[str, float]:
+    torch.manual_seed(seed)
     model.eval()
     confusion = torch.zeros(NUM_CLASSES, NUM_CLASSES, dtype=torch.long, device=device)
     for data in tqdm(loader, desc="Evaluating", leave=False):

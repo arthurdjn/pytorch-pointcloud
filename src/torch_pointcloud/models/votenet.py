@@ -137,6 +137,9 @@ class VoteNetBackbone(nn.Module):
         self.out_channels = in_channels
 
     def forward(self, x: Tensor, pos: Tensor, batch: Tensor) -> Tuple[Tensor, Tensor, Tensor, Tensor]:
+        if pos.size(0) == 0:
+            raise ValueError("`pos` has no points: the backbone needs at least one point per scene.")
+
         # Sample the first two SA blocks here so the seed indices can be traced to the input
         # (`seed_indices = idx1[idx2]`); deeper blocks sample internally as their indices are unused.
         head_idx: List[Tensor] = []
@@ -501,8 +504,14 @@ class VoteNetDetection(DetectionModel):
     def reset_classifier(self, num_classes: int) -> None:
         self.num_classes = num_classes
         self.proposal.num_classes = num_classes
-        out_dim = 2 + 3 + self.num_heading_bins * 2 + self.num_size_clusters * 4 + num_classes
-        self.proposal.mlp.lins[-1] = nn.Linear(self.proposal.aggr_dim, out_dim)
+        box_dim = 2 + 3 + self.num_heading_bins * 2 + self.num_size_clusters * 4
+        previous = self.proposal.mlp.lins[-1]
+        head = nn.Linear(self.proposal.aggr_dim, box_dim + num_classes)
+        # The class logits are the trailing rows.
+        with torch.no_grad():
+            head.weight[:box_dim] = previous.weight[:box_dim]
+            head.bias[:box_dim] = previous.bias[:box_dim]
+        self.proposal.mlp.lins[-1] = head.to(previous.weight.device)
 
     @property
     def num_features(self) -> int:
@@ -645,7 +654,7 @@ def votenet_fair_base_scannet(**hparams: Any) -> VoteNetDetection:
     weights=WeightsDict(
         url="hf://torch-pointcloud/votenet.scannet.mmdet3d/resolve/90a36939b3fdf32cead578d5efb0e509790621c8/model.safetensors",
         dataset="scannet",
-        metrics={"mAP@0.25": 62.02, "mAP@0.5": 39.94},
+        metrics={"mAP@0.25": 61.17, "mAP@0.5": 39.67},
         classes=SCANNET_DETECTION_CLASSES,
         author="mmdet3d",
         license="Apache-2.0",
@@ -744,7 +753,7 @@ def votenet_fair_base_sunrgbd(**hparams: Any) -> VoteNetDetection:
     weights=WeightsDict(
         url="hf://torch-pointcloud/votenet.sunrgbd.mmdet3d/resolve/2da0e116f276bc971fcfcf11ad5c0e390d55c69b/model.safetensors",
         dataset="sunrgbd",
-        metrics={"mAP@0.25": 59.80, "mAP@0.5": 36.87},
+        metrics={"mAP@0.25": 59.77, "mAP@0.5": 36.39},
         classes=SUNRGBD_CLASSES,
         author="mmdet3d",
         license="Apache-2.0",

@@ -11,6 +11,7 @@ import torch
 from safetensors.torch import save_file
 from torch import Tensor, nn
 
+import torch_pointcloud.transforms as T
 from torch_pointcloud.models import (
     ClassificationModel,
     ModelInfoDict,
@@ -369,7 +370,7 @@ def test_deprecated_model_stacks_one_decorator_per_former_name() -> None:
         with pytest.warns(
             FutureWarning,
             match=r"'dummy-former.classification' was renamed to 'dummy-renamed.classification' in 0.0.17; the former "
-            r"name will be removed in 0.1.0\.$",
+            r"name will be removed in a future release\.$",
         ):
             assert model_info("dummy-former.classification")["name"] == "dummy-renamed.classification"
         with pytest.warns(
@@ -798,6 +799,26 @@ def test_create_model_checkpoint_path(tmp_path: Path) -> None:
     assert torch.equal(model.encoder.weight, reference.encoder.weight)
 
 
+def test_create_model_checkpoint_of_another_shape_warns_unless_hparams_are_overridden(tmp_path: Path) -> None:
+    checkpoint_path = tmp_path / "checkpoint.pt"
+    torch.save(DummyClassificationModel(in_channels=4).state_dict(), checkpoint_path)
+    # Nothing was asked that changes the model: weights that do not fit are a surprise.
+    with pytest.warns(UserWarning, match=r": encoder\.weight \(checkpoint \(8, 4\), model \(8, 3\)\)\.$"):
+        create_model("dummy.classification", task="classification", checkpoint_path=checkpoint_path)
+
+
+@pytest.mark.filterwarnings("error::UserWarning")
+def test_create_model_checkpoint_of_another_shape_is_quiet_when_hparams_are_overridden(tmp_path: Path) -> None:
+    reference = DummyClassificationModel(in_channels=4)
+    checkpoint_path = tmp_path / "checkpoint.pt"
+    torch.save(reference.state_dict(), checkpoint_path)
+    model = create_model("dummy.classification", task="classification", checkpoint_path=checkpoint_path, num_classes=7)
+    assert isinstance(model, DummyClassificationModel)
+    assert isinstance(model.fc, nn.Linear)
+    assert model.fc.weight.shape == (7, 8)
+    assert torch.equal(model.encoder.bias, reference.encoder.bias)
+
+
 def test_create_model_checkpoint_path_safetensors(tmp_path: Path) -> None:
     reference = DummyClassificationModel()
     checkpoint_path = tmp_path / "checkpoint.safetensors"
@@ -944,6 +965,25 @@ def test_create_model_pretrained_download_failure_raises(tmp_path: Path, monkeyp
     assert not (tmp_path / "dummy-offline" / "main" / "model.pt").exists()
 
 
+def test_create_model_pretrained_unreadable_cached_weights_name_the_file(_register_pretrained_dummy: Path) -> None:
+    content = _register_pretrained_dummy.read_bytes()
+    _register_pretrained_dummy.write_bytes(content[: len(content) // 3])
+
+    with pytest.raises(RuntimeError, match="delete it and create the model again") as exc_info:
+        create_model("dummy-pretrained.classification", task="classification", pretrained=True)
+
+    assert _register_pretrained_dummy.as_posix() in str(exc_info.value)
+    assert exc_info.value.__cause__ is not None
+    assert _register_pretrained_dummy.read_bytes() == content[: len(content) // 3]
+
+
+def test_create_model_pretrained_cached_file_not_a_state_dict_raises(_register_pretrained_dummy: Path) -> None:
+    torch.save(torch.zeros(3), _register_pretrained_dummy)
+
+    with pytest.raises(ValueError, match="is not a state dict"):
+        create_model("dummy-pretrained.classification", task="classification", pretrained=True)
+
+
 def test_create_model_pretrained_gated_download_names_the_token(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -983,6 +1023,63 @@ def test_cache_path_is_keyed_by_revision() -> None:
 
 def test_model_info_matches_the_entry_of_create_model() -> None:
     _, built = create_model("pointnet.modelnet40", return_info=True)
-    assert model_info("pointnet.modelnet40") == built
+    info = model_info("pointnet.modelnet40")
+    assert repr(info["transform"]) == repr(built["transform"])
+    assert {**info, "transform": None} == {**built, "transform": None}
     with pytest.raises(ValueError, match="not registered"):
         model_info("not-a-model")
+
+
+def test_model_info_does_not_alias_the_registry() -> None:
+    info = model_info("pointnet.modelnet40.jiawei-ren")
+    assert info["weights"] is not None
+    metrics = dict(info["weights"]["metrics"])
+    info["weights"]["metrics"]["OA"] = -1.0
+    info["hparams"]["leaked"] = True
+
+    again = model_info("pointnet.modelnet40.jiawei-ren")
+    assert again["weights"] is not None
+    assert again["weights"]["metrics"] == metrics
+    assert "leaked" not in again["hparams"]
+
+    _, built = create_model("pointnet.modelnet40.jiawei-ren", return_info=True)
+    assert built["weights"] is not None
+    built["weights"]["metrics"]["OA"] = -1.0
+    assert model_info("pointnet.modelnet40.jiawei-ren")["weights"]["metrics"] == metrics  # type: ignore[index]
+
+
+def test_model_info_transform_does_not_alias_the_registry() -> None:
+    transform = model_info("pointnet.modelnet40")["transform"]
+    assert isinstance(transform, T.Compose)
+    transform.allow_missing_keys = True
+    assert transform({}) == {}
+
+    again = model_info("pointnet.modelnet40")["transform"]
+    assert again is not None
+    with pytest.raises(KeyError, match="pos"):
+        again({})
+
+
+def test_create_model_return_info_transform_does_not_alias_the_registry() -> None:
+    _, built = create_model("pointnet.modelnet40", return_info=True)
+    assert isinstance(built["transform"], T.Compose)
+    built["transform"].allow_missing_keys = True
+
+    _, again = create_model("pointnet.modelnet40", return_info=True)
+    assert again["transform"] is not None
+    with pytest.raises(KeyError, match="pos"):
+        again["transform"]({})
+
+
+def test_model_info_transform_wrapped_in_a_lenient_compose_stays_strict() -> None:
+    transform = model_info("pointnet.modelnet40")["transform"]
+    assert transform is not None
+    lenient = T.Compose([transform], allow_missing_keys=True)
+    assert lenient({}) == {}
+    with pytest.raises(KeyError, match="pos"):
+        transform({})
+
+    again = model_info("pointnet.modelnet40")["transform"]
+    assert again is not None
+    with pytest.raises(KeyError, match="pos"):
+        again({})

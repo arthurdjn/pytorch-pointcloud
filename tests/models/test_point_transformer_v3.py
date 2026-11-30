@@ -11,6 +11,7 @@ from torch_pointcloud.models.point_transformer_v3 import (
     PointTransformerV3Classification,
     PointTransformerV3Decoder,
     PointTransformerV3DecoderBlock,
+    PointTransformerV3Encoder,
     PointTransformerV3Segmentation,
     encoder_checkpoint_filter_fn,
     segmentation_checkpoint_filter_fn,
@@ -545,7 +546,7 @@ def test_pt_v3_segmentation_condition_is_keyword_only(
 def test_serialize_is_deprecated() -> None:
     grid = torch.tensor([[0, 0, 0], [1, 2, 3]], dtype=torch.long)
     batch = torch.zeros(2, dtype=torch.long)
-    with pytest.warns(FutureWarning, match="ops.serialization.serialize"):
+    with pytest.warns(FutureWarning, match="will be removed in a future release; use .*ops.serialization.serialize"):
         code, _, _ = serialize(grid, batch, orders=["hilbert"])
     assert torch.equal(code, serialization.serialize(grid, batch, orders=["hilbert"])[0])
 
@@ -716,3 +717,37 @@ def test_ptv3_per_condition_registration_lists_the_default_condition_classes(nam
     assert weights is not None and "classes" in weights
     index = list(hparams["pdnorm_conditions"]).index(hparams["condition"])
     assert len(weights["classes"]) == hparams["num_classes"][index]
+
+
+@pytest.mark.parametrize(
+    "extent, strides, batch_ids, num_points",
+    [
+        pytest.param(1, (2, 2), [0, 2], [1, 0, 1], id="no-sample-with-index-one"),
+        pytest.param(6, (4, 4), [0, 1], [1, 1], id="stride-larger-than-remaining-depth"),
+        pytest.param(6, (4, 4), [0], [1], id="single-sample"),
+        pytest.param(8, (2, 2), [0, 1], [8, 8], id="deep-enough-code"),
+    ],
+)
+def test_pt_v3_encoder_serialized_pooling_never_merges_samples(
+    extent: int,
+    strides: Tuple[int, ...],
+    batch_ids: List[int],
+    num_points: List[int],
+) -> None:
+    num_stages = len(strides) + 1
+    encoder = PointTransformerV3Encoder(
+        in_channels=3,
+        strides=strides,
+        encoder_depths=(0,) * num_stages,
+        encoder_channels=(8,) * num_stages,
+        encoder_num_heads=(2,) * num_stages,
+        encoder_patch_size=(4,) * num_stages,
+        norm="layer_norm",
+        stem_type="linear",
+    ).eval()
+    cells = torch.cartesian_prod(torch.arange(extent), torch.arange(extent), torch.arange(extent))
+    pos_grid = cells.repeat(len(batch_ids), 1)
+    batch = torch.tensor(batch_ids).repeat_interleave(cells.size(0))
+
+    _, _, pooled_batch = encoder(pos_grid.float(), pos_grid, batch)
+    assert pooled_batch.bincount().tolist() == num_points
