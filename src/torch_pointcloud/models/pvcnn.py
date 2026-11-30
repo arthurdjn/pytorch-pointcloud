@@ -717,11 +717,7 @@ class PVCNNPartSegmentation(PartSegmentationModel):
         return x if pre_logits else self.head(x)
 
     def forward(self, x: OptTensor, pos: Tensor, batch: Tensor, category: Tensor) -> Tensor:
-        if category.dim() != 2:
-            raise ValueError(
-                f"`category` must be one-hot of shape (B, num_categories), got shape {tuple(category.shape)}; "
-                "pass `F.one_hot(category, num_categories).float()` for category indices."
-            )
+        self.check_category(category)
 
         x, intermediates = self.forward_features(x, pos, batch, return_intermediates=True)
         x = self.forward_decoder(x, batch, category, intermediates)
@@ -766,7 +762,7 @@ def _pvcnn_s3dis_hparams(
     weights=WeightsDict(
         url="hf://torch-pointcloud/pvcnn.s3dis-area5.mit-han-lab/resolve/9a514893b0de83953715145f8a02f2ec48aa9558/model.safetensors",
         dataset="s3dis-area5",
-        metrics={"mIoU": 57.51, "OA": 86.58},
+        metrics={"mIoU": 57.50, "OA": 86.58},
         classes=S3DIS_CLASSES,
         author="mit-han-lab",
         license="MIT",

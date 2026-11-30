@@ -37,6 +37,7 @@ TILT = 180.0 / 64
 
 TRAIN_TRANSFORM = T.Compose(
     [
+        T.Scale(keys=DataKeys.POS, scale=0.5),  # RandomScale(scale=[0.5, 0.5])
         T.Relabel(keys=DataKeys.SEGMENT, labels=range(1, NUM_CLASSES + 1), default=-1),
         T.Divide(keys=DataKeys.COLOR, divisor=255.0),  # NormalizeColor; the chromatic ratios below are relative
         T.Shift(keys=DataKeys.POS, method="bbox", axes=[0, 1]),  # CenterShift(apply_z=True)
@@ -51,8 +52,8 @@ TRAIN_TRANSFORM = T.Compose(
         ),
         T.RandomScale(keys=DataKeys.POS, scale_range=(0.9, 1.1)),
         T.RandomFlip(keys=[DataKeys.POS, DataKeys.NORMAL], axes=(0, 1), p=0.5),
-        T.RandomJitter(keys=DataKeys.POS, sigma=0.005, clip=0.02),
-        T.RandomElasticDistortion(keys=DataKeys.POS, granularity=(0.2, 0.8), magnitude=(0.4, 1.6), p=1.0),
+        T.RandomJitter(keys=DataKeys.POS, sigma=0.0025, clip=0.01),
+        T.RandomElasticDistortion(keys=DataKeys.POS, granularity=(0.1, 0.4), magnitude=(0.2, 0.8), p=1.0),
         T.RandomColorAutoContrast(keys=DataKeys.COLOR, blend=None, p=0.2),
         T.RandomColorShift(keys=DataKeys.COLOR, shift_range=(-0.05, 0.05), p=0.95),  # ChromaticTranslation
         T.RandomJitter(keys=DataKeys.COLOR, sigma=0.05, clip=None, p=0.95),  # ChromaticJitter
@@ -81,6 +82,7 @@ TRAIN_TRANSFORM = T.Compose(
 
 VAL_TRANSFORM = T.Compose(
     [
+        T.Scale(keys=DataKeys.POS, scale=0.5),
         T.Relabel(keys=DataKeys.SEGMENT, labels=range(1, NUM_CLASSES + 1), default=-1),
         T.Divide(keys=DataKeys.COLOR, divisor=255.0),
         T.Shift(keys=DataKeys.POS, method="bbox", axes=[0, 1]),
@@ -116,7 +118,9 @@ def main() -> None:
     num_train, num_val = len(train_loader.dataset), len(val_loader.dataset)  # type: ignore[arg-type]
     print(f"Training the head of {args.model!r} on {num_train} scenes, validating on {num_val}.")
     output: Optional[Path] = Path(args.output) if args.output else None
-    best_loss = float("inf")
+    if output is not None:
+        output.mkdir(parents=True, exist_ok=True)
+    best_miou = float("-inf")
     for epoch in range(args.epochs):
         loss = train_one_epoch(model, criterion, optimizer, scheduler, train_loader, args.device, scaler)
         print(f"Epoch {epoch + 1}/{args.epochs}  lr={scheduler.get_last_lr()[0]:.2e}  train/loss {loss:.4f}")
@@ -124,13 +128,12 @@ def main() -> None:
         if (epoch + 1) % args.eval_every == 0 or epoch + 1 == args.epochs:
             val = evaluate(model, val_loader, args.device)
             print("  " + " | ".join(f"val/{key} {value * 100:.2f}" for key, value in val.items()))
+            if output is not None and val["mIoU"] > best_miou:
+                best_miou = val["mIoU"]
+                torch.save(model.state_dict(), output / "best.pt")
 
         if output is not None:
-            output.mkdir(parents=True, exist_ok=True)
             torch.save(model.state_dict(), output / "last.pt")
-            if loss < best_loss:
-                best_loss = loss
-                torch.save(model.state_dict(), output / "best.pt")
 
 
 def parse_args() -> Namespace:
