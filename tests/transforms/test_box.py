@@ -179,6 +179,15 @@ def test_instance_to_box_extents_class_and_drop() -> None:
     assert out["label"].dtype == torch.long
 
 
+def test_instance_to_box_writes_the_box_row_of_each_point() -> None:
+    pos = torch.tensor([[0.0, 0.0, 0.0], [1.0, 1.0, 1.0], [5.0, 5.0, 5.0], [9.0, 9.0, 9.0], [6.0, 5.0, 5.0]])
+    data = {"pos": pos, "instance": torch.tensor([3, 3, 7, 4, -1]), "segment": torch.tensor([2, 2, 5, -1, 5])}
+    out = T.InstanceToBox(dst_box_index_key=DataKeys.BOX_INDEX)(data)
+    assert out[DataKeys.BOX_INDEX].tolist() == [0, 0, 1, -1, -1]
+    assert out[DataKeys.BOX_INDEX].dtype == torch.long
+    assert torch.allclose(out["box"][out[DataKeys.BOX_INDEX][2], :3], pos[2])
+
+
 def test_instance_to_box_excludes_negative_instance_ids() -> None:
     # Unlabeled points (instance -1) span the scene; they must not form a giant box.
     pos = torch.tensor([[0.0, 0.0, 0.0], [10.0, 10.0, 10.0], [1.0, 1.0, 1.0], [2.0, 1.0, 1.0]])
@@ -195,6 +204,13 @@ def test_instance_to_box_all_ignored_is_empty() -> None:
     assert out["box"].shape == (0, 7)
     assert out["label"].shape == (0,)
     assert out["label"].dtype == torch.long
+
+
+def test_instance_to_box_without_boxes_gives_no_point_a_box_row() -> None:
+    data = {"pos": torch.rand(4, 3), "instance": torch.tensor([0, 0, 1, 1]), "segment": torch.tensor([-1, -1, -1, -1])}
+    out = T.InstanceToBox(dst_box_index_key=DataKeys.BOX_INDEX)(data)
+    assert out["box"].shape == (0, 7)
+    assert out[DataKeys.BOX_INDEX].tolist() == [-1, -1, -1, -1]
 
 
 def test_relabel_boxes_maps_drops_and_ignores() -> None:
@@ -244,6 +260,25 @@ def test_relabel_boxes_difficulty_to_ignore() -> None:
     )(data)
     assert out[DataKeys.LABEL].tolist() == [0, 0]
     assert out["ignore_mask"].tolist() == [False, True]
+
+
+def test_relabel_boxes_missing_label_key_raises_even_when_allowed() -> None:
+    data: Dict[str, Any] = {DataKeys.POS: torch.rand(4, 3)}
+    transform = T.RelabelBoxes(keys=(DataKeys.BOX, DataKeys.LABEL), mapping={0: 0}, allow_missing_keys=True)
+    with pytest.raises(KeyError, match="label"):
+        transform(data)
+
+
+def test_relabel_boxes_missing_ignore_field_allowed_skips_its_rule() -> None:
+    data: Dict[str, Any] = {DataKeys.BOX: torch.zeros(2, 7), DataKeys.LABEL: torch.tensor([0, 3])}
+    out = T.RelabelBoxes(
+        keys=(DataKeys.BOX, DataKeys.LABEL, DataKeys.OCCLUSION),
+        mapping={0: 0},
+        ignore_fields={DataKeys.OCCLUSION: (None, 1)},
+        allow_missing_keys=True,
+    )(data)
+    assert out[DataKeys.LABEL].tolist() == [0]
+    assert out["ignore_mask"].tolist() == [False]
 
 
 def _scene_with_boxes() -> Dict[str, Any]:
@@ -374,8 +409,94 @@ def test_paste_boxes_appends_the_attributes_of_the_pasted_objects() -> None:
         T.PasteBoxes(objects, num_samples={0: 2}, attribute_keys=DataKeys.OCCLUSION)
 
 
+def _object_on_free_ground() -> Dict[str, Tensor]:
+    return {
+        DataKeys.POS: torch.zeros(2, 3),
+        DataKeys.INTENSITY: torch.full((2, 1), 100.0),
+        DataKeys.BOX: torch.tensor([20.0, -5.0, 0.0, 2.0, 2.0, 2.0, 0.3]),
+        DataKeys.LABEL: torch.tensor(0),
+        DataKeys.VELOCITY: torch.tensor([20.0, 0.0]),
+    }
+
+
+@pytest.mark.parametrize(
+    "missing_key",
+    [
+        pytest.param(DataKeys.INTENSITY, id="feature"),
+        pytest.param(DataKeys.VELOCITY, id="attribute"),
+    ],
+)
+def test_paste_boxes_missing_optional_key_allowed_pastes_the_other_keys(missing_key: str) -> None:
+    scene = _scene_with_boxes()
+    scene[DataKeys.VELOCITY] = torch.tensor([[0.5, 0.0], [0.0, 0.5]])
+    del scene[missing_key]
+    transform = T.PasteBoxes(
+        [_object_on_free_ground()],
+        num_samples={0: 1},
+        keys=[DataKeys.POS, DataKeys.INTENSITY],
+        attribute_keys=DataKeys.VELOCITY,
+        count_existing=False,
+        allow_missing_keys=True,
+    )
+    out = transform(scene)
+
+    assert missing_key not in out
+    assert out[DataKeys.POS].shape[0] == 11 and out[DataKeys.BOX].shape[0] == 3
+    assert out[DataKeys.LABEL].tolist() == [0, 1, 0]
+
+
+@pytest.mark.parametrize(
+    "missing_key",
+    [
+        pytest.param(DataKeys.POS, id="pos"),
+        pytest.param(DataKeys.BOX, id="box"),
+        pytest.param(DataKeys.LABEL, id="label"),
+    ],
+)
+@pytest.mark.parametrize(
+    "allow_missing_keys",
+    [
+        pytest.param(False, id="strict"),
+        pytest.param(True, id="allowed"),
+    ],
+)
+def test_paste_boxes_missing_required_key_raises(missing_key: str, allow_missing_keys: bool) -> None:
+    scene = _scene_with_boxes()
+    del scene[missing_key]
+    transform = T.PasteBoxes(
+        [_object_on_free_ground()], num_samples={0: 1}, count_existing=False, allow_missing_keys=allow_missing_keys
+    )
+    with pytest.raises(KeyError, match=f"'{missing_key}'"):
+        transform(scene)
+
+
+def test_paste_boxes_missing_pos_raises_when_nothing_is_pasted() -> None:
+    scene = _scene_with_boxes()
+    del scene[DataKeys.POS]
+    transform = T.PasteBoxes([_object_on_free_ground()], num_samples={0: 0}, allow_missing_keys=True)
+    with pytest.raises(KeyError, match=f"'{DataKeys.POS}'"):
+        transform(scene)
+
+
 def test_flip_boxes_vertical_axis_keeps_velocity() -> None:
     boxes = torch.arange(1.0, 19.0).reshape(2, 9)
     flipped = F.flip_boxes(boxes, axis=2)
     assert torch.equal(flipped[:, 2], -boxes[:, 2])
     assert torch.equal(flipped[:, [0, 1, 3, 4, 5, 6, 7, 8]], boxes[:, [0, 1, 3, 4, 5, 6, 7, 8]])
+
+
+def test_paste_boxes_repr_summarizes_the_objects() -> None:
+    objects: list[Dict[str, Tensor]] = [
+        {
+            DataKeys.POS: torch.rand(300, 3),
+            DataKeys.BOX: torch.tensor([20.0, float(index), 0.0, 2.0, 2.0, 2.0, 0.0]),
+            DataKeys.LABEL: torch.tensor(index % 2),
+        }
+        for index in range(50)
+    ]
+    paste = T.PasteBoxes(objects, num_samples={0: 5, 1: 5})
+    text = repr(T.Compose([paste]))
+
+    assert "num_objects=50" in text
+    assert "num_samples={0: 5, 1: 5}" in text
+    assert "tensor(" not in text

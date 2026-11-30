@@ -1,13 +1,12 @@
-from typing import Dict
+from typing import Callable, Dict
 
 import pytest
 import torch
-from torch import Tensor
+from torch import Tensor, nn
 
 from torch_pointcloud.models.spunet import SparseUNetEncoder, SparseUNetSegmentation
-from torch_pointcloud.utils.imports import _CUDA_AVAILABLE, _SPCONV_AVAILABLE
+from torch_pointcloud.utils.imports import _SPCONV_AVAILABLE
 
-_REQUIRES_CUDA = pytest.mark.skipif(not _CUDA_AVAILABLE, reason="CUDA is not available")
 _REQUIRES_SPCONV = pytest.mark.skipif(not _SPCONV_AVAILABLE, reason="spconv is not installed")
 
 
@@ -18,16 +17,12 @@ def data() -> Dict[str, Tensor]:
     pos_grid = torch.randint(0, 64, (int(lengths.sum()), 3))
     x = torch.randn(int(lengths.sum()), 6)
     batch = torch.repeat_interleave(torch.arange(len(lengths)), lengths)
-    return dict(
-        x=x.cuda(),
-        pos_grid=pos_grid.cuda(),
-        batch=batch.cuda(),
-    )
+    return dict(x=x, pos_grid=pos_grid, batch=batch)
 
 
 @pytest.fixture
-def model_seg() -> SparseUNetSegmentation:
-    return SparseUNetSegmentation(
+def model_seg(spconv_to_device: Callable[[nn.Module, str], None]) -> SparseUNetSegmentation:
+    model = SparseUNetSegmentation(
         in_channels=6,
         num_classes=10,
         stem_channels=16,
@@ -42,26 +37,29 @@ def model_seg() -> SparseUNetSegmentation:
         act_kwargs=None,
         norm="batch_norm",
         norm_kwargs=None,
-    ).cuda()
+    )
+    spconv_to_device(model, "cpu")
+    return model
 
 
-@_REQUIRES_CUDA
 @_REQUIRES_SPCONV
 def test_spunet_segmentation_forward(model_seg: SparseUNetSegmentation, data: Dict[str, Tensor]) -> None:
     logits = model_seg(data["x"], data["pos_grid"], data["batch"])
     assert logits.shape == (data["pos_grid"].shape[0], model_seg.num_classes)
 
 
-@_REQUIRES_CUDA
 @_REQUIRES_SPCONV
-def test_spunet_segmentation_reset_classifier(model_seg: SparseUNetSegmentation, data: Dict[str, Tensor]) -> None:
+def test_spunet_segmentation_reset_classifier(
+    model_seg: SparseUNetSegmentation,
+    data: Dict[str, Tensor],
+    spconv_to_device: Callable[[nn.Module, str], None],
+) -> None:
     model_seg.reset_classifier(num_classes=42)
-    model_seg.cuda()
+    spconv_to_device(model_seg, "cpu")
     logits = model_seg(data["x"], data["pos_grid"], data["batch"])
     assert logits.shape == (data["pos_grid"].shape[0], 42)
 
 
-@_REQUIRES_CUDA
 @_REQUIRES_SPCONV
 def test_spunet_reset_classifier_initializes_head(model_seg: SparseUNetSegmentation) -> None:
     spconv = pytest.importorskip("spconv.pytorch")
@@ -73,7 +71,6 @@ def test_spunet_reset_classifier_initializes_head(model_seg: SparseUNetSegmentat
     assert head.weight.std().item() < 0.05
 
 
-@_REQUIRES_CUDA
 @_REQUIRES_SPCONV
 def test_spunet_segmentation_forward_features_decoder_head(
     model_seg: SparseUNetSegmentation,
@@ -86,7 +83,6 @@ def test_spunet_segmentation_forward_features_decoder_head(
     assert logits.shape == (data["pos_grid"].shape[0], model_seg.num_classes)
 
 
-@_REQUIRES_CUDA
 @_REQUIRES_SPCONV
 def test_spunet_decoder_returns_the_stage_outputs(model_seg: SparseUNetSegmentation, data: Dict[str, Tensor]) -> None:
     sparse_x, skips = model_seg.forward_features(data["x"], data["pos_grid"], data["batch"], return_intermediates=True)
@@ -97,7 +93,6 @@ def test_spunet_decoder_returns_the_stage_outputs(model_seg: SparseUNetSegmentat
     assert out.features.shape == (data["pos_grid"].shape[0], model_seg.decoder_channels[-1])
 
 
-@_REQUIRES_CUDA
 @_REQUIRES_SPCONV
 def test_spunet_forward_head_pre_logits(model_seg: SparseUNetSegmentation, data: Dict[str, Tensor]) -> None:
     sparse_x, skips = model_seg.forward_features(data["x"], data["pos_grid"], data["batch"], return_intermediates=True)
