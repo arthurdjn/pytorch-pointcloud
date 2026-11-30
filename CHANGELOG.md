@@ -6,6 +6,7 @@ All notable changes to this project are documented in this file. The format is b
 
 ## Unreleased
 
+- Fixed `create_model` skipping the checkpoint keys whose shape differs from the model without a message: it warns with each key and both shapes. The same keys load, and `pretrained=True, num_classes=K` still rebuilds the head without a warning.
 - Fixed `Compose(allow_missing_keys=...)` changing the transforms it is given: it runs copies of them, and `model_info` and `create_model(return_info=True)` return a copy of the registered transform.
 - Fixed `allow_missing_keys=True` still raising on an absent optional key: the feature and attribute keys of `PasteBoxes`, the `ignore_fields` keys of `RelabelBoxes` and the `feature_key` of `HardVoxelize` and `DynamicVoxelize`.
 - Added `BuildOctree(allow_missing_keys=...)`.
