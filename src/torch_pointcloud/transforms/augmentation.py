@@ -7,11 +7,11 @@ import torch
 from torch import Tensor
 
 from torch_pointcloud.utils.conversion import ensure_tuple, ensure_tuple_size
-from torch_pointcloud.utils.random import Randomizable
+from torch_pointcloud.utils.random import Randomizable, generator_device
 from torch_pointcloud.utils.types import KeyCollection
 
 from .base import DictTransform
-from .geometry import rotate_vectors, rotation_matrix
+from .geometry import _cast_like, rotate_vectors, rotation_matrix
 
 __all__ = [
     "RandomColorAutoContrast",
@@ -158,7 +158,10 @@ class RandomRotate(DictTransform, Randomizable):
         rotation = rotation_matrix(angle, self.axis)
         center = self._center(data)
         box_key = self.box_key
-        if box_key is not None and box_key in data:
+        if box_key not in data and self.allow_missing_keys:
+            box_key = None
+
+        if box_key is not None:
             assert self.dst_box_key is not None
             boxes = data[box_key]
             if center is not None:
@@ -178,8 +181,10 @@ class RandomRotate(DictTransform, Randomizable):
                 data[dst_key] = rotate_vectors(value, rotation)
 
         for key in self.vector_keys:
-            if key in data:
-                data[key] = rotate_vectors(data[key], rotation)
+            if key not in data and self.allow_missing_keys:
+                continue
+
+            data[key] = rotate_vectors(data[key], rotation)
         return data
 
 
@@ -283,16 +288,17 @@ class RandomScale(DictTransform, Randomizable):
 
         lo, hi = self.scale_range
         box_key = self.box_key
-        has_box = box_key is not None and box_key in data
+        if box_key not in data and self.allow_missing_keys:
+            box_key = None
         first_key = next(iter(self.iter_keys(data)), None)
-        if first_key is None and not has_box:
+        if first_key is None and box_key is None:
             return data
 
         if self.anisotropic and first_key is not None:
             scale = torch.empty(data[first_key].shape[-1]).uniform_(lo, hi, generator=self.R)
         else:
             scale = torch.empty(1).uniform_(lo, hi, generator=self.R)
-        if box_key is not None and box_key in data:
+        if box_key is not None:
             assert self.dst_box_key is not None
             data[self.dst_box_key] = scale_boxes(data[box_key], scale.to(data[box_key]))
         for key, dst_key in self.iter_keys(data, self.dst_keys):
@@ -303,9 +309,9 @@ class RandomScale(DictTransform, Randomizable):
                     f"({scale.numel()}); key '{key}' has {x.shape[-1]} channels."
                 )
 
-            factor = scale.to(x.dtype).to(x.device)
+            factor = _cast_like(scale, x)
             if self.axes is not None:
-                factor = torch.ones(x.shape[-1], dtype=x.dtype, device=x.device).index_fill(
+                factor = torch.ones(x.shape[-1], dtype=factor.dtype, device=x.device).index_fill(
                     0, torch.tensor(self.axes, device=x.device), factor.squeeze()
                 )
 
@@ -419,15 +425,16 @@ class RandomFlip(DictTransform, Randomizable):
     def transform(self, data: Dict[str, Any]) -> Dict[str, Any]:
         data = dict(data)
         box_key = self.box_key
-        has_box = box_key is not None and box_key in data
-        if next(iter(self.iter_keys(data)), None) is None and not has_box:
+        if box_key not in data and self.allow_missing_keys:
+            box_key = None
+        if next(iter(self.iter_keys(data)), None) is None and box_key is None:
             return data
 
         flipped = [axis for axis in self.axes if torch.rand(1, generator=self.R).item() < self.p]
         if not flipped:
             return data
 
-        if box_key is not None and box_key in data:
+        if box_key is not None:
             assert self.dst_box_key is not None
             box = data[box_key]
             for axis in flipped:
@@ -463,10 +470,13 @@ def random_jitter(
     if distribution not in ("normal", "uniform"):
         raise ValueError(f"Invalid distribution: {distribution!r}. Expected 'normal' or 'uniform'.")
 
+    draw_device = generator_device(generator, x.device)
+    noise = torch.empty(x.shape, dtype=x.dtype, device=draw_device)
     if distribution == "normal":
-        noise = torch.empty_like(x).normal_(mean=0.0, std=sigma, generator=generator)
+        noise = noise.normal_(mean=0.0, std=sigma, generator=generator)
     else:
-        noise = torch.empty_like(x).uniform_(-sigma, sigma, generator=generator)
+        noise = noise.uniform_(-sigma, sigma, generator=generator)
+    noise = noise.to(x.device)
     if clip is not None:
         noise = noise.clamp(min=-clip, max=clip)
     return x + noise
@@ -624,9 +634,10 @@ class RandomTranslate(DictTransform, Randomizable):
 
         lo, hi = self.translation_range
         box_key = self.box_key
-        has_box = box_key is not None and box_key in data
+        if box_key not in data and self.allow_missing_keys:
+            box_key = None
         first_key = next(iter(self.iter_keys(data)), None)
-        if first_key is None and not has_box:
+        if first_key is None and box_key is None:
             return data
 
         d = data[first_key].shape[-1] if first_key is not None else 3
@@ -634,7 +645,7 @@ class RandomTranslate(DictTransform, Randomizable):
             translation = (lo + hi) / 2 + torch.randn(d, generator=self.R) * (hi - lo) / 2
         else:
             translation = torch.empty(d).uniform_(lo, hi, generator=self.R)
-        if box_key is not None and box_key in data:
+        if box_key is not None:
             assert self.dst_box_key is not None
             data[self.dst_box_key] = translate_boxes(data[box_key], translation[:3])
         for key, dst_key in self.iter_keys(data, self.dst_keys):
@@ -645,7 +656,7 @@ class RandomTranslate(DictTransform, Randomizable):
                     f"key '{key}' has {x.shape[-1]} channels."
                 )
 
-            data[dst_key] = x + translation.to(x.dtype).to(x.device)
+            data[dst_key] = x + _cast_like(translation, x)
         return data
 
 
@@ -1219,10 +1230,9 @@ def random_elastic_distortion(
     grid_x, grid_y, grid_z = (int(grid_int[i].item()) for i in range(3))
 
     # Sample noise on the coarse grid: (N, C, D, H, W) for grid_sample input
-    noise = (
-        torch.randn(1, 3, grid_z, grid_y, grid_x, generator=generator, device=pos.device, dtype=torch.float32)
-        * magnitude
-    )
+    draw_device = generator_device(generator, pos.device)
+    noise = torch.randn(1, 3, grid_z, grid_y, grid_x, generator=generator, device=draw_device, dtype=torch.float32)
+    noise = noise.to(pos.device) * magnitude
 
     # Smooth via two passes of 3x3x3 mean filter
     for _ in range(2):
@@ -1324,7 +1334,7 @@ class RandomElasticDistortion(DictTransform, Randomizable):
         displacement = distorted - reference
         for key, dst_key in self.iter_keys(data, self.dst_keys):
             x = data[key]
-            data[dst_key] = x + displacement.to(x.dtype).to(x.device)
+            data[dst_key] = x + _cast_like(displacement, x)
         return data
 
 

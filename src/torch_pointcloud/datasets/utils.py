@@ -4,11 +4,15 @@ import hashlib
 import json
 import shutil
 import tarfile
+import tempfile
+import time
 import warnings
 import zipfile
+from contextlib import contextmanager
 from pathlib import Path
 from ssl import SSLContext, create_default_context
-from typing import Any, Callable, Dict, Literal, Optional, Union
+from typing import Any, Callable, Dict, Iterator, Literal, Optional, Union
+from urllib.error import ContentTooShortError
 from urllib.parse import unquote, urlparse
 from urllib.request import Request, urlopen
 
@@ -86,6 +90,81 @@ def urlsize(
         return int(size) if size is not None else None
 
 
+@contextmanager
+def atomic_path(path: PathLike, suffix: str = ".tmp") -> Iterator[Path]:
+    """Write a file or a directory inside a unique temporary directory, then move it to its final path.
+
+    The temporary directory is a sibling of `path`, so the final move is a rename on the same filesystem: readers
+    never see a partially written `path`, and concurrent writers of the same `path` never share a temporary. An
+    existing file is replaced atomically, an existing directory is moved aside first and removed once the new one is
+    in place. If the block raises, the temporary is removed and `path` is left untouched.
+
+    Args:
+        path: The final path of the file or directory.
+        suffix: The suffix of the temporary directory name.
+
+    Yields:
+        The temporary path to write to. It does not exist yet: open it as a file or create it as a directory.
+
+    Raises:
+        OSError: If the temporary cannot be moved to `path`, unless a concurrent writer moved its own complete
+            directory there first.
+
+    Examples:
+        ```pycon
+        >>> with atomic_path("data/processed/meta.json") as tmp_path:  # doctest: +SKIP
+        ...     tmp_path.write_text("{}")
+
+        ```
+    """
+    path = Path(path)
+    with tempfile.TemporaryDirectory(dir=path.parent, prefix=f"{path.name}.", suffix=suffix) as tmp_dir:
+        tmp_path = Path(tmp_dir, path.name)
+        old_path = Path(tmp_dir, f"{path.name}.old")
+        yield tmp_path
+        if tmp_path.is_dir() and path.is_dir():
+            try:
+                path.replace(old_path)
+            except FileNotFoundError:
+                # A concurrent writer moved the old directory aside first
+                pass
+        try:
+            tmp_path.replace(path)
+        except OSError:
+            # A concurrent writer moved its own directory to `path` first: its result stands.
+            if not (tmp_path.is_dir() and path.is_dir()):
+                if old_path.is_dir() and not path.exists():
+                    old_path.replace(path)
+                raise
+
+
+def remove_stale_temporaries(directory: PathLike) -> None:
+    """Remove the `*.tmp` directories that interrupted `atomic_path` writers left in a directory.
+
+    Only entries last modified more than a day ago are removed, so the temporary of a writer that is still running
+    is never touched.
+
+    Args:
+        directory: The directory holding the temporaries, next to their final paths.
+
+    Examples:
+        ```pycon
+        >>> remove_stale_temporaries("data/processed/train")  # doctest: +SKIP
+
+        ```
+    """
+    oldest_kept = time.time() - 24 * 3600
+    for tmp_path in Path(directory).glob("*.tmp"):
+        try:
+            modified = tmp_path.lstat().st_mtime
+        except FileNotFoundError:
+            # A concurrent process removed it first
+            continue
+
+        if modified < oldest_kept and tmp_path.is_dir():
+            shutil.rmtree(tmp_path, ignore_errors=True)
+
+
 def check_terms_accepted(accept_terms: bool, name: str, terms_url: str) -> None:
     """Confirm the terms of use that gate a dataset's automatic download, asking on the terminal when not passed.
 
@@ -143,8 +222,8 @@ def download_url(
         show_progress: Whether to display a progress bar.
         overwrite: Whether to overwrite the file if it already exists. If `True`, the local file will be overwritten
             even if it already exists. If `'incomplete'`, the local file will be overwritten if it already exists and its
-            size does not match the expected size (when the remote size is unknown, the local file is kept). If `False`,
-            the local file will not be overwritten if it already exists.
+            size does not match the expected size (when the remote size is unknown or unreachable, the local file is
+            kept). If `False`, the local file will not be overwritten if it already exists.
         timeout: Timeout in seconds passed to `urlopen`, covering the connection and each blocking read, so a
             stalled server raises instead of hanging forever.
         headers: Extra request headers, such as `{"Authorization": "Bearer <token>"}` for a gated file. They are sent
@@ -152,6 +231,10 @@ def download_url(
 
     Returns:
         The local path to the downloaded file.
+
+    Raises:
+        ContentTooShortError: If the connection closes before the announced `Content-Length` is received. Nothing is
+            written to `file_path`.
 
     Examples:
         ```pycon
@@ -169,18 +252,22 @@ def download_url(
         return file_path.as_posix()
 
     if file_path.exists() and overwrite == "incomplete":
-        expected_size = urlsize(url, timeout=timeout)
+        try:
+            expected_size = urlsize(url, timeout=timeout)
+        except OSError:
+            expected_size = None
         if expected_size is None or file_path.stat().st_size == expected_size:
             return file_path.as_posix()
 
-    part_path = file_path.with_name(file_path.name + ".part")
     request = Request(url, headers={"User-Agent": USER_AGENT})
     for key, value in (headers or {}).items():
         request.add_unredirected_header(key, value)
-    try:
+    with atomic_path(file_path, suffix=".part") as part_path:
         with urlopen(request, timeout=timeout) as response, open(part_path, "wb") as fh:
+            total = response.length
+            written = 0
             with tqdm(
-                total=response.length,
+                total=total,
                 desc=description,
                 unit="B",
                 unit_scale=True,
@@ -189,11 +276,14 @@ def download_url(
             ) as pbar:
                 while chunk := response.read(chunk_size):
                     fh.write(chunk)
+                    written += len(chunk)
                     pbar.update(len(chunk))
-    except BaseException:
-        part_path.unlink(missing_ok=True)
-        raise
-    part_path.replace(file_path)
+            # A connection closed before the end of the body ends the reads without an error.
+            if total is not None and written != total:
+                raise ContentTooShortError(
+                    f"Incomplete download of {url!r}: received {written} of {total} bytes.",
+                    (file_path.as_posix(), response.headers),
+                )
 
     return file_path.as_posix()
 
@@ -327,7 +417,8 @@ def check_cache_meta(meta_path: PathLike, meta: Dict[str, Any]) -> None:
 
     Compares the JSON metadata stored next to a processed cache with the metadata the current
     constructor parameters would produce, and raises a `RuntimeError` on mismatch so a stale cache
-    is never silently served. A missing metadata file (legacy cache) is accepted as-is.
+    is never silently served. A missing metadata file (legacy cache) is accepted as-is. The `complete`
+    marker of an incomplete cache is not a parameter and is left out of the comparison.
 
     Args:
         meta_path: Path to the cache `meta.json` file.
@@ -344,6 +435,7 @@ def check_cache_meta(meta_path: PathLike, meta: Dict[str, Any]) -> None:
         return
 
     cached_meta = {"format_version": 1, **json.loads(meta_path.read_text())}
+    cached_meta.pop("complete", None)
     if cached_meta != meta:
         raise RuntimeError(
             f"Processed cache at {meta_path.parent.as_posix()!r} was created with different parameters "
@@ -351,7 +443,7 @@ def check_cache_meta(meta_path: PathLike, meta: Dict[str, Any]) -> None:
         )
 
 
-def write_cache_meta(meta_path: PathLike, meta: Dict[str, Any]) -> None:
+def write_cache_meta(meta_path: PathLike, meta: Dict[str, Any], complete: bool = True) -> None:
     """Stamp a processed cache with the parameters it was built with.
 
     The file is written through a temporary path and renamed, so it marks the cache complete only once every
@@ -360,6 +452,8 @@ def write_cache_meta(meta_path: PathLike, meta: Dict[str, Any]) -> None:
     Args:
         meta_path: Path to the cache `meta.json` file.
         meta: The metadata of the parameters the cache was built with.
+        complete: Whether the cache holds everything `meta` describes. False adds `"complete": false` to the stamp,
+            for a cache that is being built or that skipped some of its samples.
 
     Examples:
         ```pycon
@@ -367,10 +461,36 @@ def write_cache_meta(meta_path: PathLike, meta: Dict[str, Any]) -> None:
 
         ```
     """
+    if not complete:
+        meta = {**meta, "complete": False}
+
+    with atomic_path(meta_path) as tmp_path:
+        tmp_path.write_text(json.dumps(meta))
+
+
+def is_cache_incomplete(meta_path: PathLike) -> bool:
+    """Whether a processed cache is stamped as incomplete.
+
+    Args:
+        meta_path: Path to the cache `meta.json` file.
+
+    Returns:
+        True if the stamp exists and holds `"complete": false`. A cache without a stamp (legacy cache) is not
+        reported as incomplete.
+
+    Examples:
+        ```pycon
+        >>> is_cache_incomplete("data/ModelNet10/processed/train.meta.json")  # doctest: +SKIP
+        False
+
+        ```
+    """
     meta_path = Path(meta_path)
-    tmp_path = meta_path.with_name(meta_path.name + ".tmp")
-    tmp_path.write_text(json.dumps(meta))
-    tmp_path.replace(meta_path)
+    if not meta_path.exists():
+        return False
+
+    cached_meta: Dict[str, Any] = json.loads(meta_path.read_text())
+    return cached_meta.get("complete", True) is False
 
 
 # Adapted from https://github.com/Project-MONAI/MONAI/blob/df1ba5d1e6aa9a0a1744b7ae3ff37ca114cec7bb/monai/apps/utils.py

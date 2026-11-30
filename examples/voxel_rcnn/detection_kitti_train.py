@@ -73,7 +73,9 @@ def main() -> None:
     num_train, num_val = len(train_loader.dataset), len(val_loader.dataset)  # type: ignore[arg-type]
     print(f"Training {args.model!r} on {num_train} frames, validating on {num_val}.")
     output: Optional[Path] = Path(args.output) if args.output else None
-    best_loss = float("inf")
+    if output is not None:
+        output.mkdir(parents=True, exist_ok=True)
+    best_map = float("-inf")
     for epoch in range(args.epochs):
         loss = train_one_epoch(model, criterion, roi_criterion, optimizer, scheduler, train_loader, args.device)
         lr = optimizer.param_groups[0]["lr"]
@@ -81,14 +83,13 @@ def main() -> None:
 
         if (epoch + 1) % args.eval_every == 0 or epoch + 1 == args.epochs:
             val = evaluate(model, val_loader, args.device)
-            print("  " + " | ".join(f"val/{key} {value:.2f}" for key, value in val.items()))
+            print("  " + " | ".join(f"val/{key} {value * 100:.2f}" for key, value in val.items()))
+            if output is not None and val["mAP"] > best_map:
+                best_map = val["mAP"]
+                torch.save(model.state_dict(), output / "best.pt")
 
         if output is not None:
-            output.mkdir(parents=True, exist_ok=True)
             torch.save(model.state_dict(), output / "last.pt")
-            if loss < best_loss:
-                best_loss = loss
-                torch.save(model.state_dict(), output / "best.pt")
 
 
 def parse_args() -> Namespace:
@@ -96,12 +97,6 @@ def parse_args() -> Namespace:
     parser.add_argument("--model", default=MODEL, choices=[MODEL])
     parser.add_argument("--device", default=DEVICE)
     parser.add_argument("--root", default=DATA_DIR, help="Dataset root directory.")
-    parser.add_argument(
-        "--train-split-file",
-        default=None,
-        help="Frame ids of the training split (ImageSets/train.txt).",
-    )
-    parser.add_argument("--val-split-file", default=None, help="Frame ids of the validation split (ImageSets/val.txt).")
     parser.add_argument("--output", default=None, help="Directory for the checkpoints (default: none saved).")
     parser.add_argument("--seed", default=SEED, type=int)
     parser.add_argument("--epochs", default=80, type=int)
@@ -124,8 +119,7 @@ def configure_datasets(args: Namespace) -> tuple[Dataset, Dataset]:
     train_transform = configure_train_transform(args, objects)
     train_dataset = KITTI(
         root=args.root,
-        train=True,
-        split_file=args.train_split_file,
+        split="train",
         fov=True,
         transform=train_transform,
         force_process=args.force_process,
@@ -133,8 +127,7 @@ def configure_datasets(args: Namespace) -> tuple[Dataset, Dataset]:
     val_transform = configure_val_transform(args)
     val_dataset = KITTI(
         root=args.root,
-        train=True,
-        split_file=args.val_split_file,
+        split="val",
         fov=True,
         return_calib=True,
         transform=val_transform,
@@ -155,15 +148,13 @@ def configure_objects(args: Namespace) -> list[dict[str, Tensor]]:
     """The training objects, cut out once and cached next to the processed split, filtered as the reference does."""
     dataset = KITTI(
         root=args.root,
-        train=True,
-        split_file=args.train_split_file,
+        split="train",
         fov=True,
         transform=KITTI_TRAIN_TRANSFORM,
         force_process=args.force_process,
     )
-    split = Path(args.train_split_file).stem if args.train_split_file else "training"
     classes = "-".join(KITTI_DETECTION_CLASSES).lower()
-    path = Path(dataset.processed_split_dir).parent / f"objects_{split}_{classes}.pt"
+    path = Path(dataset.processed_split_dir).parent / f"objects_train_{classes}.pt"
     if path.exists() and not args.force_process:
         objects = torch.load(path, weights_only=True)
     else:

@@ -268,7 +268,7 @@ class FCAF3DHead(nn.Module):
                 scores.features,
                 coarse[:, 1:],
                 coarse[:, 0],
-                indices[:, 1:].to(scores.features.dtype) / 2,
+                indices[:, 1:].float() / 2,
                 indices[:, 0],
             )
             keep = topk(score.view(-1), self.max_voxels_per_scene, indices[:, 0])
@@ -353,8 +353,7 @@ class FCAF3DDetection(DetectionModel):
         encoder_depths: Number of residual blocks in every encoder stage.
         head_channels: Channels of the per-level features entering the predictions.
         stem_norm: Normalization of the encoder stem.
-        stem_norm_kwargs: Extra keyword arguments for the stem normalization; `None` gives the affine instance norm
-            of the released weights, $\epsilon = 10^{-8}$.
+        stem_norm_kwargs: Extra keyword arguments for the stem normalization.
         norm: Normalization of the encoder blocks and of the head.
         norm_kwargs: Extra keyword arguments for the normalization.
 
@@ -397,7 +396,7 @@ class FCAF3DDetection(DetectionModel):
         self.encoder_depths = tuple(encoder_depths)
         self.head_channels = head_channels
         self.stem_norm = stem_norm
-        self.stem_norm_kwargs = stem_norm_kwargs if stem_norm_kwargs is not None else {"eps": 1e-8, "affine": True}
+        self.stem_norm_kwargs = stem_norm_kwargs
         self.norm = norm
         self.norm_kwargs = norm_kwargs
 
@@ -551,7 +550,7 @@ class FCAF3DDetection(DetectionModel):
     weights=WeightsDict(
         url="hf://torch-pointcloud/fcaf3d.scannet.mmdet3d/resolve/7e2f790ff8a07439ace573f926dff71e5d5aa2b0/model.safetensors",
         dataset="scannet",
-        metrics={"mAP@0.25": 69.55, "mAP@0.5": 55.10},
+        metrics={"mAP@0.25": 69.53, "mAP@0.5": 55.23},
         classes=SCANNET_DETECTION_CLASSES,
         author="mmdet3d",
         license="Apache-2.0",
@@ -573,6 +572,7 @@ class FCAF3DDetection(DetectionModel):
         voxel_size=0.01,
         oriented_boxes=False,
         max_voxels_per_scene=100000,
+        stem_norm_kwargs={"eps": 1e-8, "affine": True},
     ),
 )
 def fcaf3d_scannet_mmdet3d(**hparams: Any) -> FCAF3DDetection:
@@ -585,7 +585,7 @@ def fcaf3d_scannet_mmdet3d(**hparams: Any) -> FCAF3DDetection:
     weights=WeightsDict(
         url="hf://torch-pointcloud/fcaf3d.sunrgbd.mmdet3d/resolve/17c47353b0e75a84b9c08a4fed2e27995b1d81b1/model.safetensors",
         dataset="sunrgbd",
-        metrics={"mAP@0.25": 64.70, "mAP@0.5": 47.93},
+        metrics={"mAP@0.25": 64.35, "mAP@0.5": 47.82},
         classes=SUNRGBD_CLASSES,
         author="mmdet3d",
         license="Apache-2.0",
@@ -607,6 +607,7 @@ def fcaf3d_scannet_mmdet3d(**hparams: Any) -> FCAF3DDetection:
         voxel_size=0.01,
         oriented_boxes=True,
         max_voxels_per_scene=100000,
+        stem_norm_kwargs={"eps": 1e-8, "affine": True},
     ),
 )
 def fcaf3d_sunrgbd_mmdet3d(**hparams: Any) -> FCAF3DDetection:
@@ -619,7 +620,7 @@ def fcaf3d_sunrgbd_mmdet3d(**hparams: Any) -> FCAF3DDetection:
     weights=WeightsDict(
         url="hf://torch-pointcloud/fcaf3d.s3dis-area5.mmdet3d/resolve/9f8af3ec43ebcd2ee45afad7030db8cdb37b4e3d/model.safetensors",
         dataset="s3dis-area5",
-        metrics={"mAP@0.25": 66.31, "mAP@0.5": 46.71},
+        metrics={"mAP@0.25": 66.65, "mAP@0.5": 47.29},
         classes=S3DIS_DETECTION_CLASSES,
         author="mmdet3d",
         license="Apache-2.0",
@@ -641,6 +642,7 @@ def fcaf3d_sunrgbd_mmdet3d(**hparams: Any) -> FCAF3DDetection:
         voxel_size=0.01,
         oriented_boxes=False,
         max_voxels_per_scene=100000,
+        stem_norm_kwargs={"eps": 1e-8, "affine": True},
     ),
 )
 def fcaf3d_s3dis_area5_mmdet3d(**hparams: Any) -> FCAF3DDetection:

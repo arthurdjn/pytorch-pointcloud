@@ -288,6 +288,36 @@ def ensure_option(value: T, options: Any, /, *, name: str = "option") -> T:
     return value
 
 
+def ensure_options(values: Any, options: Any, /, *, name: str = "option") -> Tuple[Any, ...]:
+    r"""Ensure that every provided value is one of the given options.
+
+    The values go through `ensure_tuple` first, so a single value is accepted too, and each one is checked with
+    `ensure_option`.
+
+    Args:
+        values: A value or an iterable of values to check.
+        options: The options to check against: an iterable of hashable values, an enum or a literal type.
+        name: The name of the option displayed in error messages.
+
+    Returns:
+        The values as a tuple.
+
+    Examples:
+        ```pycon
+        >>> ensure_options(["one", "two"], ["one", "two", "three"])  # Ok
+        ('one', 'two')
+        >>> ensure_options("one", Literal["one", "two"])  # Ok
+        ('one',)
+        >>> ensure_options(["one", "four"], ["one", "two"], name="class")  # Error
+        Traceback (most recent call last):
+            ...
+        ValueError: Invalid class: 'four'. Valid options are: 'one', 'two'.
+
+        ```
+    """
+    return tuple(ensure_option(value, options, name=name) for value in ensure_tuple(values))
+
+
 @torch.no_grad()
 def offset_to_bincount(offset: Tensor) -> Tensor:
     """Convert an offset tensor to a bincount tensor.
@@ -581,6 +611,23 @@ def cu_seqlens_to_batch(cu_seqlens: Tensor) -> Tensor:
     return offset_to_batch(offset)
 
 
+def check_non_negative_grid(pos_grid: Tensor, name: str) -> None:
+    """Check that the integer grid coordinates `pos_grid` hold no negative value.
+
+    Args:
+        pos_grid: Integer grid coordinates of shape $(N, 3)$.
+        name: Name of the argument, used in the error.
+
+    Raises:
+        ValueError: If `pos_grid` holds a negative coordinate.
+    """
+    if bool((pos_grid < 0).any()):
+        raise ValueError(
+            f"`{name}` must be non-negative, got a minimum of {int(pos_grid.min())}. "
+            "Shift it by the per-axis minimum, as `Voxelize` does."
+        )
+
+
 def convert_to_spconv_tensor(
     x: Tensor,
     pos: Tensor,
@@ -604,11 +651,16 @@ def convert_to_spconv_tensor(
     Returns:
         The `spconv.SparseConvTensor` sparse tensor.
 
+    Raises:
+        ValueError: If `pos` holds a negative coordinate, which lies outside every spatial shape.
+
     Shape:
         - `x`: $(N, C)$
         - `pos`: $(N, 3)$
         - `batch`: $(N,)$
     """
+    check_non_negative_grid(pos, "pos")
+
     if spatial_shape is None:
         if pos.size(0) == 0:
             raise ValueError("`spatial_shape` cannot be inferred from zero points; pass it explicitly.")

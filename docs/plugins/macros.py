@@ -39,6 +39,7 @@ MODEL_LABELS = {
     "dgcnn": "DGCNN",
     "fcaf3d": "FCAF3D",
     "geotransformer": "GeoTransformer",
+    "groupfree3d": "Group-Free 3D",
     "kpconv": "KPConv",
     "lion": "LION",
     "litept": "LitePT",

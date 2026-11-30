@@ -16,7 +16,7 @@ from torch import Tensor
 from tqdm import tqdm
 from typing_extensions import override
 
-from torch_pointcloud.utils.conversion import ensure_tuple
+from torch_pointcloud.utils.conversion import ensure_options
 from torch_pointcloud.utils.data import DataKeys
 from torch_pointcloud.utils.io import load_off
 from torch_pointcloud.utils.misc import parallel_map
@@ -24,6 +24,7 @@ from torch_pointcloud.utils.types import PathLike
 
 from .pointcloud import PointCloudDataset
 from .utils import (
+    atomic_path,
     compute_hash,
     download_url,
     extract_tar,
@@ -127,6 +128,20 @@ def load_modelnet_normal_resampled_data(file_path: PathLike, target: int) -> Dic
     }
 
 
+def is_archive_metadata(file_path: PathLike, raw_dir: PathLike) -> bool:
+    """Whether a raw file is a macOS resource fork stored by the archive rather than a mesh.
+
+    Args:
+        file_path: Path to a file under `raw_dir`.
+        raw_dir: The raw dataset directory.
+
+    Returns:
+        `True` for a file under a `__MACOSX` directory or named `._*`.
+    """
+    relative_path = Path(file_path).relative_to(raw_dir)
+    return "__MACOSX" in relative_path.parts or relative_path.name.startswith("._")
+
+
 class _ModelNet(PointCloudDataset):
     data_url: str
     resource: str
@@ -147,7 +162,9 @@ class _ModelNet(PointCloudDataset):
         num_workers: Optional[int] = None,
     ) -> None:
         super().__init__(root)
-        classes = self.original_classes if classes == "all" else ensure_tuple(classes)
+        classes = (
+            self.original_classes if classes == "all" else ensure_options(classes, self.original_classes, name="class")
+        )
         self.train = train
         self._split = "train" if train else "test"
         self.classes = tuple(sorted(classes))
@@ -230,7 +247,8 @@ class _ModelNet(PointCloudDataset):
                 f"and extract it under {self.raw_dir!r}."
             )
 
-        file_paths = sorted(list(Path(self.raw_dir).rglob(f"**/{self._split}/*.off")))
+        split_paths = Path(self.raw_dir).rglob(f"**/{self._split}/*.off")
+        file_paths = sorted(path for path in split_paths if not is_archive_metadata(path, self.raw_dir))
 
         pbar = tqdm(file_paths, desc="Processing", disable=not show_progress)
         func = partial(self._process_data, class_to_idx=self.class_to_idx)
@@ -239,9 +257,8 @@ class _ModelNet(PointCloudDataset):
 
         dst_path = Path(self.processed_dir, f"{self._split}.pt")
         dst_path.parent.mkdir(parents=True, exist_ok=True)
-        tmp_path = dst_path.with_name(dst_path.name + ".tmp")
-        torch.save(data_list, tmp_path)
-        tmp_path.replace(dst_path)
+        with atomic_path(dst_path) as tmp_path:
+            torch.save(data_list, tmp_path)
         return True
 
     def _process_data(self, file_path: PathLike, class_to_idx: Dict[str, int]) -> Optional[Dict[str, Any]]:
@@ -401,7 +418,9 @@ class ModelNetNormalResampled(PointCloudDataset):
         self.variant = variant
         self.train = train
         self._split = "train" if train else "test"
-        classes = self.original_classes if classes == "all" else ensure_tuple(classes)
+        classes = (
+            self.original_classes if classes == "all" else ensure_options(classes, self.original_classes, name="class")
+        )
         self.classes = tuple(sorted(classes))
         self.transform = transform
         self.show_progress = show_progress
@@ -495,9 +514,8 @@ class ModelNetNormalResampled(PointCloudDataset):
 
         dst_path = Path(self.processed_dir, f"modelnet{self.variant}_{self._split}.dat")
         dst_path.parent.mkdir(parents=True, exist_ok=True)
-        tmp_path = dst_path.with_name(dst_path.name + ".tmp")
-        torch.save(data_list, tmp_path)
-        tmp_path.replace(dst_path)
+        with atomic_path(dst_path) as tmp_path:
+            torch.save(data_list, tmp_path)
         return True
 
     def _process_data(self, file_path: PathLike, class_to_idx: Dict[str, int]) -> Optional[Dict[str, Any]]:
@@ -788,11 +806,7 @@ class ModelNet40Registration(ModelNet40Hdf5):
         force_process: bool = False,
         show_progress: bool = True,
     ) -> None:
-        names = MODELNET40_CLASSES if classes == "all" else ensure_tuple(classes)
-        unknown = sorted(set(names) - set(MODELNET40_CLASSES))
-        if unknown:
-            raise ValueError(f"Unknown ModelNet40 classes {unknown}.")
-
+        names = MODELNET40_CLASSES if classes == "all" else ensure_options(classes, MODELNET40_CLASSES, name="class")
         super().__init__(
             root,
             train=train,

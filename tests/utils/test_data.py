@@ -12,6 +12,7 @@ from torch_pointcloud.utils.data import (
     PointCloudDataLoader,
     collate,
     offset_index,
+    seed_worker,
     select_inputs,
     set_random_states,
 )
@@ -463,3 +464,16 @@ def test_collate_octrees_in_workers_keeps_the_lookup_table_cache() -> None:
 def test_select_inputs_missing_ref_x_is_none() -> None:
     data = {"pos": torch.rand(4, 3), "ref_pos": torch.rand(5, 3)}
     assert select_inputs(data, ("x", "pos", "ref_x", "ref_pos"))[2] is None
+
+
+def test_seed_worker_gives_consecutive_workers_disjoint_seeds(monkeypatch: pytest.MonkeyPatch) -> None:
+    seeds: List[int] = []
+    for worker_seed in (1000, 1001):
+        transforms = [T.RandomJitter(keys="pos", seed=0), T.RandomJitter(keys="pos", seed=1)]
+        info = SimpleNamespace(dataset={"transform": transforms}, seed=worker_seed)
+        monkeypatch.setattr("torch_pointcloud.utils.data.get_worker_info", lambda info=info: info)
+        seed_worker(0)
+        generators = [transform.R for transform in transforms]
+        seeds.extend(generator.initial_seed() for generator in generators if generator is not None)
+
+    assert len(set(seeds)) == 4

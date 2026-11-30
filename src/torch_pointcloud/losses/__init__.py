@@ -25,6 +25,7 @@ from .focal import (
     sigmoid_focal_loss,
 )
 from .geotransformer import GeoTransformerLoss
+from .groupfree3d import GroupFree3DLoss
 from .iou import BoxIoULoss, box_iou_loss
 from .kpconv import KPConvDeformRegularizer, kpconv_deform_regularizer
 from .lovasz import LovaszLoss, lovasz_softmax
@@ -47,6 +48,7 @@ __all__ = [
     "FCAF3DLoss",
     "GaussianFocalLoss",
     "GeoTransformerLoss",
+    "GroupFree3DLoss",
     "Poly1FocalLoss",
     "KPConvDeformRegularizer",
     "LovaszLoss",
