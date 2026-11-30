@@ -99,9 +99,9 @@ def load_state_dict(model: nn.Module, state_dict: Dict[str, Any], source: str, s
     """Load `state_dict` into `model`, keeping the initialization of the keys whose shapes do not match.
 
     Checkpoint keys absent from the model are ignored with a warning, keys with mismatched tensor shapes are
-    skipped and keep their fresh initialization (e.g. the stem after an `in_channels` override), and model keys
-    missing from the checkpoint raise. A checkpoint matching the model exactly loads completely, as with a
-    strict load. The model is left untouched when the load raises.
+    skipped with a warning and keep their fresh initialization (e.g. the stem after an `in_channels` override), and
+    model keys missing from the checkpoint raise. A checkpoint matching the model exactly loads completely, as with
+    a strict load. The model is left untouched when the load raises.
 
     Args:
         model: Module to load the parameters into.
@@ -146,6 +146,16 @@ def load_state_dict(model: nn.Module, state_dict: Dict[str, Any], source: str, s
     if unexpected:
         warnings.warn(
             f"Ignoring checkpoint keys from {source!r} absent from the model: {', '.join(unexpected)}.",
+            stacklevel=2,
+        )
+    if mismatched:
+        shapes = (
+            f"{key} (checkpoint {tuple(state_dict[key].shape)}, model {tuple(model_state[key].shape)})"
+            for key in mismatched
+        )
+        warnings.warn(
+            f"Skipping checkpoint keys from {source!r} with mismatched shapes, keeping their initialization: "
+            f"{', '.join(shapes)}.",
             stacklevel=2,
         )
     dropped = set(unexpected) | set(mismatched)

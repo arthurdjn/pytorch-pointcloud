@@ -579,9 +579,9 @@ def test_create_model_pretrained_registered_num_classes_keeps_head(_register_pre
     assert torch.equal(model.fc.weight, state_dict["fc.weight"])
 
 
-@pytest.mark.filterwarnings("error::UserWarning")
 def test_create_model_pretrained_in_channels_override_keeps_fresh_stem(_register_pretrained_dummy: Path) -> None:
-    model = create_model("dummy-pretrained.classification", task="classification", pretrained=True, in_channels=4)
+    with pytest.warns(UserWarning, match=r": encoder\.weight \(checkpoint \(8, 3\), model \(8, 4\)\)\.$"):
+        model = create_model("dummy-pretrained.classification", task="classification", pretrained=True, in_channels=4)
     assert isinstance(model, DummyClassificationModel)
     assert model.encoder.weight.shape == (8, 4)
     state_dict = torch.load(_register_pretrained_dummy, weights_only=True)

@@ -722,7 +722,8 @@ def create_model(
 
     Registered weights load into the registered configuration, then an overridden `num_classes` rebuilds the head
     at its fresh initialization (`0` drops it). Other overrides (e.g. `in_channels`) keep the matching weights, and
-    the keys whose shape changed keep their initialization. Model keys missing from the checkpoint raise.
+    the keys whose shape changed keep their initialization with a warning. Model keys missing from the checkpoint
+    raise.
 
     Args:
         name: Registered model name (see `list_models`).
