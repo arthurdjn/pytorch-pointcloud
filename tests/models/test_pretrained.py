@@ -296,6 +296,29 @@ def _torchsparse_kmap_mode() -> None:
     spF.conv_config.set_global_conv_config(config)
 
 
+@pytest.fixture(autouse=True)
+def _spconv_untuned_kernels(monkeypatch: pytest.MonkeyPatch) -> None:
+    """spconv times its kernels on the first input of each (dtype, channels) pair and keeps the fastest for the
+    process, so a model runs with kernels tuned on the inputs of the models before it. Two kernels differ in the last
+    float bits, which half-precision flash attention amplifies past the tolerance. Every test starts untuned, as a
+    model run alone does."""
+    if not _SPCONV_AVAILABLE:
+        return
+
+    import spconv.pytorch.ops as ops
+
+    if ops.CONV_CPP is None or ops.GEMM_CPP is None:
+        return
+
+    from spconv import algo, algocore
+    from spconv.core import ALL_IMPGEMM_PARAMS, ALL_NATIVE_PARAMS
+
+    conv_tuner = algo.ConvTunerSimple([algocore.get_conv_algo_desp_from_param(param) for param in ALL_IMPGEMM_PARAMS])
+    gemm_tuner = algo.GemmTunerSimple([algocore.get_gemm_algo_desp_from_param(param) for param in ALL_NATIVE_PARAMS])
+    monkeypatch.setattr(ops, "CONV_CPP", conv_tuner)
+    monkeypatch.setattr(ops, "GEMM_CPP", gemm_tuner)
+
+
 @pytest.mark.pretrained
 @pytest.mark.parametrize("model_name,task,dataset_name", PRETRAINED_MODELS)
 def test_pretrained_model(
