@@ -183,6 +183,7 @@ nav = [
             { "norms" = "api/layers/norms.md" },
             { "octree_attention" = "api/layers/octree_attention.md" },
             { "octree_blocks" = "api/layers/octree_blocks.md" },
+            { "part_segmentation_decoder" = "api/layers/part_segmentation_decoder.md" },
             { "pct_blocks" = "api/layers/pct_blocks.md" },
             { "pdnorm" = "api/layers/pdnorm.md" },
             { "point_patch_embed" = "api/layers/point_patch_embed.md" },
@@ -225,11 +226,13 @@ nav = [
             { "corner" = "api/losses/corner.md" },
             { "fcaf3d" = "api/losses/fcaf3d.md" },
             { "focal" = "api/losses/focal.md" },
+            { "groupfree3d" = "api/losses/groupfree3d.md" },
             { "iou" = "api/losses/iou.md" },
             { "kpconv" = "api/losses/kpconv.md" },
             { "lovasz" = "api/losses/lovasz.md" },
             { "matching" = "api/losses/matching.md" },
             { "pointrcnn" = "api/losses/pointrcnn.md" },
+            { "roi_head" = "api/losses/roi_head.md" },
             { "sum" = "api/losses/sum.md" },
             { "threedetr" = "api/losses/threedetr.md" },
             { "tnet" = "api/losses/tnet.md" },
@@ -256,6 +259,7 @@ nav = [
             { "curvenet" = "api/models/curvenet.md" },
             { "dgcnn" = "api/models/dgcnn.md" },
             { "fcaf3d" = "api/models/fcaf3d.md" },
+            { "groupfree3d" = "api/models/groupfree3d.md" },
             { "kpconv" = "api/models/kpconv.md" },
             { "lion" = "api/models/lion.md" },
             { "litept" = "api/models/litept.md" },
@@ -640,6 +644,11 @@ generic = true
 # Zensical extensions
 [project.markdown_extensions.zensical.extensions.macros]
 module_name = "docs/plugins/macros"
+on_error_fail = true
+on_undefined = "strict"
+# The default Jinja comment opener `{#` is also how an `attr_list` anchor starts (`[](){#module.path}`).
+j2_comment_start_string = "{##"
+j2_comment_end_string = "##}"
 
 # ----------------------------------------------------------------------------
 # Dynamically generate API documentation

@@ -57,7 +57,8 @@ class RelabelBoxes(DictTransform):
         ignore_fields: Per-attribute inclusive ranges `{key: (low, high)}` (use `None` for an open side);
             a foreground box outside any range becomes an ignore region.
         dst_ignore_mask_key: Output key for the written boolean ignore mask.
-        allow_missing_keys: If `True`, skip missing keys instead of raising.
+        allow_missing_keys: If `True`, leave out the rule of an absent `ignore_fields` key instead of raising.
+            `label_key` is always required.
 
     Example:
         ```python
@@ -109,6 +110,9 @@ class RelabelBoxes(DictTransform):
 
         hard = torch.zeros_like(labels, dtype=torch.bool)
         for field_key, (low, high) in self.ignore_fields.items():
+            if field_key not in d and self.allow_missing_keys:
+                continue
+
             value = d[field_key]
             in_range = torch.ones_like(labels, dtype=torch.bool)
             if low is not None:
@@ -137,7 +141,8 @@ class InstanceToBox(DictTransform):
     value) is written separately to `dst_class_key` as a $(K,)$ long tensor. Negative instance ids mark
     unlabeled points and never form a box. Instances whose class equals `ignore_index` are dropped, so
     mapping the stuff / non-target semantics to `ignore_index` with a `Relabel` upstream filters the boxes
-    down to the detection classes.
+    down to the detection classes. With `dst_box_index_key`, each point also gets the row of the box built from its
+    instance, $-1$ when its instance forms no box.
 
     ![InstanceToBox before / after](../../assets/transforms/instance_to_box.png)
 
@@ -148,6 +153,7 @@ class InstanceToBox(DictTransform):
         dst_box_key: Key to write the $(K, 7)$ boxes to.
         dst_class_key: Key to write the $(K,)$ per-box classes to.
         ignore_index: Class value whose instances are dropped (e.g. unlabeled / stuff).
+        dst_box_index_key: Optional key to write the $(N,)$ per-point box row to.
         allow_missing_keys: If `True`, return the data unchanged when an input key is missing instead of raising.
     """
 
@@ -159,6 +165,7 @@ class InstanceToBox(DictTransform):
         dst_box_key: str = "box",
         dst_class_key: str = "label",
         ignore_index: int = -1,
+        dst_box_index_key: Optional[str] = None,
         allow_missing_keys: bool = False,
     ) -> None:
         super().__init__([instance_key, semantic_key, pos_key], allow_missing_keys)
@@ -168,6 +175,7 @@ class InstanceToBox(DictTransform):
         self.dst_box_key = dst_box_key
         self.dst_class_key = dst_class_key
         self.ignore_index = ignore_index
+        self.dst_box_index_key = dst_box_index_key
 
     def transform(self, data: Dict[str, Any]) -> Dict[str, Any]:
         d = dict(data)
@@ -178,14 +186,17 @@ class InstanceToBox(DictTransform):
 
                 raise KeyError(f"Key {key!r} was missing in the data and `allow_missing_keys==False`.")
 
-        boxes, classes = self._instance_boxes(d[self.pos_key], d[self.instance_key], d[self.semantic_key])
+        boxes, classes, box_index = self._instance_boxes(d[self.pos_key], d[self.instance_key], d[self.semantic_key])
         d[self.dst_box_key] = boxes
         d[self.dst_class_key] = classes
+        if self.dst_box_index_key is not None:
+            d[self.dst_box_index_key] = box_index
         return d
 
-    def _instance_boxes(self, pos: Tensor, instance: Tensor, segment: Tensor) -> Tuple[Tensor, Tensor]:
+    def _instance_boxes(self, pos: Tensor, instance: Tensor, segment: Tensor) -> Tuple[Tensor, Tensor, Tensor]:
         boxes: list[Tensor] = []
         classes: list[Tensor] = []
+        box_index = torch.full_like(instance, -1, dtype=torch.long)
         for inst in torch.unique(instance):
             if int(inst) < 0:
                 continue
@@ -195,13 +206,14 @@ class InstanceToBox(DictTransform):
             if int(cls) == self.ignore_index:
                 continue
 
+            box_index[mask] = len(boxes)
             lo, hi = pos[mask].amin(dim=0), pos[mask].amax(dim=0)
             boxes.append(torch.cat([(lo + hi) / 2, hi - lo, pos.new_zeros(1)]))
             classes.append(cls.long())
 
         if not boxes:
-            return pos.new_zeros((0, 7)), torch.zeros(0, dtype=torch.long, device=pos.device)
-        return torch.stack(boxes), torch.stack(classes)
+            return pos.new_zeros((0, 7)), torch.zeros(0, dtype=torch.long, device=pos.device), box_index
+        return torch.stack(boxes), torch.stack(classes), box_index
 
 
 def points_in_oriented_box(pos: Tensor, box: Tensor) -> Tensor:
@@ -260,7 +272,7 @@ def cut_boxes(
         from torch_pointcloud.datasets import KITTI
 
         objects = []
-        for data in KITTI(root="data"):
+        for data in KITTI(root="data", split="train"):
             objects.extend(F.cut_boxes(data, keys=["pos", "intensity"]))
         objects = [obj for obj in objects if len(obj["pos"]) >= 5]
         torch.save(objects, "objects.pt")
@@ -309,7 +321,8 @@ class PasteBoxes(DictTransform, Randomizable):
         attribute_keys: Per-box keys appended with the attributes of the pasted objects (e.g. a velocity).
         count_existing: Count the objects already in the scene towards the targets.
         seed: Seed of the transform's own random stream; `None` draws from the global generator (see `Randomizable`).
-        allow_missing_keys: If `True`, silently skip absent keys.
+        allow_missing_keys: If `True`, silently skip absent feature and attribute keys. The coordinates, `box_key`
+            and `label_key` are always required.
 
     Example:
         ```python
@@ -364,6 +377,13 @@ class PasteBoxes(DictTransform, Randomizable):
         labels = torch.tensor([int(obj[label_key]) for obj in self.objects])
         self._members = {label: (labels == label).nonzero(as_tuple=True)[0] for label in self.num_samples}
 
+    def extra_repr(self) -> str:
+        return (
+            f"keys={self.keys!r}, num_objects={len(self.objects)}, num_samples={self.num_samples!r}, "
+            f"box_key={self.box_key!r}, label_key={self.label_key!r}, attribute_keys={self.attribute_keys!r}, "
+            f"count_existing={self.count_existing!r}"
+        )
+
     def _draw(self, label: int, count: int) -> Tensor:
         """Indices of `count` objects of `label`, drawn without replacement."""
         members = self._members[label]
@@ -375,8 +395,9 @@ class PasteBoxes(DictTransform, Randomizable):
 
     def transform(self, data: Dict[str, Any]) -> Dict[str, Any]:
         d = dict(data)
-        boxes, labels = d[self.box_key], d[self.label_key]
         pos_key = self.keys[0]
+        pos, boxes, labels = d[pos_key], d[self.box_key], d[self.label_key]
+        feature_keys = [key for key in self.iter_keys(d) if key != pos_key]
 
         # Draw per label, leaving out the candidates that overlap a scene box or another candidate.
         existing = boxes[:, :7].to(self._boxes)
@@ -402,15 +423,18 @@ class PasteBoxes(DictTransform, Randomizable):
         # The scene points under the pasted boxes go away; the object points come first, at their box center.
         pasted = [self.objects[i] for i in index.tolist()]
         pasted_boxes = self._boxes[index]
-        keep = ~points_in_boxes(d[pos_key], pasted_boxes[:, :7].to(d[pos_key])).any(dim=1)
-        pos = torch.cat([obj[pos_key] + obj[self.box_key][:3] for obj in pasted])
-        d[pos_key] = torch.cat([pos.to(d[pos_key]), d[pos_key][keep]])
-        for key in self.keys[1:]:
+        keep = ~points_in_boxes(pos, pasted_boxes[:, :7].to(pos)).any(dim=1)
+        pasted_pos = torch.cat([obj[pos_key] + obj[self.box_key][:3] for obj in pasted])
+        d[pos_key] = torch.cat([pasted_pos.to(pos), pos[keep]])
+        for key in feature_keys:
             features = torch.cat([obj[key] for obj in pasted])
             d[key] = torch.cat([features.to(d[key]), d[key][keep]])
         d[self.box_key] = torch.cat([boxes, pasted_boxes.to(boxes)])
         d[self.label_key] = torch.cat([labels, torch.stack([obj[self.label_key] for obj in pasted]).to(labels)])
         for key in self.attribute_keys:
+            if key not in d and self.allow_missing_keys:
+                continue
+
             attributes = torch.stack([obj[key] for obj in pasted])
             d[key] = torch.cat([d[key], attributes.to(d[key])])
         return d

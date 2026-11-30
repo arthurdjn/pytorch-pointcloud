@@ -425,16 +425,19 @@ def _semantickitti_transform(learning_map: Dict[int, int]) -> T.Compose:
                 dst_keys=[DataKeys.ORIGIN_POS, DataKeys.ORIGIN_SEGMENT],
                 allow_missing_keys=True,
             ),
-            # The checkpoints round the coordinates to the grid: shifting by half a voxel turns the floor of
-            # `Voxelize` into a round.
-            T.Translate(keys=DataKeys.POS, offset=_SEMANTICKITTI_VOXEL_SIZE / 2),
-            T.Voxelize(
-                pos_key=DataKeys.POS,
-                pos_reduce="first",
-                dst_pos_grid_key=DataKeys.POS_GRID,
-                keys=[DataKeys.X, DataKeys.SEGMENT, DataKeys.INTENSITY, DataKeys.INSTANCE],
-                reduce="first",
+            # The checkpoints round the coordinates to the grid, then keep the first point of every cell.
+            T.Quantize(
+                keys=DataKeys.POS,
                 size=_SEMANTICKITTI_VOXEL_SIZE,
+                dst_keys=DataKeys.POS_GRID,
+                rounding="nearest",
+            ),
+            T.Voxelize(
+                pos_key=DataKeys.POS_GRID,
+                pos_reduce="first",
+                keys=[DataKeys.POS, DataKeys.X, DataKeys.SEGMENT, DataKeys.INTENSITY, DataKeys.INSTANCE],
+                reduce="first",
+                size=1.0,
                 allow_missing_keys=True,
                 dst_inverse_key=DataKeys.INVERSE,
             ),
@@ -530,7 +533,7 @@ def minkunet18_w32_semantickitti_mmdet3d(**hparams: Any) -> MinkUNetSegmentation
     weights=WeightsDict(
         url="hf://torch-pointcloud/minkunet34-w32-torchsparse.semantickitti.mmdet3d/resolve/84761d8691188e7e91dd16dfcf8c26942a149375/model.safetensors",
         dataset="semantickitti",
-        metrics={"mIoU": 68.92, "OA": 92.49},
+        metrics={"mIoU": 68.91, "OA": 92.49},
         classes=SEMANTIC_KITTI_CLASSES,
         author="mmdet3d",
         license="Apache-2.0",
@@ -584,7 +587,7 @@ def minkunet34_w32_torchsparse_amp_semantickitti_mmdet3d(**hparams: Any) -> Mink
     weights=WeightsDict(
         url="hf://torch-pointcloud/minkunet34-w32-spconv.semantickitti.mmdet3d/resolve/7d5c2e271691c01236fcb24054d0be5efb6bcddd/model.safetensors",
         dataset="semantickitti",
-        metrics={"mIoU": 68.64, "OA": 92.06},
+        metrics={"mIoU": 68.65, "OA": 92.06},
         classes=SEMANTIC_KITTI_CLASSES,
         author="mmdet3d",
         license="Apache-2.0",
@@ -638,7 +641,7 @@ def minkunet34_w32_spconv_amp_semantickitti_mmdet3d(**hparams: Any) -> MinkUNetS
     weights=WeightsDict(
         url="hf://torch-pointcloud/minkunet34-w32-minkowski.semantickitti.mmdet3d/resolve/0b1693bf96159fb189f627d23a2b756db2ea4a0a/model.safetensors",
         dataset="semantickitti",
-        metrics={"mIoU": 69.21, "OA": 92.36},
+        metrics={"mIoU": 69.20, "OA": 92.36},
         classes=SEMANTIC_KITTI_CLASSES,
         author="mmdet3d",
         license="Apache-2.0",
@@ -693,7 +696,7 @@ def minkunet34v2_w32_semantickitti_mmdet3d(**hparams: Any) -> MinkUNetSegmentati
     weights=WeightsDict(
         url="hf://torch-pointcloud/minkunet18-w16.semantickitti.mit-han-lab/resolve/7cb5604cbc4f8f8f3537282548315d227e7a84ab/model.safetensors",
         dataset="semantickitti",
-        metrics={"mIoU": 58.90, "OA": 91.73},
+        metrics={"mIoU": 58.89, "OA": 91.73},
         classes=SEMANTIC_KITTI_CLASSES,
         author="mit-han-lab",
         license="MIT",

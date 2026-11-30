@@ -226,7 +226,7 @@ def _rename_former_out_norm_keys(module: nn.Module, state_dict: Dict[str, Any], 
     if keys:
         warnings.warn(
             f"The `{former}*` keys of `PointNetEncoder` were renamed to `{prefix}out_norm.*` in 0.0.20 and will stop "
-            "loading in 0.0.21; save the loaded model's `state_dict` again to update the checkpoint.",
+            "loading in a future release; save the loaded model's `state_dict` again to update the checkpoint.",
             FutureWarning,
             stacklevel=2,
         )
@@ -820,7 +820,7 @@ def pointnet_openpoints_scanobjectnn(**hparams: Any) -> PointNetClassification:
     weights=WeightsDict(
         url="hf://torch-pointcloud/pointnet.s3dis-area5.xu-yan/resolve/b929f375f615cf4b50139907e3afd7be41c7fe4e/model.safetensors",
         dataset="s3dis-area5",
-        metrics={"mIoU": 43.88, "OA": 79.39},
+        metrics={"mIoU": 43.79, "OA": 79.06},
         classes=S3DIS_CLASSES,
         author="xu-yan",
         license="MIT",
