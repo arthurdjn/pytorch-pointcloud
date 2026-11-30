@@ -215,22 +215,22 @@ def test_load_state_dict_mismatched_shapes_warning_names_every_key() -> None:
 
 
 @pytest.mark.filterwarnings("error::UserWarning")
-def test_load_state_dict_expected_mismatches_do_not_warn() -> None:
+def test_load_state_dict_allowed_weights_mismatch_does_not_warn() -> None:
     model = nn.Linear(4, 2)
     weight = model.weight.clone()
     checkpoint = {"weight": torch.zeros(2, 3), "bias": torch.ones(2)}
-    load_state_dict(model, checkpoint, source="test", mismatches_expected=True)
+    load_state_dict(model, checkpoint, source="test", allow_weights_mismatch=True)
     assert torch.equal(model.weight, weight)
     assert torch.equal(model.bias, torch.ones(2))
 
 
-def test_load_state_dict_another_layout_warns_even_when_mismatches_are_expected() -> None:
+def test_load_state_dict_another_layout_warns_even_when_a_weights_mismatch_is_allowed() -> None:
     model = nn.Sequential(nn.Conv1d(4, 2, 3), nn.Linear(4, 2))
     # The convolution weight with its axes in another order, and a linear weight of another width.
     checkpoint = {**model.state_dict(), "0.weight": torch.zeros(3, 4, 2), "1.weight": torch.zeros(2, 3)}
     match = r"with mismatched shapes.*: 0\.weight \(checkpoint \(3, 4, 2\), model \(2, 4, 3\)\)\.$"
     with pytest.warns(UserWarning, match=match):
-        load_state_dict(model, checkpoint, source="test", mismatches_expected=True)
+        load_state_dict(model, checkpoint, source="test", allow_weights_mismatch=True)
 
 
 @pytest.mark.filterwarnings("error::UserWarning")

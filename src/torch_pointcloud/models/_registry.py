@@ -832,7 +832,7 @@ def create_model(
         if "pretrained_filter_fn" in weights:
             state_dict = weights["pretrained_filter_fn"](state_dict, model)
 
-        load_state_dict(model, state_dict, source=", ".join(urls), mismatches_expected=overridden)
+        load_state_dict(model, state_dict, source=", ".join(urls), allow_weights_mismatch=overridden)
         if rebuild_head and model.num_classes != kwargs["num_classes"]:
             model.reset_classifier(kwargs["num_classes"])
     elif checkpoint_path is not None:
@@ -840,7 +840,7 @@ def create_model(
         if not path.exists():
             raise FileNotFoundError(f"Checkpoint not found at {path.as_posix()}.")
 
-        load_state_dict(model, read_state_dict(path), source=path.as_posix(), mismatches_expected=overridden)
+        load_state_dict(model, read_state_dict(path), source=path.as_posix(), allow_weights_mismatch=overridden)
 
     if return_info:
         info: ModelInfoDict = {

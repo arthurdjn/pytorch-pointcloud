@@ -712,6 +712,8 @@ def test_create_model_checkpoint_of_another_shape_is_quiet_when_hparams_are_over
     checkpoint_path = tmp_path / "checkpoint.pt"
     torch.save(reference.state_dict(), checkpoint_path)
     model = create_model("dummy.classification", task="classification", checkpoint_path=checkpoint_path, num_classes=7)
+    assert isinstance(model, DummyClassificationModel)
+    assert isinstance(model.fc, nn.Linear)
     assert model.fc.weight.shape == (7, 8)
     assert torch.equal(model.encoder.bias, reference.encoder.bias)
 

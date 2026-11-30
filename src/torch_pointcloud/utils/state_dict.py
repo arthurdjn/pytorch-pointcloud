@@ -100,7 +100,7 @@ def load_state_dict(
     state_dict: Dict[str, Any],
     source: str,
     strict: bool = True,
-    mismatches_expected: bool = False,
+    allow_weights_mismatch: bool = False,
 ) -> None:
     """Load `state_dict` into `model`, keeping the initialization of the keys whose shapes do not match.
 
@@ -116,7 +116,7 @@ def load_state_dict(
         strict: Raise when the checkpoint is missing model keys. Pass `False` to warm-start from a partial
             checkpoint (e.g. a backbone-only or pretraining export): missing keys warn and keep their fresh
             initialization.
-        mismatches_expected: Pass `True` when the model was built with other hyperparameters than the checkpoint
+        allow_weights_mismatch: Pass `True` when the model was built with other hyperparameters than the checkpoint
             (e.g. an `in_channels` override): the keys whose shapes then differ are skipped without a warning. A
             key with as many elements as the model's in another shape still warns: it is the same weight stored
             in another layout, which no hyperparameter produces.
@@ -161,7 +161,7 @@ def load_state_dict(
     # A hyperparameter that differs changes the number of elements of the keys it affects; the same number of
     # elements in another shape is a weight stored in another layout.
     reported = [
-        key for key in mismatched if not mismatches_expected or state_dict[key].numel() == model_state[key].numel()
+        key for key in mismatched if not allow_weights_mismatch or state_dict[key].numel() == model_state[key].numel()
     ]
     if reported:
         shapes = (
