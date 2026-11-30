@@ -21,6 +21,7 @@ from torch_pointcloud.datasets.nuscenes import (
     _annotation_velocity,
     _pose_matrix,
     _remove_ego_points,
+    load_nuscenes_boxes,
     load_nuscenes_sweeps,
 )
 from torch_pointcloud.utils.data import DataKeys
@@ -126,6 +127,60 @@ def test_nuscenes_dataset_box_extras(datasets_dir_factory: Callable[..., Path]) 
     assert (attribute < len(NUSCENES_ATTRIBUTES)).all()
 
 
+def test_nuscenes_dataset_radar_point_counts_follow_the_boxes(datasets_dir_factory: Callable[..., Path]) -> None:
+    datasets_dir = datasets_dir_factory("NuScenesMini/**/*")
+    annotation_path = datasets_dir / "NuScenesMini" / "raw" / "v1.0-mini" / "sample_annotation.json"
+    annotations = json.loads(annotation_path.read_text())
+    for annotation in annotations:
+        annotation["num_radar_pts"] = annotation["num_lidar_pts"] + 3
+    annotation_path.write_text(json.dumps(annotations))
+
+    sample = NuScenesMini(root=datasets_dir, show_progress=False)[0]
+
+    assert sample[DataKeys.BOX].shape[0] >= 1
+    assert torch.equal(sample[DataKeys.NUM_RADAR_POINTS], sample[DataKeys.NUM_POINTS] + 3)
+
+
+def test_nuscenes_dataset_ego_pos_is_the_ego_origin_in_the_lidar_frame(
+    datasets_dir_factory: Callable[..., Path],
+) -> None:
+    """The fixture LiDAR sits 0.94 m ahead of and 1.84 m above the ego origin, turned a quarter turn clockwise."""
+    datasets_dir = datasets_dir_factory("NuScenesMini/**/*")
+    sample = NuScenesMini(root=datasets_dir, show_progress=False)[0]
+    assert torch.allclose(sample[DataKeys.EGO_POS], torch.tensor([[0.0, -0.94, -1.84]]), atol=1e-5)
+
+
+def test_load_nuscenes_boxes_moves_the_annotations_into_the_lidar_frame() -> None:
+    """The ego vehicle sits at (10, 20) heading +y: a car 5 m ahead of it, parallel to it, is on the LiDAR x axis."""
+    quarter_turn = [float(np.cos(np.pi / 4)), 0.0, 0.0, float(np.sin(np.pi / 4))]
+    identity = {"translation": [0.0, 0.0, 0.0], "rotation": [1.0, 0.0, 0.0, 0.0]}
+    record = {"sample_token": "sample", "ego_pose_token": "pose", "calibrated_sensor_token": "calib"}
+    car = {
+        "detection_name": "car",
+        "translation": [10.0, 25.0, 1.0],
+        "rotation": quarter_turn,
+        "size": [2.0, 4.0, 1.5],
+        "velocity": np.array([0.0, 3.0, 0.0]),
+        "num_lidar_pts": 7,
+        "attribute_id": 2,
+    }
+    ignored = {**car, "detection_name": None}
+
+    boxes, labels, velocity, num_points, attributes = load_nuscenes_boxes(
+        record,
+        {"pose": {"translation": [10.0, 20.0, 0.0], "rotation": quarter_turn}},
+        {"calib": identity},
+        {"sample": [ignored, car]},
+        {"pedestrian": 0, "car": 1},
+    )
+
+    assert np.allclose(boxes, [[5.0, 0.0, 1.0, 4.0, 2.0, 1.5, 0.0]], atol=1e-6)
+    assert labels.tolist() == [1]
+    assert np.allclose(velocity, [[3.0, 0.0]], atol=1e-6)
+    assert num_points.tolist() == [7]
+    assert attributes.tolist() == [2]
+
+
 def test_nuscenes_dataset_sweep_aggregation(datasets_dir_factory: Callable[..., Path]) -> None:
     """Test that the keyframe carries dt == 0 and prior sweeps add points with a positive time lag"""
     datasets_dir = datasets_dir_factory("NuScenesMini/**/*")
@@ -174,6 +229,30 @@ def test_nuscenes_dataset_stale_format_version_raises(datasets_dir_factory: Call
     assert reprocessed[0][DataKeys.VELOCITY].shape[1] == 2
 
 
+def test_nuscenes_dataset_unknown_class_raises(datasets_dir_factory: Callable[..., Path]) -> None:
+    """An unknown class name raises before anything is processed, instead of dropping every box of that class."""
+    datasets_dir = datasets_dir_factory("NuScenesMini/**/*")
+
+    with pytest.raises(ValueError, match="Invalid class: 'Car'"):
+        _ = NuScenesMini(root=datasets_dir, classes=("pedestrian", "Car"), show_progress=False)
+    assert not (datasets_dir / "NuScenesMini" / "processed").exists()
+
+
+def test_nuscenes_dataset_single_class_name_is_one_class(datasets_dir_factory: Callable[..., Path]) -> None:
+    """A class passed as a bare string selects that class instead of being split into its characters."""
+    datasets_dir = datasets_dir_factory("NuScenesMini/**/*")
+    dataset = NuScenesMini(root=datasets_dir, classes="car", show_progress=False)
+    assert dataset.classes == ("car",)
+
+
+def test_nuscenes_dataset_max_sweeps_below_one_raises(datasets_dir_factory: Callable[..., Path]) -> None:
+    """`max_sweeps=0` raises instead of failing on a sample token while processing."""
+    datasets_dir = datasets_dir_factory("NuScenesMini/**/*")
+
+    with pytest.raises(ValueError, match="max_sweeps"):
+        _ = NuScenesMini(root=datasets_dir, max_sweeps=0, show_progress=False)
+
+
 def test_nuscenes_dataset_legacy_cache_without_meta_loads(datasets_dir_factory: Callable[..., Path]) -> None:
     """A processed cache from before cache metadata existed is accepted as-is."""
     datasets_dir = datasets_dir_factory("NuScenesMini/**/*")
@@ -207,7 +286,7 @@ def test_velocity_attributes_follow_class_and_speed() -> None:
     labels = torch.tensor(
         [NUSCENES_DETECTION_CLASSES.index(name) for name in ("car", "car", "bus", "bicycle", "pedestrian", "barrier")]
     )
-    velocity = torch.tensor([[3.0, 0.0], [0.2, 0.0], [0.0, 0.0], [0.0, 2.0], [0.5, 0.5], [9.0, 0.0]])
+    velocity = torch.tensor([[0.3, 0.0], [0.2, 0.0], [0.0, 0.0], [0.0, 2.0], [0.1, 0.1], [9.0, 0.0]])
     attributes = velocity_attributes(labels, velocity)
     names = [NUSCENES_ATTRIBUTES[i] if i >= 0 else None for i in attributes.tolist()]
     assert names == [
@@ -449,10 +528,10 @@ def test_nuscenes_mini_stamp_without_format_version_is_version_one(datasets_dir_
         NuScenesMini(root=datasets_dir, show_progress=False, force_process=False)
 
 
-def test_nuscenes_mini_interrupted_rebuild_leaves_no_stamp(
+def test_nuscenes_mini_interrupted_rebuild_leaves_incomplete_stamp(
     datasets_dir_factory: Callable[..., Path], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The stamp is removed before the cache is rewritten, so a failed forced rebuild is never served as complete."""
+    """The stamp is marked incomplete before the cache is rewritten, so a failed forced rebuild is never served."""
     datasets_dir = datasets_dir_factory("NuScenesMini/**/*")
     dataset = NuScenesMini(root=datasets_dir, show_progress=False, force_process=True)
     meta_path = Path(dataset.processed_dir, "meta.json")
@@ -463,13 +542,13 @@ def test_nuscenes_mini_interrupted_rebuild_leaves_no_stamp(
     monkeypatch.setattr(NuScenesMini, "write_processed_files", interrupted)
     with pytest.raises(KeyboardInterrupt):
         NuScenesMini(root=datasets_dir, show_progress=False, force_process=True)
-    assert not meta_path.exists()
+    assert json.loads(meta_path.read_text()) == {**dataset.cache_meta, "complete": False}
 
 
-def test_nuscenes_mini_incomplete_cache_is_not_stamped(
+def test_nuscenes_mini_incomplete_cache_is_stamped_incomplete(
     datasets_dir_factory: Callable[..., Path], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """`write_processed_files` returning False leaves the cache unstamped."""
+    """`write_processed_files` returning False leaves the stamp marked incomplete."""
     datasets_dir = datasets_dir_factory("NuScenesMini/**/*")
     dataset = NuScenesMini(root=datasets_dir, show_progress=False, force_process=True)
     meta_path = Path(dataset.processed_dir, "meta.json")
@@ -479,4 +558,4 @@ def test_nuscenes_mini_incomplete_cache_is_not_stamped(
 
     monkeypatch.setattr(NuScenesMini, "write_processed_files", incomplete)
     NuScenesMini(root=datasets_dir, show_progress=False, force_process=True)
-    assert not meta_path.exists()
+    assert json.loads(meta_path.read_text()) == {**dataset.cache_meta, "complete": False}
