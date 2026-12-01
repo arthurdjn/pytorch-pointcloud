@@ -7,6 +7,7 @@ All notable changes to this project are documented in this file. The format is b
 ## Unreleased
 
 - Fixed `create_model` skipping the checkpoint keys whose shape differs from the model without a message: it warns with each key and both shapes when no hparam was overridden. The same keys load; an override (`in_channels=C`, `num_classes=K`) is expected to change shapes and stays quiet, except for a key stored in another layout (as many elements, another shape).
+- Fixed `ops.serialization.serialize` accepting a `depth` too small for `pos_grid`: a coordinate at or above `2**depth` wrapped around to the code of another cell, silently. It raises a `ValueError`, as a negative coordinate does.
 - Fixed `Compose(allow_missing_keys=...)` changing the transforms it is given: it runs copies of them, and `model_info` and `create_model(return_info=True)` return a copy of the registered transform.
 - Fixed `allow_missing_keys=True` still raising on an absent optional key: the feature and attribute keys of `PasteBoxes`, the `ignore_fields` keys of `RelabelBoxes` and the `feature_key` of `HardVoxelize` and `DynamicVoxelize`.
 - Added `BuildOctree(allow_missing_keys=...)`.

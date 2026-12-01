@@ -150,6 +150,16 @@ def test_serialize_uses_the_given_depth() -> None:
     assert torch.equal(code[0], serialize_pos(grid, batch, depth=6, order="hilbert"))
 
 
+def test_serialize_coordinate_outside_the_given_depth_raises() -> None:
+    """A coordinate at or above 2**depth would silently wrap to a valid code; serialize rejects it."""
+    grid = torch.tensor([[0, 0, 0], [4, 0, 0]])
+    batch = torch.zeros(2, dtype=torch.long)
+    with pytest.raises(ValueError, match="got a maximum of 4"):
+        serialize(grid, batch, orders=["z", "hilbert"], depth=2)
+    code, _, _ = serialize(grid, batch, orders=["hilbert"], depth=3)
+    assert torch.equal(code[0], serialize_pos(grid, batch, depth=3, order="hilbert"))
+
+
 def test_serialize_empty_cloud() -> None:
     grid = torch.zeros(0, 3, dtype=torch.long)
     batch = torch.zeros(0, dtype=torch.long)
