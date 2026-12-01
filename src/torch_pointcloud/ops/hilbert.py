@@ -77,14 +77,9 @@ def encode(locs: Tensor, num_dims: int, num_bits: int) -> Tensor:
     Returns:
         The Hilbert indices, shape $(N,)$ and dtype `int64`.
     """
-    # Keep around the original shape for later.
-    orig_shape = locs.shape
-    bitpack_mask = 1 << torch.arange(0, 8).to(locs.device)
-    bitpack_mask_rev = bitpack_mask.flip(-1)
-
-    if orig_shape[-1] != num_dims:
+    if locs.shape[-1] != num_dims:
         raise ValueError(
-            f"The shape of locs was surprising in that the last dimension was of size {orig_shape[-1]}, "
+            f"The shape of locs was surprising in that the last dimension was of size {locs.shape[-1]}, "
             f"but num_dims={num_dims}. These need to be equal."
         )
     if num_dims * num_bits > 63:
@@ -93,31 +88,31 @@ def encode(locs: Tensor, num_dims: int, num_bits: int) -> Tensor:
             "which can't be encoded into a int64. Are you sure you need that many points on your Hilbert curve?"
         )
 
-    # Treat the location integers as 64-bit unsigned and then split them up into
-    # a sequence of uint8s.  Preserve the association by dimension.
-    locs_uint8 = locs.long().view(torch.uint8).reshape((-1, num_dims, 8)).flip(-1)
-
-    # Now turn these into bits and truncate to num_bits.
-    gray = locs_uint8.unsqueeze(-1).bitwise_and(bitpack_mask_rev).ne(0).byte().flatten(-2, -1)[..., -num_bits:]
+    # The low num_bits bits of every coordinate, one integer column per dimension: each step below updates whole
+    # columns instead of slices of a tensor of bits.
+    columns = list((locs.long().reshape(-1, num_dims) % (1 << num_bits)).unbind(1))
 
     # Run the decoding process the other way.
     # Iterate forwards through the bits.
     for bit in range(0, num_bits):
+        high = 1 << (num_bits - 1 - bit)
+        lower = high - 1
         # Iterate forwards through the dimensions.
         for dim in range(0, num_dims):
             # Identify which ones have this bit active.
-            mask = gray[:, dim, bit]
-
-            # Where this bit is on, invert the 0 dimension for lower bits.
-            gray[:, 0, bit + 1 :] = torch.logical_xor(gray[:, 0, bit + 1 :], mask[:, None])
+            mask = (columns[dim] & high) != 0
 
             # Where the bit is off, exchange the lower bits with the 0 dimension.
-            to_flip = torch.logical_and(
-                torch.logical_not(mask[:, None]).repeat(1, gray.shape[2] - bit - 1),
-                torch.logical_xor(gray[:, 0, bit + 1 :], gray[:, dim, bit + 1 :]),
-            )
-            gray[:, dim, bit + 1 :] = torch.logical_xor(gray[:, dim, bit + 1 :], to_flip)
-            gray[:, 0, bit + 1 :] = torch.logical_xor(gray[:, 0, bit + 1 :], to_flip)
+            to_flip = (columns[0] ^ columns[dim]) & lower
+            if dim > 0:
+                columns[dim] = torch.where(mask, columns[dim], columns[dim] ^ to_flip)
+
+            # Where this bit is on, invert the 0 dimension for lower bits.
+            columns[0] = torch.where(mask, columns[0] ^ lower, columns[0] ^ to_flip)
+
+    # The bits of every dimension, most significant first.
+    place_values = torch.tensor([1 << bit for bit in range(num_bits - 1, -1, -1)], device=locs.device)
+    gray = torch.stack(columns, dim=1).unsqueeze(-1) // place_values % 2
 
     # Now flatten out.
     gray = gray.swapaxes(1, 2).reshape((-1, num_bits * num_dims))
@@ -125,17 +120,10 @@ def encode(locs: Tensor, num_dims: int, num_bits: int) -> Tensor:
     # Convert Gray back to binary.
     hh_bin = gray2binary(gray)
 
-    # Pad back out to 64 bits.
-    extra_dims = 64 - num_bits * num_dims
-    padded = torch.nn.functional.pad(hh_bin, (extra_dims, 0), "constant", 0)
-
-    # Convert binary values into uint8s.
-    hh_uint8 = (padded.flip(-1).reshape((-1, 8, 8)) * bitpack_mask).sum(2).type(torch.uint8)
-
-    # Convert uint8s into uint64s.
-    hh_uint64 = hh_uint8.view(torch.int64).squeeze(-1)
-
-    return hh_uint64
+    # The integer these bits write, most significant first.
+    num_code_bits = num_bits * num_dims
+    place_values = torch.tensor([1 << bit for bit in range(num_code_bits - 1, -1, -1)], device=locs.device)
+    return (hh_bin * place_values).sum(-1)
 
 
 def decode(hilberts: Tensor, num_dims: int, num_bits: int) -> Tensor:
