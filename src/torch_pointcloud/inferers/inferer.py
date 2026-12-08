@@ -1,14 +1,15 @@
 """Abstract base classes for test-time inference strategies, one per task family."""
 
 from abc import ABCMeta, abstractmethod
-from typing import Any, Callable, Dict, Generic, TypeVar
+from typing import Any, Callable, Dict, Generic
 
 import torch
 from torch import Tensor
+from typing_extensions import TypeVar
 
 from torch_pointcloud.utils.types import Detection3D
 
-OutputT = TypeVar("OutputT")
+OutputT = TypeVar("OutputT", default=Any)
 
 
 class Inferer(Generic[OutputT], metaclass=ABCMeta):
