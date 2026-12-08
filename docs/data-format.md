@@ -97,5 +97,6 @@ After `collate`, pass them in `cat_keys` and shift them with `offset_index` to i
 
 Each dataset marks unlabeled points its own way: $0$ in ScanNet and the outdoor datasets, $-1$ for ScanNet instances,
 nothing in S3DIS. The transform of a checkpoint relabels `segment` to the value the model was trained with: $-1$ for
-the ScanNet and S3DIS models, $255$ for the SemanticKITTI, nuScenes and DGCNN ScanNet models. Pass that value as
+the ScanNet, S3DIS and nuScenes models, $255$ for the DGCNN ScanNet model and, on SemanticKITTI, for MinkUNet, SPVCNN
+and `randlanet.semantickitti.tsung-han-wu` (the other SemanticKITTI checkpoints use $-1$). Pass that value as
 `ignore_index` to the loss and to `confusion_matrix`.
