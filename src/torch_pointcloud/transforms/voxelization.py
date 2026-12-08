@@ -11,7 +11,7 @@ from torch_geometric.utils import scatter
 from torch_pointcloud.ops.voxelization import dynamic_voxelize, first_permutation, hard_voxelize, voxel_grid_fnv
 from torch_pointcloud.utils.conversion import ensure_tuple, ensure_tuple_size
 from torch_pointcloud.utils.data import DataKeys
-from torch_pointcloud.utils.random import Randomizable
+from torch_pointcloud.utils.random import Randomizable, generator_device
 from torch_pointcloud.utils.types import KeyCollection, ValueCollection
 
 from .base import DictTransform
@@ -160,8 +160,8 @@ def divisible_pad(
         raise ValueError(f"Unknown pad_fill: {pad_fill!r}. Expected one of {get_args(PadFill)}.")
 
     device = batch.device
-    # `unique` rather than `bincount`, so non-consecutive batch values work.
-    unique_batches, counts = torch.unique(batch, return_counts=True)
+    # Runs rather than `bincount`, so non-consecutive and non-ascending batch values work
+    unique_batches, counts = torch.unique_consecutive(batch, return_counts=True)
     remainder = counts % k
     if mode == "all":
         padded = remainder > 0
@@ -180,7 +180,8 @@ def divisible_pad(
     position = torch.arange(total, device=device) - new_start[group]
     size, first = counts[group], start[group]
     if pad_fill == "random":
-        draw = torch.rand(total, generator=generator, device=device)
+        draw_device = generator_device(generator, device)
+        draw = torch.rand(total, generator=generator, device=draw_device).to(device)
         source = first + torch.minimum((draw * size).long(), size - 1)
     else:
         source = first + position % size
@@ -345,7 +346,8 @@ class HardVoxelize(DictTransform):
         dst_voxel_key: Output key for the per-voxel point stack.
         dst_pos_voxel_key: Output key for the integer voxel grid indices.
         dst_num_points_key: Output key for the per-voxel point counts.
-        allow_missing_keys: Unused (`pos_key` is always required); kept for interface parity.
+        allow_missing_keys: If `True`, voxelize the positions alone when `feature_key` is missing, instead of
+            raising. `pos_key` is always required.
 
     Shape:
         - `dst_voxel_key`: $(V, \text{max\_num\_points}, 3 + C)$.
@@ -398,7 +400,10 @@ class HardVoxelize(DictTransform):
     def transform(self, data: Dict[str, Any]) -> Dict[str, Any]:
         d = dict(data)
         pos = d[self.pos_key]
-        feat = d[self.feature_key] if self.feature_key is not None else None
+        feature_key = self.feature_key
+        if feature_key not in d and self.allow_missing_keys:
+            feature_key = None
+        feat = d[feature_key] if feature_key is not None else None
         points = pos if feat is None else torch.cat([pos, feat], dim=1)
         batch = pos.new_zeros(points.shape[0], dtype=torch.long)
         voxels, voxel_indices, num_points = hard_voxelize(
@@ -434,7 +439,8 @@ class DynamicVoxelize(DictTransform):
         dst_pos_voxel_key: Output key for the integer voxel grid indices.
         dst_num_points_key: Output key for the per-voxel point counts: one for every voxel on purpose, since the
             voxel already holds the mean and a mean voxel encoder divides by this count.
-        allow_missing_keys: Unused (`pos_key` is always required); kept for interface parity.
+        allow_missing_keys: If `True`, voxelize the positions alone when `feature_key` is missing, instead of
+            raising. `pos_key` is always required.
 
     Shape:
         - `dst_voxel_key`: $(V, 1, 3 + C)$.
@@ -481,7 +487,10 @@ class DynamicVoxelize(DictTransform):
     def transform(self, data: Dict[str, Any]) -> Dict[str, Any]:
         d = dict(data)
         pos = d[self.pos_key]
-        feat = d[self.feature_key] if self.feature_key is not None else None
+        feature_key = self.feature_key
+        if feature_key not in d and self.allow_missing_keys:
+            feature_key = None
+        feat = d[feature_key] if feature_key is not None else None
         points = pos if feat is None else torch.cat([pos, feat], dim=1)
         batch = pos.new_zeros(points.shape[0], dtype=torch.long)
         voxels, voxel_indices, num_points = dynamic_voxelize(points, batch, self.voxel_size, self.point_cloud_range)
@@ -728,7 +737,8 @@ class Voxelize(DictTransform, Randomizable):
         sort_idx = torch.argsort(cluster, stable=True)
         counts = torch.bincount(cluster, minlength=num_clusters)
         idx_ptr = torch.cat([counts.new_zeros(1), counts.cumsum(0)[:-1]])
-        rand = torch.rand(num_clusters, device=cluster.device, generator=self.R)
+        draw_device = generator_device(self.R, cluster.device)
+        rand = torch.rand(num_clusters, device=draw_device, generator=self.R).to(cluster.device)
         offsets = torch.minimum((rand * counts.float()).long(), counts - 1)
         return sort_idx[idx_ptr + offsets]
 

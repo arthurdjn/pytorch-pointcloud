@@ -67,6 +67,18 @@ def test_estimate_normals() -> None:
     assert torch.allclose(result["normal"][:, 2].abs(), torch.ones(400), atol=1e-5)
 
 
+def test_estimate_normals_missing_batch_key_raises() -> None:
+    with pytest.raises(KeyError, match="batch"):
+        T.EstimateNormals(keys="pos", batch_key="batch", k=4)({"pos": torch.rand(16, 3)})
+
+
+@pytest.mark.skipif(not _PYG_LIB_AVAILABLE, reason="pyg-lib is not installed")
+def test_estimate_normals_missing_batch_key_allowed() -> None:
+    transform = T.EstimateNormals(keys="pos", batch_key="batch", k=4, allow_missing_keys=True)
+    result = transform({"pos": torch.rand(16, 3)})
+    assert result["normal"].shape == (16, 3)
+
+
 def test_shift_min_method() -> None:
     pos = torch.tensor([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])
     result = T.Shift(keys=["pos"], method="min")({"pos": pos})
@@ -339,3 +351,52 @@ def test_translate_adds_a_constant_offset() -> None:
 def test_rotate_vectors_empty(shape: tuple[int, int]) -> None:
     rotated = F.rotate_vectors(torch.zeros(shape), F.rotation_matrix(0.5, axis=2))
     assert rotated.shape == shape
+
+
+@pytest.mark.parametrize(
+    "dtype",
+    [
+        pytest.param(torch.long, id="int64"),
+        pytest.param(torch.int32, id="int32"),
+    ],
+)
+def test_translate_integral_offset_keeps_integer_dtype(dtype: torch.dtype) -> None:
+    data = {"pos_grid": torch.tensor([[0, 1, 2], [3, 4, 5]], dtype=dtype)}
+    out = T.Translate(keys="pos_grid", offset=(1, 0, 0))(data)["pos_grid"]
+    assert out.dtype == dtype
+    assert out.tolist() == [[1, 1, 2], [4, 4, 5]]
+
+
+@pytest.mark.parametrize(
+    "offset",
+    [
+        pytest.param(1.0, id="integral-float"),
+        pytest.param(0.5, id="fractional-float"),
+    ],
+)
+def test_translate_float_offset_promotes_integer_input_whatever_its_value(offset: float) -> None:
+    data = {"pos_grid": torch.zeros(2, 3, dtype=torch.long)}
+    out = T.Translate(keys="pos_grid", offset=offset)(data)["pos_grid"]
+    assert out.dtype == torch.float32
+    assert torch.equal(out, torch.full((2, 3), offset))
+
+
+@pytest.mark.parametrize(
+    "dtype",
+    [
+        pytest.param(torch.float16, id="float16"),
+        pytest.param(torch.float64, id="float64"),
+    ],
+)
+def test_translate_keeps_floating_point_dtype(dtype: torch.dtype) -> None:
+    data = {"pos": torch.zeros(2, 3, dtype=dtype)}
+    assert T.Translate(keys="pos", offset=0.5)(data)["pos"].dtype == dtype
+    assert T.Translate(keys="pos", offset=(1, 0, 0))(data)["pos"].dtype == dtype
+
+
+def test_rotate_vectors_promotes_integer_input() -> None:
+    x = torch.tensor([[10, 0, 0], [0, 10, 0]])
+    rotation = F.rotation_matrix(math.pi / 4, axis=2)
+    out = F.rotate_vectors(x, rotation)
+    assert out.is_floating_point()
+    assert torch.allclose(out, F.rotate_vectors(x.float(), rotation))
