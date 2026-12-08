@@ -34,7 +34,6 @@ All notable changes to this project are documented in this file. The format is b
 - Added `ops.registration`, `rotation_matrix_to_quaternion`, `load_pickle`, `sinusoidal_embedding`, the packed `GroupNorm`, `LogOptimalTransport`, `WeightedCircleLoss`, `assignment_negative_log_likelihood` and the `RandomPairRotate` transform.
 - `transform_points` broadcasts batched transforms over batched point sets.
 - `RandomJitter(distribution="uniform")` draws the noise uniformly in `[-sigma, sigma]`.
-- `VoxelGridPool` pools each cloud of a batch as it would alone.
 - `KPConvBlock`, `KPResidualBlock` and `LinearBlock` pass the batch index to the normalizations that take one; `KPResidualBlock` takes `normalize_by_positive_neighbors` and `max_num_neighbors`.
 - `extract_zip` takes a `prefix` limiting the extracted members.
 

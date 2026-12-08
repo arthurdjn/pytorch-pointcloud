@@ -16,7 +16,6 @@ class VoxelGridPool(nn.Module):
     Positions are averaged within a cell and features are reduced with `reduce`. The grid origin is either aligned
     to multiples of `grid_size` (`origin="grid"`, so cell boundaries do not depend on the cloud's extent) or placed
     at each cloud's minimum corner (`origin="min"`). Passing `return_inverse=True` also returns the point-to-cell map.
-    With either origin, a cloud is pooled the same whether it is alone or in a batch.
 
     Args:
         grid_size: Cell edge length.
