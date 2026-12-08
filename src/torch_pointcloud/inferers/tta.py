@@ -27,7 +27,6 @@ from torch_pointcloud.utils.types import Detection3D, KeyCollection
 
 from ._utils import check_batch_alignment
 from .inferer import DetectionInferer, Inferer, SegmentationInferer
-from .simple import SimpleInferer
 
 AggregateMode = Literal["mean", "max", "ema"]
 TransformFn = Callable[[Dict[str, Any]], Dict[str, Any]]
@@ -76,7 +75,7 @@ class TTASegmentationInferer(SegmentationInferer):
         progress: If `True`, show a `tqdm` progress bar over the passes.
 
     Raises:
-        TypeError: If `base` is neither a `SegmentationInferer` nor a `SimpleInferer`.
+        TypeError: If `base` is a `DetectionInferer`.
 
     Example:
         A 4-pass TTA over random Z rotations and X/Y flips:
@@ -129,8 +128,8 @@ class TTASegmentationInferer(SegmentationInferer):
         pos_key: str = DataKeys.POS,
         progress: bool = False,
     ) -> None:
-        if not isinstance(base, (SegmentationInferer, SimpleInferer)):
-            raise TypeError(f"`base` must be a `SegmentationInferer` or `SimpleInferer`, got {type(base).__name__}.")
+        if isinstance(base, DetectionInferer):
+            raise TypeError(f"`base` must return per-point scores, got the detection inferer {type(base).__name__}.")
 
         if transforms is None or callable(transforms):
             self._sequence: Optional[Sequence[TransformFn]] = None

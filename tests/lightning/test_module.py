@@ -844,28 +844,28 @@ def test_detection_test_step_runs_a_real_tta_inferer(monkeypatch: pytest.MonkeyP
 
 def test_detection_segmentation_inferer_raises() -> None:
     """A segmentation inferer would average boxes as per-point scores, so the module rejects it up front."""
-    with pytest.raises(TypeError, match="SlidingWindowSegmentationInferer"):
+    with pytest.raises(TypeError, match="must be a `DetectionInferer` .* got SlidingWindowSegmentationInferer"):
         LitDetectionModel(name="dummy.detection", inferer=SlidingWindowSegmentationInferer(block_size=1.0))
 
 
 def test_segmentation_detection_inferer_raises() -> None:
     """A detection inferer returns boxes where the segmentation step expects logits, so the module rejects it."""
     inferer = TTADetectionInferer(lambda sample: sample)
-    with pytest.raises(TypeError, match="TTADetectionInferer"):
+    with pytest.raises(TypeError, match="must be a `SegmentationInferer` .* got TTADetectionInferer"):
         LitSemanticSegmentationModel(name="dummy.segmentation", target_key="segment", inferer=inferer)
 
 
-def test_inferer_outside_the_module_task_families_raises() -> None:
-    """The modules accept an allow-list of inferer families: an inferer of none of them is rejected."""
+def test_inferer_outside_the_task_families_serves_every_module() -> None:
+    """Only an inferer of another task family is rejected: one that subclasses `Inferer` directly is accepted by
+    every module, like `SimpleInferer`."""
 
-    class OtherInferer(Inferer[Tensor]):
-        def forward(self, data: Dict[str, Any], predictor: Callable[[Dict[str, Any]], Tensor]) -> Tensor:
+    class OtherInferer(Inferer):
+        def forward(self, data: Dict[str, Any], predictor: Callable[[Dict[str, Any]], Any]) -> Any:
             return predictor(data)
 
-    with pytest.raises(TypeError, match="`SimpleInferer` or `SegmentationInferer` for LitClassificationModel"):
-        LitClassificationModel(name="dummy.classification", inferer=OtherInferer())
-    with pytest.raises(TypeError, match="`SimpleInferer` or `DetectionInferer` for LitDetectionModel"):
-        LitDetectionModel(name="dummy.detection", inferer=OtherInferer())
+    inferer = OtherInferer()
+    assert LitClassificationModel(name="dummy.classification", inferer=inferer).inferer is inferer
+    assert LitDetectionModel(name="dummy.detection", inferer=inferer).inferer is inferer
 
 
 def test_detection_score_threshold_kwarg_filters(monkeypatch: pytest.MonkeyPatch) -> None:

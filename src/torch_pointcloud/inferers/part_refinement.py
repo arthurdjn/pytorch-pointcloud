@@ -12,7 +12,7 @@ from torch import Tensor
 from torch_pointcloud.datasets.shapenetpart import ShapeNetPart
 from torch_pointcloud.utils.data import DataKeys
 
-from .inferer import Inferer, SegmentationInferer
+from .inferer import DetectionInferer, Inferer, SegmentationInferer
 from .simple import SimpleInferer
 
 
@@ -121,7 +121,7 @@ class PartRefinementInferer(SegmentationInferer):
     All parameters are forwarded verbatim to `part_refinement_inference`.
 
     Raises:
-        TypeError: If `base` is neither a `SegmentationInferer` nor a `SimpleInferer`.
+        TypeError: If `base` is a `DetectionInferer`.
 
     Example:
         ```python
@@ -153,8 +153,8 @@ class PartRefinementInferer(SegmentationInferer):
         pos_key: str = DataKeys.POS,
         batch_key: str = DataKeys.BATCH,
     ) -> None:
-        if not isinstance(base, (SegmentationInferer, SimpleInferer)):
-            raise TypeError(f"`base` must be a `SegmentationInferer` or `SimpleInferer`, got {type(base).__name__}.")
+        if isinstance(base, DetectionInferer):
+            raise TypeError(f"`base` must return per-point scores, got the detection inferer {type(base).__name__}.")
 
         self.base = base
         self.part_ids = part_ids

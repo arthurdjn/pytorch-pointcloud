@@ -56,15 +56,16 @@ class LitModel(LightningModule):
         **kwargs: Forwarded to `create_model` (e.g. `pretrained=True`, or registry-hparam overrides).
 
     Attributes:
-        inferer_types: Inferer classes that merge the module's test predictions; `inferer` must be an instance
-            of one. Logits merge with a `SegmentationInferer` (the classification and segmentation modules),
-            boxes with a `DetectionInferer` (`LitDetectionModel`), and `SimpleInferer` serves both.
+        inferer_families: Task families of inferers that merge the module's test predictions: `SegmentationInferer`
+            for logits (the classification and segmentation modules), `DetectionInferer` for boxes
+            (`LitDetectionModel`). An inferer outside the task families (`SimpleInferer`, a direct `Inferer`
+            subclass) serves every module.
 
     Raises:
-        TypeError: If `inferer` is not an instance of `inferer_types`.
+        TypeError: If `inferer` belongs to a task family outside `inferer_families`.
     """
 
-    inferer_types: ClassVar[Tuple[Type[Inferer[Any]], ...]] = (SimpleInferer, SegmentationInferer)
+    inferer_families: ClassVar[Tuple[Type[Inferer[Any]], ...]] = (SegmentationInferer,)
 
     def __init__(
         self,
@@ -82,9 +83,13 @@ class LitModel(LightningModule):
         param_groups: Optional[Dict[str, Any]] = None,
         **kwargs: Any,
     ) -> None:
-        if inferer is not None and not isinstance(inferer, self.inferer_types):
-            names = " or ".join(f"`{inferer_type.__name__}`" for inferer_type in self.inferer_types)
-            raise TypeError(f"`inferer` must be a {names} for {type(self).__name__}, got {type(inferer).__name__}.")
+        families = (SegmentationInferer, DetectionInferer)
+        if isinstance(inferer, families) and not isinstance(inferer, self.inferer_families):
+            names = " or ".join(f"`{family.__name__}`" for family in self.inferer_families)
+            raise TypeError(
+                f"`inferer` of {type(self).__name__} must be a {names} or an inferer outside the task families "
+                f"(e.g. `SimpleInferer`), got {type(inferer).__name__}."
+            )
 
         super().__init__()
         model, info = create_model(name, task=task, return_info=True, **kwargs)
@@ -396,10 +401,10 @@ class LitDetectionModel(LitModel):
             `DetectionInferer` or the default `SimpleInferer`.
 
     Raises:
-        TypeError: If `inferer` is neither a `DetectionInferer` nor a `SimpleInferer`.
+        TypeError: If `inferer` is a `SegmentationInferer`.
     """
 
-    inferer_types = (SimpleInferer, DetectionInferer)
+    inferer_families = (DetectionInferer,)
 
     def __init__(
         self,

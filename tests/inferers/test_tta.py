@@ -6,7 +6,7 @@ import pytest
 import torch
 from torch import Tensor
 
-from torch_pointcloud.inferers import SimpleInferer, TTADetectionInferer, TTASegmentationInferer
+from torch_pointcloud.inferers import Inferer, SimpleInferer, TTADetectionInferer, TTASegmentationInferer
 from torch_pointcloud.transforms import Compose, RandomFlip, RandomRotate
 from torch_pointcloud.utils.data import DataKeys
 from torch_pointcloud.utils.types import Detection3D
@@ -188,6 +188,19 @@ def test_tta_base_of_another_task_raises() -> None:
     """A detection base returns boxes, which the per-point aggregation cannot merge."""
     with pytest.raises(TypeError, match="TTADetectionInferer"):
         TTASegmentationInferer(base=TTADetectionInferer(_identity), num_passes=2)  # type: ignore[arg-type]
+
+
+def test_tta_base_subclassing_inferer_directly_is_accepted() -> None:
+    """Only a base of another task family is rejected: a custom inferer outside the families runs like any base."""
+
+    class DoublingInferer(Inferer):
+        def forward(self, data: Dict[str, Any], predictor: Callable[[Dict[str, Any]], Tensor]) -> Tensor:
+            return 2.0 * predictor(data)
+
+    data = _toy_data()
+    predictor = _pos_logits(num_classes=3)
+    out = TTASegmentationInferer(base=DoublingInferer(), num_passes=2)(data, predictor=predictor)
+    torch.testing.assert_close(out, 2.0 * predictor(data))
 
 
 def test_tta_empty_sequence_raises() -> None:
