@@ -112,12 +112,15 @@ class CosineSimilarityHead(nn.Module):
 
         Args:
             in_channels: Width $C$ of the input features.
-            class_embedding: One $(K, D)$ table, or one $(K_i, D)$ table per condition when `conditions` is given.
+            class_embedding: One table, or one table per condition when `conditions` is given.
             scale: Scale $\alpha$ of the cosine similarities.
             conditions: Ordered condition names, one per table.
 
         Returns:
             The head, with `num_classes` and `embed_dim` read from the tables.
+
+        Shape:
+            - class_embedding: $(K, D)$, or one $(K_i, D)$ table per condition
 
         Example:
             ```python
@@ -151,9 +154,11 @@ class CosineSimilarityHead(nn.Module):
         trained against, this turns a trained head into a classifier over a new vocabulary.
 
         Args:
-            class_embedding: One $(K, D)$ table, or one $(K_i, D)$ table per condition when `conditions` is given,
-                with $D$ the `embed_dim` of the head.
+            class_embedding: One table, or one table per condition when `conditions` is given.
             conditions: Ordered condition names, one per table.
+
+        Shape:
+            - class_embedding: $(K, D)$, or one $(K_i, D)$ table per condition, with $D$ the `embed_dim` of the head
 
         Example:
             ```python

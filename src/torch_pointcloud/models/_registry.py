@@ -834,7 +834,7 @@ def create_model(
 
         load_state_dict(model, state_dict, source=", ".join(urls), allow_weights_mismatch=overridden)
         if rebuild_head:
-            # A model with one head per condition reports the count of its default condition: either form keeps the head.
+            # A model with one head per condition reports the count of its default one: either form keeps the head.
             num_classes = kwargs["num_classes"]
             registered_num_classes = entry["hparams"].get("num_classes", model.num_classes)
             if num_classes != model.num_classes and ensure_tuple(num_classes) != ensure_tuple(registered_num_classes):
