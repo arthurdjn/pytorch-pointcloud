@@ -117,8 +117,9 @@
 
 ??? faq "Which value marks unlabeled points?"
 
-    It depends on the checkpoint. The registered transform of a ScanNet or S3DIS model relabels everything outside
-    its class list to $-1$; the SemanticKITTI and nuScenes models and the DGCNN ScanNet model use $255$. Pass the
+    It depends on the checkpoint. The registered transform of a ScanNet, S3DIS or nuScenes model relabels everything
+    outside its class list to $-1$; the DGCNN ScanNet model and, on SemanticKITTI, MinkUNet, SPVCNN and
+    `randlanet.semantickitti.tsung-han-wu` use $255$ (the other SemanticKITTI checkpoints use $-1$). Pass the
     same value as `ignore_index` to the loss and to `confusion_matrix`. See [ignore index](data-format.md#ignore-index).
 
 ??? faq "S3DIS, ScanNet or ScanObjectNN will not download"
