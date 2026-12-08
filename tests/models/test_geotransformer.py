@@ -1,7 +1,8 @@
-from typing import Any, Dict, Optional
+from typing import Any, Dict
 
 import pytest
 import torch
+import torch.nn.functional as F
 from torch import Tensor
 
 from torch_pointcloud.layers import sinusoidal_embedding
@@ -11,7 +12,6 @@ from torch_pointcloud.models.geotransformer import (
     GeometricAttention,
     GeometricStructureEmbedding,
     GeometricTransformer,
-    GeoTransformerOutput,
     GeoTransformerRegistration,
     KPConvFPN,
 )
@@ -63,22 +63,6 @@ def _pair(num_src: int = 600, num_ref: int = 700, seed: int = 0) -> Dict[str, Te
     }
 
 
-def _patch_assignments(output: GeoTransformerOutput, selected: Optional[Tensor] = None) -> Tensor:
-    """Patch assignments with the slots of every patch ordered by point, zero on the padding.
-
-    A superpoint averaging two points is equidistant from both, so their order in its patch follows the rounding.
-    """
-    selected = torch.ones_like(output["node_corr_batch"], dtype=torch.bool) if selected is None else selected
-    scores = output["matching_scores"][selected][:, :-1, :-1]
-    ref_masks, src_masks = output["ref_patch_masks"][selected], output["src_patch_masks"][selected]
-    ref_order = output["ref_patch_points"][selected][:, :, 0].masked_fill(~ref_masks, float("inf")).argsort(dim=1)
-    src_order = output["src_patch_points"][selected][:, :, 0].masked_fill(~src_masks, float("inf")).argsort(dim=1)
-    scores = scores.gather(1, ref_order.unsqueeze(2).expand_as(scores))
-    scores = scores.gather(2, src_order.unsqueeze(1).expand_as(scores))
-    valid = ref_masks.gather(1, ref_order).unsqueeze(2) & src_masks.gather(1, src_order).unsqueeze(1)
-    return scores * valid
-
-
 def test_geometric_structure_embedding_is_rigid_invariant() -> None:
     torch.manual_seed(0)
     embedding = GeometricStructureEmbedding(16, sigma_d=0.2, sigma_a=15.0, angle_k=3)
@@ -111,56 +95,29 @@ def test_geometric_structure_embedding_of_small_sets(num_points: int) -> None:
         assert torch.equal(out, embedding.proj_d(sinusoidal_embedding(torch.zeros(1, 1, 1), 16)))
 
 
-@pytest.mark.parametrize(
-    "num_points",
-    [
-        pytest.param(1, id="single-superpoint"),
-        pytest.param(3, id="fewer-than-angle-k"),
-        pytest.param(9, id="many"),
-    ],
-)
-def test_geometric_structure_embedding_ignores_padding(num_points: int) -> None:
+def test_geometric_attention_matches_scaled_dot_product_attention() -> None:
     torch.manual_seed(0)
-    embedding = GeometricStructureEmbedding(16, sigma_d=0.2, sigma_a=15.0, angle_k=3)
-    points = torch.rand(1, num_points, 3)
-    padded = torch.cat([points, torch.rand(1, 12 - num_points, 3) * 5.0], dim=1)
-    masks = torch.arange(12).unsqueeze(0) < num_points
-    out = embedding(padded, masks)[:, :num_points, :num_points]
-    # The float32 cancellation of the expanded squared distances depends on the matrix size: the match is approximate.
-    assert torch.allclose(out, embedding(points), atol=1e-3)
+    attention = GeometricAttention(16, 4)
+    query, key = torch.randn(2, 5, 16), torch.randn(2, 7, 16)
+    q = attention.proj_q(query).view(2, 5, 4, 4).transpose(1, 2)
+    k = attention.proj_k(key).view(2, 7, 4, 4).transpose(1, 2)
+    v = attention.proj_v(key).view(2, 7, 4, 4).transpose(1, 2)
+    expected = F.scaled_dot_product_attention(q, k, v).transpose(1, 2).reshape(2, 5, 16)
+    assert torch.allclose(attention(query, key, key), expected, atol=1e-6)
 
 
-def test_geometric_transformer_padded_sets_match_single_sets() -> None:
-    torch.manual_seed(0)
-    transformer = GeometricTransformer(24, 32, 16, 4, 2, 0.2, 15.0, 3).eval()
-    sizes = [(10, 7), (4, 12)]
-    sets = [(torch.rand(1, n, 3), torch.rand(1, m, 3), torch.randn(1, n, 24), torch.randn(1, m, 24)) for n, m in sizes]
-
-    def pad(tensor: Tensor, size: int) -> Tensor:
-        return torch.cat([tensor, torch.rand(1, size - tensor.size(1), tensor.size(2))], dim=1)
-
-    src_points, ref_points, src_x, ref_x = (torch.cat([pad(s[i], 12 if i % 2 else 10) for s in sets]) for i in range(4))
-    src_masks = torch.arange(10).unsqueeze(0) < torch.tensor([[10], [4]])
-    ref_masks = torch.arange(12).unsqueeze(0) < torch.tensor([[7], [12]])
-    with torch.no_grad():
-        src_feats, ref_feats = transformer(src_points, ref_points, src_x, ref_x, src_masks, ref_masks)
-        for i, (n, m) in enumerate(sizes):
-            src_alone, ref_alone = transformer(*sets[i])
-            assert torch.allclose(src_feats[i, :n], src_alone[0], atol=1e-3)
-            assert torch.allclose(ref_feats[i, :m], ref_alone[0], atol=1e-3)
-
-
-def test_geometric_attention_ignores_masked_keys() -> None:
+def test_geometric_attention_adds_the_positional_term_to_the_logits() -> None:
     torch.manual_seed(0)
     attention = GeometricAttention(16, 4, relative_pos=True)
+    assert attention.proj_p is not None
     query, key, pos_embed = torch.randn(2, 5, 16), torch.randn(2, 7, 16), torch.randn(2, 5, 7, 16)
-    key_mask = torch.ones(2, 7, dtype=torch.bool)
-    key_mask[:, 4:] = False
-    out = attention(query, key, key, pos_embed=pos_embed, key_mask=key_mask)
-    expected = attention(query, key[:, :4], key[:, :4], pos_embed=pos_embed[:, :, :4])
-    assert out.shape == (2, 5, 16)
-    assert torch.allclose(out, expected, atol=1e-6)
-    assert not torch.allclose(out, attention(query, key, key, pos_embed=pos_embed), atol=1e-6)
+    q = attention.proj_q(query).view(2, 5, 4, 4).transpose(1, 2)
+    k = attention.proj_k(key).view(2, 7, 4, 4).transpose(1, 2)
+    v = attention.proj_v(key).view(2, 7, 4, 4).transpose(1, 2)
+    p = attention.proj_p(pos_embed).view(2, 5, 7, 4, 4).permute(0, 3, 1, 2, 4)  # (B, H, N, M, C / H)
+    logits = (q @ k.transpose(2, 3) + (q.unsqueeze(3) * p).sum(dim=4)) / 2.0
+    expected = (logits.softmax(dim=3) @ v).transpose(1, 2).reshape(2, 5, 16)
+    assert torch.allclose(attention(query, key, key, pos_embed=pos_embed), expected, atol=1e-6)
 
 
 def test_geometric_attention_rejects_invalid_inputs() -> None:
@@ -266,15 +223,14 @@ def test_geotransformer_batch_matches_single_pairs() -> None:
             torch.cat([first[DataKeys.REF_POS], second[DataKeys.REF_POS]]),
             torch.cat([first[DataKeys.BATCH_REF_POS], second[DataKeys.BATCH_REF_POS] + 1]),
         )
-    registration = model.decode(out)
-    assert registration["transform"].shape == (2, 4, 4)
+    transforms = model.decode(out)["transform"]
+    assert transforms.shape == (2, 4, 4)
     for pair, out_alone in enumerate((out_first, out_second)):
         selected = out["node_corr_batch"] == pair
         assert torch.equal(out["src_node_corr_indices"][selected], out_alone["src_node_corr_indices"])
         assert torch.equal(out["ref_node_corr_indices"][selected], out_alone["ref_node_corr_indices"])
-        assert torch.allclose(_patch_assignments(out, selected), _patch_assignments(out_alone), atol=1e-4)
-        scores = registration["scores"][registration["batch"] == pair]
-        assert torch.allclose(scores.sort().values, model.decode(out_alone)["scores"].sort().values, atol=1e-4)
+        assert torch.allclose(out["matching_scores"][selected], out_alone["matching_scores"], atol=1e-4)
+        assert torch.allclose(transforms[pair], model.decode(out_alone)["transform"][0], atol=1e-4)
 
 
 def test_geotransformer_decode_without_point_correspondences_is_identity() -> None:
@@ -296,6 +252,28 @@ def test_geotransformer_decode_without_point_correspondences_is_identity() -> No
     assert registration["src_points"].shape == (0, 3) and registration["batch"].shape == (0,)
 
 
+def test_geotransformer_decode_without_superpoint_correspondences_is_identity() -> None:
+    """A training pair whose ground-truth transform leaves no overlap samples no patch pair."""
+    model = _create_model().train()
+    data = _pair()
+    far = torch.eye(4).unsqueeze(0)
+    far[0, :3, 3] = 100.0
+    with torch.no_grad():
+        out = model(
+            None,
+            data[DataKeys.POS],
+            data[DataKeys.BATCH],
+            None,
+            data[DataKeys.REF_POS],
+            data[DataKeys.BATCH_REF_POS],
+            transform=far,
+        )
+        registration = model.decode(out)
+    assert out["node_corr_batch"].numel() == 0
+    assert torch.equal(registration["transform"], torch.eye(4).unsqueeze(0))
+    assert registration["src_points"].shape == (0, 3) and registration["scores"].shape == (0,)
+
+
 def test_geotransformer_runs_under_bfloat16_autocast() -> None:
     model = _create_model().eval()
     data = _pair()
@@ -307,7 +285,7 @@ def test_geotransformer_runs_under_bfloat16_autocast() -> None:
     assert torch.isfinite(registration["transform"]).all()
 
 
-def test_geotransformer_batched_training_loss_is_the_mean_of_pair_losses() -> None:
+def test_geotransformer_training_loss_of_a_batch_is_the_mean_of_pair_losses() -> None:
     model = _create_model(num_targets=1000).train()
     first, second = _pair(seed=0), _pair(500, 550, seed=1)
     criterion = GeoTransformerLoss(positive_radius=0.05)

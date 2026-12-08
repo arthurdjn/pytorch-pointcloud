@@ -1,6 +1,6 @@
 """Voxel grid subsampling of packed point clouds."""
 
-from typing import Literal, Optional, Tuple, overload
+from typing import Literal, Tuple, overload
 
 import torch
 import torch.nn as nn
@@ -24,8 +24,7 @@ class VoxelGridPool(nn.Module):
         origin: Where the grid starts, `"grid"` or `"min"`.
 
     Shape:
-        - Input: $(N, C)$ features, $(N, 3)$ positions, $(N,)$ batch index and the optional number of batch elements,
-          which saves a device read.
+        - Input: $(N, C)$ features, $(N, 3)$ positions and $(N,)$ batch index.
         - Output: $(M, C)$ features, $(M, 3)$ positions, $(M,)$ batch index and, with `return_inverse`, the $(N,)$
           cell index of every input point.
 
@@ -61,7 +60,6 @@ class VoxelGridPool(nn.Module):
         pos: Tensor,
         batch: Tensor,
         return_inverse: Literal[True],
-        batch_size: Optional[int] = None,
     ) -> Tuple[Tensor, Tensor, Tensor, Tensor]: ...
 
     @overload
@@ -71,7 +69,6 @@ class VoxelGridPool(nn.Module):
         pos: Tensor,
         batch: Tensor,
         return_inverse: Literal[False] = False,
-        batch_size: Optional[int] = None,
     ) -> Tuple[Tensor, Tensor, Tensor]: ...
 
     def forward(
@@ -80,13 +77,12 @@ class VoxelGridPool(nn.Module):
         pos: Tensor,
         batch: Tensor,
         return_inverse: bool = False,
-        batch_size: Optional[int] = None,
     ) -> Tuple[Tensor, ...]:
         if self.origin == "grid":
             cell = torch.floor(pos / self.grid_size)
             cluster = voxel_grid(cell - cell.min(dim=0).values, size=1.0, batch=batch, start=0.0)
         else:
-            start = scatter(pos, batch, dim=0, dim_size=batch_size, reduce="min")
+            start = scatter(pos, batch, dim=0, reduce="min")
             cluster = voxel_grid(pos - start[batch], size=self.grid_size, batch=batch, start=0)
 
         # Scatter straight from the input order: sorting the points into cells first would materialize a copy of
