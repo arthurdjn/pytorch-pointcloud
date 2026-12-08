@@ -63,6 +63,9 @@ class Inferer(Generic[OutputT], metaclass=ABCMeta):
         def forward(self, data, predictor):
             return predictor(data)
     ```
+
+    An inferer that subclasses `Inferer` itself belongs to no family, like `SimpleInferer`: the wrapping
+    inferers and the Lightning modules accept it for every task and reject only an inferer of another family.
     """
 
     @abstractmethod
