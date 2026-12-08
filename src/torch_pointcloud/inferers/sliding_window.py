@@ -32,13 +32,7 @@ from torch_pointcloud.utils.data import DataKeys, collate
 from torch_pointcloud.utils.deprecation import renamed_attribute
 from torch_pointcloud.utils.types import KeyCollection
 
-from ._utils import (
-    apply_transform,
-    check_batch_alignment,
-    gaussian_weights,
-    index_select_dict,
-    split_chunks,
-)
+from ._utils import apply_transform, check_batch_alignment, gaussian_weights, index_select_dict, split_chunks
 from .inferer import SegmentationInferer
 
 WindowMode = Literal["constant", "gaussian"]

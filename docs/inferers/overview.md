@@ -58,6 +58,6 @@ keep = keep[nms3d(det["boxes"][keep], det["scores"][keep], 0.01, batch=det["batc
 boxes, scores, labels = det["boxes"][keep], det["scores"][keep], det["labels"][keep]
 ```
 
-| Inferer                                          | Description                                                     |
-| ------------------------------------------------ | --------------------------------------------------------------- |
+| Inferer                                         | Description                                                     |
+| ----------------------------------------------- | --------------------------------------------------------------- |
 | [`TTADetectionInferer`](../api/inferers/tta.md) | One pass per rotated, scaled or flipped view, boxes mapped back |
