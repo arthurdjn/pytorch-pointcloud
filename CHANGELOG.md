@@ -28,6 +28,7 @@ All notable changes to this project are documented in this file. The format is b
 - Changed the docs build to fail on a macro error or an undefined variable, and the API navigation check to also flag pages without a module.
 - Fixed example scripts feeding inputs their benchmark protocol does not: the KPConv S3DIS height above the room floor, the PointMLP ScanObjectNN validation batches (shuffled once), the OctFormer ModelNet40 normalization and ScanNet learning-rate groups, the PVCNN++ S3DIS points per block and the Utonia ScanNet coordinate scale.
 - Fixed the stored test outputs of the MinkUNet SemanticKITTI and DGCNN S3DIS checkpoints, which no longer matched their registered transforms on the GPU.
+- Added the aerial LiDAR survey and dental scan tutorials.
 
 ## 0.0.22 (2026-11-18)
 
@@ -70,7 +71,6 @@ All notable changes to this project are documented in this file. The format is b
 - Added `StridedSparseConv3d`, strided `SparseBasicBlock`s, transposed `SparseConvBlock`s, `voxelize_to_spconv_tensor`, `sparse_voxelize(origin="grid", reduce="first")` and the S3DIS detection classes.
 - Added PCT (`PCTClassification`) and CurveNet (`CurveNetClassification`, `CurveNetPartSegmentation`) with their ModelNet40 and ShapeNetPart checkpoints, and their benchmark and training scripts.
 - Added `ops.cluster.knn_table`, `ops.math.hard_softmax`, the `AttentionGate` and `RadiusMaxPool` layers and the PCT and CurveNet blocks.
-- Added the aerial LiDAR survey and dental scan tutorials.
 
 ## 0.0.20 (2026-11-10)
 
