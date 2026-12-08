@@ -1,4 +1,4 @@
-"""Helpers that keep renamed public names working, with a `FutureWarning`, for a deprecation period."""
+"""Helpers that keep renamed public names working, with a `FutureWarning`, until a future release removes them."""
 
 import warnings
 from typing import Mapping
@@ -40,5 +40,9 @@ def renamed_attribute(name: str, renamed: Mapping[str, str], module: str) -> str
         raise AttributeError(f"module {module!r} has no attribute {name!r}")
 
     # Frame 3 is the code that reads the former name: this function, then the module `__getattr__`, then it.
-    warnings.warn(f"`{name}` is deprecated; use `{renamed[name]}` instead.", FutureWarning, stacklevel=3)
+    warnings.warn(
+        f"`{name}` is deprecated and will be removed in a future release; use `{renamed[name]}` instead.",
+        FutureWarning,
+        stacklevel=3,
+    )
     return renamed[name]

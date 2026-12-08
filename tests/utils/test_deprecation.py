@@ -22,7 +22,10 @@ def _module_with_renamed_function() -> types.ModuleType:
 
 def test_renamed_attribute_resolves_the_former_name_with_a_warning_at_the_caller() -> None:
     module = _module_with_renamed_function()
-    with pytest.warns(FutureWarning, match="`old_function` is deprecated; use `new_function` instead") as record:
+    with pytest.warns(
+        FutureWarning,
+        match="`old_function` is deprecated and will be removed in a future release; use `new_function` instead",
+    ) as record:
         function = module.old_function
     assert function is module.new_function
     assert record[0].filename == __file__
