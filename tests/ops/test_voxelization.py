@@ -18,7 +18,7 @@ from torch_pointcloud.ops.voxelization import (
     voxel_patch_partition,
     voxelize_to_spconv_tensor,
 )
-from torch_pointcloud.utils.imports import _PYG_LIB_AVAILABLE, _SPCONV_AVAILABLE
+from torch_pointcloud.utils.imports import _CUDA_AVAILABLE, _PYG_LIB_AVAILABLE, _SPCONV_AVAILABLE
 
 
 def test_dense_voxelize_mean_known_values() -> None:
@@ -148,6 +148,22 @@ def test_sparse_voxelize_first_point_follows_the_input_order_of_an_unsorted_batc
             (1, (0, 0, 0)),
         ]
         assert x_voxel[inverse].view(-1).tolist() == [1.0, 2.0, 1.0, 4.0, 2.0]
+
+
+@pytest.mark.skipif(not _PYG_LIB_AVAILABLE, reason="pyg-lib is not installed")
+@pytest.mark.parametrize(
+    "device",
+    ["cpu", pytest.param("cuda", marks=pytest.mark.skipif(not _CUDA_AVAILABLE, reason="CUDA is not available"))],
+)
+def test_sparse_voxelize_gives_each_voxel_the_cell_of_its_points(device: str) -> None:
+    """Points on the boundaries of 0.02 cells and between them: no two voxels share their coordinates."""
+    k = torch.arange(100, dtype=torch.float32)
+    x = torch.cat([k, k + 0.5]) * 0.02
+    pos = torch.stack([x, torch.zeros_like(x), torch.zeros_like(x)], dim=1).to(device)
+    batch = torch.zeros(len(pos), dtype=torch.long, device=device)
+    _, pos_voxel, _, inverse = sparse_voxelize(pos[:, :1], pos, batch, 0.02, "mean", return_inverse=True)
+    assert len(torch.unique(pos_voxel, dim=0)) == len(pos_voxel)
+    assert torch.equal(pos_voxel[inverse].long(), torch.div(pos, 0.02, rounding_mode="trunc").long())
 
 
 def test_sparse_voxelize_grid_origin_reduces_the_points_of_a_cell() -> None:

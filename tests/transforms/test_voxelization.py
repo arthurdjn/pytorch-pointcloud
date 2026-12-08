@@ -494,6 +494,17 @@ def test_voxelize_origin_places_the_grid(origin: VoxelOrigin, inverse: list) -> 
     not _PYG_LIB_AVAILABLE,
     reason="pyg-lib is not installed",
 )
+def test_voxelize_grid_origin_starts_at_or_below_the_minimum() -> None:
+    """`floor(0.9 / 0.1) * 0.1` rounds above 0.9 in float32: the minimum lies in the cell below that start."""
+    pos = torch.tensor([[0.9, 0.0, 0.0], [0.95, 0.0, 0.0], [1.05, 0.0, 0.0], [0.92, 0.31, 0.0]])
+    voxels, inverse = F.voxelize(pos, size=0.1, reduce="grid", return_inverse=True)
+    assert voxels[inverse].tolist() == [[0, 0, 0], [1, 0, 0], [2, 0, 0], [1, 3, 0]]
+
+
+@pytest.mark.skipif(
+    not _PYG_LIB_AVAILABLE,
+    reason="pyg-lib is not installed",
+)
 def test_voxelize_origin_min_matches_grid_sampling() -> None:
     """With the grid starting at the minimum of the points, the voxel positions are those of PyG's `GridSampling`."""
     generator = torch.Generator().manual_seed(0)

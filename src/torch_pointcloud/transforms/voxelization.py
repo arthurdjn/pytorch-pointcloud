@@ -504,7 +504,9 @@ def _voxel_cluster(pos: Tensor, size: float, origin: VoxelOrigin, method: VoxelM
     """Return the consecutive voxel index of every point and the start of the grid."""
     start = pos.min(dim=0).values
     if origin == "grid":
-        start = torch.floor(start / size) * size
+        grid_start = torch.floor(start / size) * size
+        # Rounded in float, the start can land above the minimum, which then lies in the cell below.
+        start = torch.where(grid_start > start, grid_start - size, grid_start)
 
     if method == "fnv":
         # FNV-1a hashing reproduces the voxel order of hash-based reference pipelines.
