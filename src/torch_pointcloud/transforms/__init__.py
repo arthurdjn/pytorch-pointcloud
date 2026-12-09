@@ -49,6 +49,7 @@ from .geometry import (
     BBoxCenter,
     EstimateNormals,
     Quantize,
+    Rotate,
     Shift,
     Translate,
 )
@@ -142,6 +143,7 @@ __all__ = [
     "BBoxCenter",
     "EstimateNormals",
     "Quantize",
+    "Rotate",
     "Shift",
     "Translate",
     "ApplyMask",

@@ -36,6 +36,10 @@ All notable changes to this project are documented in this file. The format is b
 - Added ForAINet with the `forainet.for-instance.prs-eth` and `segment-any-tree.for-instance.nibio` checkpoints, the `FORinstance` dataset and their benchmark.
 - Added `CylinderInstanceSegmentationInferer`, `ops.cluster.region_grow`, `ops.cluster.mean_shift`, `ops.cluster.nearest`, `ops.cluster.nearest_label` and `ops.mask`.
 - Added the instance precision, recall, F1 and coverage metrics.
+- Added SGIFormer (`SGIFormerInstanceSegmentation`) with the authors' ScanNet and ScanNet200 checkpoints `sgiformer-small.scannet.lei-yao`, `sgiformer-large.scannet.lei-yao` and `sgiformer-small.scannet200.lei-yao`, loaded from their Hugging Face repository, and its ScanNet / ScanNet200 benchmark script.
+- Added SoftGroup (`SoftGroupInstanceSegmentation`) with the authors' ScanNet checkpoint `softgroup.scannet.thang-vu` and its ScanNet benchmark script.
+- Added `ops.mask.matrix_nms`, the `SourceRefinementLayer` layer and the `Rotate` transform, and a stemless `SPFormerUNetEncoder(stem_kernel_size=None)`.
+- Moved `PositionEmbeddingFourier` from `models.threedetr` to `layers`; the former class still works with a `FutureWarning` and will be removed in a future release.
 
 ## 0.0.22 (2026-11-18)
 

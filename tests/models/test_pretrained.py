@@ -1077,6 +1077,77 @@ def test_pretrained_forainet(
 @pytest.mark.parametrize(
     "model_name",
     [
+        pytest.param("sgiformer-small.scannet.lei-yao", id="small-scannet"),
+        pytest.param("sgiformer-large.scannet.lei-yao", id="large-scannet"),
+        pytest.param("sgiformer-small.scannet200.lei-yao", id="small-scannet200"),
+    ],
+)
+def test_pretrained_sgiformer(
+    model_name: str,
+    dataset_factory: Callable[..., Dataset],
+    force_regen: bool,
+    models_dir_factory: Callable[..., Path],
+) -> None:
+    """SGIFormer reads per-point superpoints and the point-to-voxel `inverse` map like SPFormer; the ScanNet200
+    checkpoint runs on the ScanNet scenes too, its labels are not read. The snapshot is the last layer's class and mask
+    logits.
+    """
+    if not _SPCONV_AVAILABLE:
+        pytest.skip("spconv is not installed")
+
+    models_dir = models_dir_factory("*.safetensors")
+    model, info = create_model(model_name, task="instance-segmentation", pretrained=True, return_info=True)
+    model = model.to(DEVICE).eval()
+
+    dataset = dataset_factory("scannet20_superpoint", transform=info["transform"])
+    data = collate([dataset[0], dataset[1]], cat_keys=[DataKeys.INVERSE])
+    data = {k: v.to(DEVICE) if hasattr(v, "to") else v for k, v in data.items()}
+    with torch.no_grad():
+        output = model(*select_inputs(data, info["input_keys"]))
+
+    snapshot = torch.cat([output["class_logits"].flatten(), output["mask_logits"].flatten()])
+    _check_output(snapshot, model_name, force_regen, models_dir)
+
+
+@pytest.mark.pretrained
+def test_pretrained_softgroup(
+    dataset_factory: Callable[..., Dataset],
+    force_regen: bool,
+    models_dir_factory: Callable[..., Path],
+) -> None:
+    """SoftGroup groups the points of the two scenes into proposals; the snapshot is the point semantic logits and
+    offsets, then the class logits, mask IoUs and mask logits of the proposals.
+    """
+    if not _SPCONV_AVAILABLE or not _PYG_LIB_AVAILABLE:
+        pytest.skip("spconv or pyg-lib is not installed")
+
+    models_dir = models_dir_factory("*.safetensors")
+    model_name = "softgroup.scannet.thang-vu"
+    model, info = create_model(model_name, task="instance-segmentation", pretrained=True, return_info=True)
+    model = model.to(DEVICE).eval()
+
+    dataset = dataset_factory("scannet20", transform=info["transform"])
+    data = collate([dataset[0], dataset[1]], cat_keys=[DataKeys.INVERSE])
+    data = {k: v.to(DEVICE) if hasattr(v, "to") else v for k, v in data.items()}
+    with torch.no_grad():
+        output = model(*select_inputs(data, info["input_keys"]))
+
+    snapshot = torch.cat(
+        [
+            output["semantic_logits"].flatten(),
+            output["offsets"].flatten(),
+            output["class_logits"].flatten(),
+            output["iou_scores"].flatten(),
+            output["mask_logits"].flatten(),
+        ]
+    )
+    _check_output(snapshot, model_name, force_regen, models_dir)
+
+
+@pytest.mark.pretrained
+@pytest.mark.parametrize(
+    "model_name",
+    [
         pytest.param("fcaf3d.scannet.mmdet3d", id="fcaf3d.scannet.mmdet3d"),
         pytest.param("fcaf3d.sunrgbd.mmdet3d", id="fcaf3d.sunrgbd.mmdet3d"),
         pytest.param("fcaf3d.s3dis-area5.mmdet3d", id="fcaf3d.s3dis-area5.mmdet3d"),

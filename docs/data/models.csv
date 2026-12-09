@@ -222,6 +222,10 @@ pvcnn.shapenetpart.mit-han-lab,pvcnn,part-segmentation,shapenetpart,true,MIT,4.2
 recon.shapenetpart.zekun-qi,recon,part-segmentation,shapenetpart,true,MIT,48.54,mIoU,86.41,86.15,ins_mIoU 86.15 · cls_mIoU 84.40
 forainet.for-instance.prs-eth,forainet,instance-segmentation,for-instance,true,BSD-3-Clause,11.35,F1,85.1,82.64,F1 82.64 · precision 85.95 · recall 79.57 · MUCov 77.64 · mIoU 74.52
 segment-any-tree.for-instance.nibio,forainet,instance-segmentation,for-instance,true,MIT,11.35,F1,,78.51,F1 78.51 · precision 75.79 · recall 81.42 · MUCov 78.54 · mIoU 99.44
+sgiformer-large.scannet.lei-yao,sgiformer,instance-segmentation,scannet,true,MIT,35.11,mAP,61.0,61.73,mAP 61.73 · mAP@0.5 82.09 · mAP@0.25 89.39
+sgiformer-small.scannet.lei-yao,sgiformer,instance-segmentation,scannet,true,MIT,15.96,mAP,58.9,59.21,mAP 59.21 · mAP@0.5 78.82 · mAP@0.25 86.44
+sgiformer-small.scannet200.lei-yao,sgiformer,instance-segmentation,scannet200,true,MIT,16.02,mAP,28.9,28.80,mAP 28.80 · mAP@0.5 38.50 · mAP@0.25 43.39
+softgroup.scannet.thang-vu,softgroup,instance-segmentation,scannet,true,MIT,30.84,mAP,45.8,46.06,mAP 46.06 · mAP@0.5 67.58 · mAP@0.25 79.41
 spformer.scannet.jiahao-sun,spformer,instance-segmentation,scannet,true,MIT,17.60,mAP,56.3,56.47,mAP 56.47 · mAP@0.5 73.93 · mAP@0.25 82.55
 3detr-m.scannet.fair,threedetr,detection,scannet,true,Apache-2.0,7.44,mAP,65.0,65.46,mAP@0.25 65.46 · mAP@0.5 47.26
 3detr-m.sunrgbd.fair,threedetr,detection,sunrgbd,true,Apache-2.0,7.44,mAP,59.1,59.13,mAP@0.25 59.13 · mAP@0.5 32.26
