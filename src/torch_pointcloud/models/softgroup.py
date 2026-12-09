@@ -439,7 +439,7 @@ class SoftGroupInstanceSegmentation(InstanceSegmentationModel):
     task="instance-segmentation",
     input_keys=("x", "pos_grid", "batch", "origin_pos", "inverse", "batch_inverse"),
     weights=WeightsDict(
-        url="hf://torch-pointcloud/softgroup.scannet.thang-vu/resolve/0000000000000000000000000000000000000000/model.safetensors",
+        url="hf://torch-pointcloud/softgroup.scannet.thang-vu/resolve/aff4c9012b0547789c81f51f7843ef941d2fa053/model.safetensors",
         dataset="scannet",
         metrics={"mAP": 46.06, "mAP@0.5": 67.58, "mAP@0.25": 79.41},
         classes=SCANNET20_CLASSES[2:],
