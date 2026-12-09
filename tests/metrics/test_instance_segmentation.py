@@ -39,8 +39,9 @@ def _random_inputs(
     shuffle: bool = False,
     with_batch: bool = True,
     with_ignore_mask: bool = False,
+    seed: int = 0,
 ) -> dict[str, Any]:
-    generator = torch.Generator().manual_seed(0)
+    generator = torch.Generator().manual_seed(seed)
     masks, gt_instance, gt_label = [], [], []
     for size in sizes:
         owner = torch.randint(-1, num_instances, (size,), generator=generator)
@@ -108,6 +109,94 @@ def _brute_force_matches(
     record["gt_labels"] = gt_labels
     record["gt_counts"] = [len(points[key]) for key in keys]
     return record
+
+
+def _brute_force_precision_recall_area(entries: list[tuple[float, bool]], num_missed: int) -> float:
+    """Area under the precision-recall points of every distinct score, with centered recall steps."""
+    num_true = sum(is_true for _, is_true in entries)
+    precisions, recalls = [], []
+    for threshold in sorted({score for score, _ in entries}):
+        tp = sum(is_true for score, is_true in entries if score >= threshold)
+        fp = sum(not is_true for score, is_true in entries if score >= threshold)
+        precisions.append(tp / (tp + fp))
+        recalls.append(tp / (num_true + num_missed))
+    precisions.append(1.0)
+    recalls.append(0.0)
+    padded = [recalls[0], *recalls, 0.0]
+    return sum(precision * (padded[i] - padded[i + 2]) / 2 for i, precision in enumerate(precisions))
+
+
+def _brute_force_average_precision(
+    inputs: dict[str, Any],
+    iou_threshold: float,
+    min_points: int,
+    num_classes: int,
+) -> list[float]:
+    """Per-class AP of the indoor protocol, from the dense masks and Python sets, one scene at a time."""
+    num_points = inputs["gt_instance"].numel()
+    scenes = [0] * num_points if inputs["batch"] is None else inputs["batch"].tolist()
+    instance, segment = inputs["gt_instance"].tolist(), inputs["gt_label"].tolist()
+    kept = (~inputs["pred_ignore"]).nonzero().flatten().tolist()
+    pred_points = [set(inputs["pred_masks"][pred].nonzero().flatten().tolist()) for pred in kept]
+    pred_labels = inputs["pred_labels"][kept].tolist()
+    pred_scores = inputs["pred_scores"][kept].tolist()
+    pred_scenes = inputs["pred_batch"][kept].tolist()
+
+    aps = []
+    for label in range(num_classes):
+        entries: list[tuple[float, bool]] = []
+        num_missed, has_gt, has_pred = 0, False, False
+        for scene in sorted(set(scenes)):
+            objects: dict[int, set[int]] = {}
+            for point in range(num_points):
+                if scenes[point] == scene and instance[point] >= 0 and segment[point] != inputs["ignore_index"]:
+                    objects.setdefault(instance[point], set()).add(point)
+            valid = set().union(*objects.values())
+            gts = [points for key, points in sorted(objects.items()) if segment[min(points)] == label]
+            preds = [
+                (points, score)
+                for points, pred_label, score, pred_scene in zip(pred_points, pred_labels, pred_scores, pred_scenes)
+                if pred_scene == scene and pred_label == label and len(points) >= min_points
+            ]
+            has_pred = has_pred or len(preds) > 0
+
+            visited = [False] * len(preds)
+            for gt in gts:
+                if len(gt) < min_points:
+                    continue
+
+                has_gt = True
+                best: Optional[float] = None
+                for index, (points, score) in enumerate(preds):
+                    if visited[index] or len(points & gt) / len(points | gt) <= iou_threshold:
+                        continue
+
+                    if best is None:
+                        best = score
+                        visited[index] = True
+                    else:
+                        entries.append((min(best, score), False))
+                        best = max(best, score)
+                if best is None:
+                    num_missed += 1
+                else:
+                    entries.append((best, True))
+
+            for points, score in preds:
+                if any(len(points & gt) / len(points | gt) > iou_threshold for gt in gts):
+                    continue
+
+                ignored = len(points - valid) + sum(len(points & gt) for gt in gts if len(gt) < min_points)
+                if ignored / len(points) <= iou_threshold:
+                    entries.append((score, False))
+
+        if not has_gt:
+            aps.append(math.nan)
+        elif not has_pred:
+            aps.append(0.0)
+        else:
+            aps.append(_brute_force_precision_recall_area(entries, num_missed))
+    return aps
 
 
 def _instance_matches(inputs: dict[str, Any]) -> InstanceMatches:
@@ -250,14 +339,87 @@ def test_instance_matches_rejects_a_mask_outside_its_scene(
 
 
 def test_instance_matches_dense_masks_are_deprecated() -> None:
-    """The 0.0.18 call with dense masks warns and gives the record of the `decode` form."""
+    """The call with dense masks warns and gives the record of the `decode` form."""
     inputs = _random_inputs([200], 6, 10, with_batch=False)
     masks, labels, scores = inputs["pred_masks"], inputs["pred_labels"], inputs["pred_scores"]
-    with pytest.warns(FutureWarning, match="is deprecated"):
+    with pytest.warns(FutureWarning, match="is deprecated and will be removed in a future release"):
         legacy = instance_matches(masks.int(), labels, scores, inputs["gt_instance"], inputs["gt_label"])
     expected = instance_matches(_preds(masks, labels, scores), inputs["gt_instance"], inputs["gt_label"])
     for key in expected:
         assert torch.equal(legacy[key], expected[key]), key  # type: ignore[literal-required]
+
+
+def test_instance_matches_rejects_ground_truth_arguments_after_the_third() -> None:
+    """`batch` is keyword-only: a fourth positional tensor is refused instead of being dropped."""
+    inputs = _random_inputs([120, 80], 5, 6)
+    preds = _preds(inputs["pred_masks"], inputs["pred_labels"], inputs["pred_scores"], inputs["pred_batch"])
+    with pytest.raises(TypeError, match="by keyword"):
+        instance_matches(preds, inputs["gt_instance"], inputs["gt_label"], inputs["batch"])
+    with pytest.raises(TypeError, match="deprecated call"), pytest.warns(FutureWarning):
+        instance_matches(inputs["pred_masks"], inputs["pred_labels"], inputs["pred_scores"], inputs["gt_instance"])
+
+
+AP_CASES = [
+    pytest.param({"sizes": [200], "num_instances": 6, "num_preds": 10}, 1, id="one-scene"),
+    pytest.param({"sizes": [200], "num_instances": 6, "num_preds": 12, "tie_scores": True}, 1, id="score-ties"),
+    pytest.param({"sizes": [200], "num_instances": 3, "num_preds": 20, "tie_scores": True}, 1, id="duplicates"),
+    pytest.param({"sizes": [200], "num_instances": 6, "num_preds": 10}, 28, id="small-instances"),
+    pytest.param({"sizes": [200], "num_instances": 6, "num_preds": 12, "tie_scores": True}, 40, id="small-predictions"),
+    pytest.param({"sizes": [120, 80, 50], "num_instances": 5, "num_preds": 6}, 15, id="packed-batch"),
+    pytest.param(
+        {"sizes": [120, 80, 50], "num_instances": 5, "num_preds": 6, "shuffle": True}, 15, id="unsorted-batch"
+    ),
+    pytest.param({"sizes": [200], "num_instances": 6, "num_preds": 8, "ignore_index": 255}, 20, id="ignored-class"),
+    pytest.param(
+        {"sizes": [120, 80, 50], "num_instances": 5, "num_preds": 6, "with_ignore_mask": True}, 10, id="ignore-mask"
+    ),
+]
+
+
+@pytest.mark.parametrize(("case", "min_points"), AP_CASES)
+def test_instance_average_precision_equals_brute_force(case: dict[str, Any], min_points: int) -> None:
+    """The per-class AP equals a greedy matching over Python sets, at three thresholds and five random draws."""
+    for seed in range(5):
+        inputs = _random_inputs(**case, seed=seed)
+        match = _instance_matches(inputs)
+        for iou_threshold in (0.25, 0.5, 0.75):
+            ap = instance_average_precision(
+                [match], iou_threshold=iou_threshold, average="none", num_classes=3, min_points=min_points
+            )
+            expected = _brute_force_average_precision(inputs, iou_threshold, min_points, 3)
+            torch.testing.assert_close(ap, torch.tensor(expected, dtype=torch.float64), equal_nan=True)
+
+
+def test_instance_average_precision_boundaries() -> None:
+    """Counts equal to `min_points` are scored, and an ignored fraction equal to the threshold is not excused.
+
+    The 4-point class-0 instance is matched exactly (score 0.5). The second class-0 prediction (score 0.9) has 2 of
+    its 4 points on void and 2 on a class-1 instance: at threshold 0.5 its ignored fraction equals the threshold, so
+    it is a false positive above the true positive and the centered-step integral is 0.25.
+    """
+    gt_instance = torch.tensor([0, 0, 0, 0, 1, 1, 1, 1, -1, -1])
+    gt_label = torch.tensor([0, 0, 0, 0, 1, 1, 1, 1, -1, -1])
+    masks = torch.stack([_mask(10, [0, 1, 2, 3]), _mask(10, [4, 5, 8, 9])])
+    match = instance_matches(_preds(masks, torch.tensor([0, 0]), torch.tensor([0.5, 0.9])), gt_instance, gt_label)
+    per_class = instance_average_precision([match], iou_threshold=0.5, average="none", num_classes=2, min_points=4)
+    assert per_class.tolist() == pytest.approx([0.25, 0.0])
+    per_class = instance_average_precision([match], iou_threshold=0.25, average="none", num_classes=2, min_points=4)
+    assert per_class.tolist() == pytest.approx([1.0, 0.0])
+    per_class = instance_average_precision([match], iou_threshold=0.5, average="none", num_classes=2, min_points=5)
+    assert per_class.isnan().all()
+
+
+def test_instance_average_precision_matches_a_prediction_once() -> None:
+    """A prediction over two instances is consumed by the first, leaving the second to the next prediction.
+
+    The first prediction (score 0.5) covers both 4-point instances at IoU 0.5 and the second (score 0.9) the second
+    instance exactly: two true positives. Matched again, the first prediction would turn the second into a duplicate.
+    """
+    gt_instance = torch.tensor([0, 0, 0, 0, 1, 1, 1, 1])
+    gt_label = torch.zeros(8, dtype=torch.long)
+    masks = torch.stack([_mask(8, list(range(8))), _mask(8, [4, 5, 6, 7])])
+    match = instance_matches(_preds(masks, torch.tensor([0, 0]), torch.tensor([0.5, 0.9])), gt_instance, gt_label)
+    assert instance_average_precision([match], iou_threshold=0.25, num_classes=1, min_points=1) == pytest.approx(1.0)
 
 
 def test_instance_average_precision_perfect_two_scenes() -> None:
