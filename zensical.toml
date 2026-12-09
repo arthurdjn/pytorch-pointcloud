@@ -137,6 +137,7 @@ nav = [
             { "mix" = "api/datasets/mix.md" },
             { "modelnet" = "api/datasets/modelnet.md" },
             { "nuscenes" = "api/datasets/nuscenes.md" },
+            { "objaverse_general" = "api/datasets/objaverse_general.md" },
             { "parislille3d" = "api/datasets/parislille3d.md" },
             { "pointcloud" = "api/datasets/pointcloud.md" },
             { "repeat" = "api/datasets/repeat.md" },

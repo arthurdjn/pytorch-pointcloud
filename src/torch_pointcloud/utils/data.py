@@ -78,6 +78,9 @@ class DataKeys(StrEnum):
     NAME = "name"
     SCENE = "scene"
     SEQUENCE = "sequence"
+    # Open-vocabulary keys: the names the labels of a sample stand for
+    CATEGORY_NAME = "category_name"
+    PART_NAME = "part_name"
     # Tiling keys (fixed-size block datasets)
     SCENE_MAX = "scene_max"
     BLOCK_CENTER = "block_center"

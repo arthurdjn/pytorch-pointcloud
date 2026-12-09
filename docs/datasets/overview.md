@@ -86,6 +86,7 @@ dataloader = PointCloudDataLoader(dataset, batch_size=32)
 | Dataset | Samples | Classes |
 | --- | ---: | ---: |
 | [ShapeNetPart](../api/datasets/shapenetpart.md)<br><span class="tp-index__detail">[A Scalable Active Framework for Region Annotation in 3D Shape Collections](https://dl.acm.org/doi/10.1145/2980179.2980238)</span> | ~16k | 16 categories / 50 parts |
+| [ObjaverseGeneral](../api/datasets/objaverse_general.md)<br><span class="tp-index__detail">:arxiv: [Find Any Part in 3D](https://arxiv.org/abs/2411.13550)</span> | 100 + 32 objects | named parts per object |
 
 </div>
 
