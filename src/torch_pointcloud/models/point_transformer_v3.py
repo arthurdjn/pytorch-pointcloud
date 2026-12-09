@@ -2341,9 +2341,11 @@ def ptv3_ppt_scannet20(**hparams: Any) -> PointTransformerV3Segmentation:
     task="semantic-segmentation",
     input_keys=("x", "pos_grid", "batch"),
     weights=WeightsDict(
-        url="hf://torch-pointcloud/ptv3-ppt.s3dis-area5.pointcept/resolve/0000000000000000000000000000000000000000/model.safetensors",
+        url="hf://torch-pointcloud/ptv3-ppt.s3dis-area5.pointcept/resolve/3676e453f49e4e11ee727337450fed575ed4dbd3/model.safetensors",
         dataset="s3dis-area5",
-        metrics={"simple/mIoU": 72.71, "simple/OA": 91.74},
+        # NOTE: the authors' test log scores 75.39 on rooms carrying the mesh normals of the 2D-3D-S release
+        # (`preprocess_s3dis.py --parse_normal`); `Stanford3dDataset_v1.2` has none, so the transform estimates them.
+        metrics={"mIoU": 74.02, "OA": 92.31, "simple/mIoU": 72.71, "simple/OA": 91.74},
         classes=S3DIS_CLASSES,
         author="pointcept",
         license="MIT",
