@@ -1,4 +1,4 @@
-"""File reading and writing for point cloud data: JSON, OFF meshes, PLY, and safetensors."""
+"""File reading and writing for point cloud data: JSON, OFF and OBJ meshes, PLY, and safetensors."""
 
 import json
 import re
@@ -79,6 +79,46 @@ def load_off(file_path: PathLike) -> Tuple[np.ndarray, np.ndarray]:
             faces.append([face_vertices[0], face_vertices[2], face_vertices[3]])
 
     return nodes, np.stack(faces)
+
+
+def load_obj(file_path: PathLike) -> Tuple[np.ndarray, np.ndarray]:
+    r"""Read the vertices and faces of a Wavefront OBJ mesh, triangulating its polygonal faces.
+
+    Only the `v` and `f` records are read. A vertex keeps its three coordinates and drops the color some exporters
+    write after them. A face corner keeps its vertex index (`7/1/3` reads as vertex 7), and a negative index counts
+    back from the last vertex read so far.
+
+    Args:
+        file_path: Path to the OBJ file.
+
+    Returns:
+        The vertices $(V, 3)$ and the triangle indices $(F, 3)$, counted from 0.
+
+    Example:
+        ```python
+        from torch_pointcloud.utils.io import load_obj
+
+        vertices, faces = load_obj("mesh.obj")
+        ```
+    """
+    vertices: List[List[str]] = []
+    faces: List[List[int]] = []
+    with open(file_path, "r") as f:
+        for line in f:
+            if line.startswith("v "):
+                vertices.append(line.split()[1:4])
+            elif line.startswith("f "):
+                corners = [int(token.split("/")[0]) for token in line.split()[1:]]
+                corners = [index if index > 0 else len(vertices) + index + 1 for index in corners]
+                for i in range(1, len(corners) - 1):
+                    faces.append([corners[0], corners[i], corners[i + 1]])
+
+    if not vertices:
+        raise ValueError("OBJ file has no vertex")
+
+    nodes = np.array(vertices, dtype=np.float64)
+    triangles = np.array(faces, dtype=np.int64).reshape(-1, 3) - 1
+    return nodes, triangles
 
 
 _PLY_DTYPES = {
