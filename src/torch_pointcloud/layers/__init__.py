@@ -91,6 +91,7 @@ from .pools import (
     create_pool,
 )
 from .positional_encoding import PositionEmbeddingSine
+from .predator_blocks import CrossAttentionBlock, EdgeConvBlock
 from .pvcnn_blocks import PVConv, SE3d, Voxelization
 from .radius_max_pool import RadiusMaxPool
 from .randlanet_blocks import (
@@ -128,6 +129,7 @@ from .transformer import (
     PackedAttention,
     PackedTransformerBlock,
     TransformerBlock,
+    TransformerCrossEncoderLayer,
     TransformerDecoderLayer,
     TransformerEncoderLayer,
 )
@@ -248,6 +250,8 @@ __all__ = [
     "PatchLayout",
     "RelativePositionalEncoding",
     "PositionEmbeddingSine",
+    "CrossAttentionBlock",
+    "EdgeConvBlock",
     "SerializedAttention",
     "SerializedAttentionRoPE",
     "SerializedAttentionRPE",
@@ -272,6 +276,7 @@ __all__ = [
     "PackedAttention",
     "PackedTransformerBlock",
     "TransformerBlock",
+    "TransformerCrossEncoderLayer",
     "TransformerDecoderLayer",
     "TransformerEncoderLayer",
     "TransFusionDecoderLayer",

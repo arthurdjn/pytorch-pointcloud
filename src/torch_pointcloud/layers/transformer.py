@@ -1,6 +1,6 @@
 r"""Transformer building blocks for point-cloud backbones and detectors."""
 
-from typing import TYPE_CHECKING, Any, Callable, Dict, Optional, Union
+from typing import TYPE_CHECKING, Any, Callable, Dict, Optional, Tuple, Union
 
 import torch
 import torch.nn.functional as F
@@ -606,3 +606,92 @@ class TransformerDecoderLayer(nn.Module):
             tgt + self.dropout2(self._cross_attention(tgt, memory, pos, query_pos, memory_key_padding_mask))
         )
         return self.norm3(tgt + self.dropout3(self._feed_forward(tgt)))
+
+
+class TransformerCrossEncoderLayer(nn.Module):
+    r"""Pre-norm transformer layer over two token sets: self-attention within each set, cross-attention between
+    them, then a feed-forward `MLP`, each a residual update of its normalized input.
+
+    The positional embeddings are added to the queries, keys and values of both attentions. The two sets share the
+    weights of every sub-block, and the two cross-attention updates both read the sets as they were before it.
+    Tokens are batch-first, $(B, N, C)$, or unbatched, $(N, C)$.
+
+    Args:
+        embed_dim: Token embedding dimension $C$.
+        num_heads: Number of attention heads.
+        mlp_dim: Hidden width of the feed-forward `MLP`.
+
+    Shape:
+        - Input: $(B, N, C)$ and $(B, M, C)$ tokens, their positional embeddings of the same shapes and the
+          optional $(B, N)$ and $(B, M)$ key padding masks, `True` on the padding.
+        - Output: $(B, N, C)$ and $(B, M, C)$ tokens.
+
+    Example:
+        ```python
+        import torch
+        from torch_pointcloud.layers import TransformerCrossEncoderLayer
+
+        layer = TransformerCrossEncoderLayer(256, num_heads=8, mlp_dim=1024)
+        src, ref = torch.randn(2, 64, 256), torch.randn(2, 48, 256)
+        src, ref = layer(src, ref, torch.randn(2, 64, 256), torch.randn(2, 48, 256))
+        print(src.shape, ref.shape)
+        ```
+    """
+
+    def __init__(self, embed_dim: int, num_heads: int, mlp_dim: int) -> None:
+        super().__init__()
+        self.self_attn = nn.MultiheadAttention(embed_dim, num_heads, batch_first=True)
+        self.cross_attn = nn.MultiheadAttention(embed_dim, num_heads, batch_first=True)
+        self.norm1 = nn.LayerNorm(embed_dim)
+        self.norm2 = nn.LayerNorm(embed_dim)
+        self.norm3 = nn.LayerNorm(embed_dim)
+        self.mlp = MLP([embed_dim, mlp_dim, embed_dim], act="relu", norm=None, plain_last=True)
+
+    def forward(
+        self,
+        src: Tensor,
+        ref: Tensor,
+        src_pos: Tensor,
+        ref_pos: Tensor,
+        src_key_padding_mask: OptTensor = None,
+        ref_key_padding_mask: OptTensor = None,
+    ) -> Tuple[Tensor, Tensor]:
+        src_tokens = self.norm1(src) + src_pos
+        ref_tokens = self.norm1(ref) + ref_pos
+        src_update, _ = self.self_attn(
+            src_tokens,
+            src_tokens,
+            src_tokens,
+            key_padding_mask=src_key_padding_mask,
+            need_weights=False,
+        )
+        ref_update, _ = self.self_attn(
+            ref_tokens,
+            ref_tokens,
+            ref_tokens,
+            key_padding_mask=ref_key_padding_mask,
+            need_weights=False,
+        )
+        src, ref = src + src_update, ref + ref_update
+
+        src_tokens = self.norm2(src) + src_pos
+        ref_tokens = self.norm2(ref) + ref_pos
+        src_update, _ = self.cross_attn(
+            src_tokens,
+            ref_tokens,
+            ref_tokens,
+            key_padding_mask=ref_key_padding_mask,
+            need_weights=False,
+        )
+        ref_update, _ = self.cross_attn(
+            ref_tokens,
+            src_tokens,
+            src_tokens,
+            key_padding_mask=src_key_padding_mask,
+            need_weights=False,
+        )
+        src, ref = src + src_update, ref + ref_update
+
+        src = src + self.mlp(self.norm3(src))
+        ref = ref + self.mlp(self.norm3(ref))
+        return src, ref

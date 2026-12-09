@@ -1,7 +1,9 @@
 import math
+from typing import Tuple
 
 import pytest
 import torch
+from torch import Tensor
 
 from torch_pointcloud.ops.geometry import transform_points
 from torch_pointcloud.ops.registration import (
@@ -10,9 +12,11 @@ from torch_pointcloud.ops.registration import (
     node_correspondences,
     pairwise_squared_distance,
     point_to_node_partition,
+    ransac_registration,
     rotation_angle,
     weighted_procrustes,
 )
+from torch_pointcloud.utils.imports import _PYG_LIB_AVAILABLE
 
 
 def _rotation(axis: str, degrees: float) -> torch.Tensor:
@@ -253,3 +257,68 @@ def test_weighted_procrustes_fits_half_precision_in_float32(dtype: torch.dtype) 
     estimate = weighted_procrustes(src.to(dtype), ref.to(dtype), torch.ones(40, dtype=dtype))
     assert estimate.dtype == dtype
     assert torch.allclose(estimate.float(), transform, atol=5e-2)
+
+
+def _outlier_pair(num_points: int, outlier_ratio: float, seed: int) -> Tuple[Tensor, Tensor, Tensor, Tensor]:
+    generator = torch.Generator().manual_seed(seed)
+    src = torch.rand(num_points, 3, generator=generator)
+    transform = _transform(_rotation("z", 30.0) @ _rotation("x", 20.0), torch.tensor([0.3, -0.2, 0.1]))
+    ref = transform_points(src, transform)
+    correspondences = torch.arange(num_points).repeat(2, 1)
+    num_outliers = int(outlier_ratio * num_points)
+    correspondences[1, :num_outliers] = torch.randint(0, num_points, (num_outliers,), generator=generator)
+    return src, ref, correspondences, transform
+
+
+@pytest.mark.skipif(not _PYG_LIB_AVAILABLE, reason="pyg-lib is not installed")
+def test_ransac_registration_recovers_the_transform_among_outliers() -> None:
+    src, ref, correspondences, transform = _outlier_pair(300, 0.6, seed=0)
+    estimate = ransac_registration(src, ref, correspondences, 0.02, generator=torch.Generator().manual_seed(0))
+    assert estimate.shape == (1, 4, 4)
+    assert torch.allclose(estimate[0], transform, atol=1e-4)
+
+
+@pytest.mark.skipif(not _PYG_LIB_AVAILABLE, reason="pyg-lib is not installed")
+def test_ransac_registration_batches_pairs() -> None:
+    src_a, ref_a, corr_a, transform_a = _outlier_pair(200, 0.5, seed=1)
+    src_b, ref_b, corr_b, transform_b = _outlier_pair(150, 0.5, seed=2)
+    estimate = ransac_registration(
+        torch.cat([src_a, src_b]),
+        torch.cat([ref_a, ref_b]),
+        torch.cat([corr_a, corr_b + 200], dim=1),
+        0.02,
+        batch=torch.cat([torch.zeros(200, dtype=torch.long), torch.ones(150, dtype=torch.long)]),
+        ref_batch=torch.cat([torch.zeros(200, dtype=torch.long), torch.ones(150, dtype=torch.long)]),
+        generator=torch.Generator().manual_seed(0),
+    )
+    assert torch.allclose(estimate[0], transform_a, atol=1e-4)
+    assert torch.allclose(estimate[1], transform_b, atol=1e-4)
+
+
+@pytest.mark.skipif(not _PYG_LIB_AVAILABLE, reason="pyg-lib is not installed")
+def test_ransac_registration_is_reproducible_with_a_generator() -> None:
+    src, ref, correspondences, _ = _outlier_pair(100, 0.8, seed=3)
+    first = ransac_registration(src, ref, correspondences, 0.02, generator=torch.Generator().manual_seed(7))
+    second = ransac_registration(src, ref, correspondences, 0.02, generator=torch.Generator().manual_seed(7))
+    assert torch.equal(first, second)
+
+
+@pytest.mark.skipif(not _PYG_LIB_AVAILABLE, reason="pyg-lib is not installed")
+def test_ransac_registration_rejects_inconsistent_edges() -> None:
+    """Correspondences that all scale the cloud by two never pass the edge length check: the identity is returned."""
+    src = torch.rand(50, 3)
+    correspondences = torch.arange(50).repeat(2, 1)
+    estimate = ransac_registration(src, 2.0 * src, correspondences, 0.01, max_iterations=200)
+    assert torch.equal(estimate, torch.eye(4).unsqueeze(0))
+
+
+def test_ransac_registration_without_correspondences_is_identity() -> None:
+    estimate = ransac_registration(
+        torch.rand(10, 3), torch.rand(10, 3), torch.zeros(2, 0, dtype=torch.long), 0.05, batch_size=2
+    )
+    assert torch.equal(estimate, torch.eye(4).repeat(2, 1, 1))
+
+
+def test_ransac_registration_rejects_small_samples() -> None:
+    with pytest.raises(ValueError, match="sample_size"):
+        ransac_registration(torch.rand(10, 3), torch.rand(10, 3), torch.arange(10).repeat(2, 1), 0.05, sample_size=2)

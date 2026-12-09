@@ -37,6 +37,9 @@ All notable changes to this project are documented in this file. The format is b
 - Changed `KPConvBlock`, `KPResidualBlock` and `LinearBlock` to pass the batch index to the normalizations that take one: a `LinearBlock` given a `batch` now computes `layer_norm` (graph mode), `instance_norm` and `graph_norm` per cloud.
 - Added `normalize_by_positive_neighbors` and `max_num_neighbors` to `KPResidualBlock`.
 - Added a `prefix` argument to `extract_zip`, limiting the extracted members.
+- Added Predator (`PredatorRegistration`) with the authors' 3DMatch, KITTI and ModelNet40 weights, and RegTR (`RegTRRegistration`) with their 3DMatch and ModelNet40 weights, and their benchmark scripts.
+- Added `ops.registration.ransac_registration` and `ModelNet40Registration(protocol="rpm-net")`, the pairs RPM-Net, Predator and RegTR report on.
+- Added `ops.cluster.radius_knn`, `ops.cluster.grid_cluster` and the `EdgeConvBlock`, `CrossAttentionBlock` and `TransformerCrossEncoderLayer` layers.
 
 ## 0.0.22 (2026-11-18)
 

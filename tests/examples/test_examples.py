@@ -287,6 +287,36 @@ BENCHMARKS = [
         id="geotransformer/kitti",
     ),
     pytest.param(
+        "predator/registration_3dmatch_benchmark.py",
+        ("--limit", "2"),
+        marks=_CLUSTER,
+        id="predator/3dmatch",
+    ),
+    pytest.param(
+        "predator/registration_kitti_benchmark.py",
+        ("--limit", "2"),
+        marks=_CLUSTER,
+        id="predator/kitti",
+    ),
+    pytest.param(
+        "predator/registration_modelnet40_benchmark.py",
+        ("--batch-size", "2"),
+        marks=_CLUSTER,
+        id="predator/modelnet40",
+    ),
+    pytest.param(
+        "regtr/registration_3dmatch_benchmark.py",
+        ("--benchmark", "3DLoMatch", "--limit", "2"),
+        marks=_CLUSTER,
+        id="regtr/3dlomatch",
+    ),
+    pytest.param(
+        "regtr/registration_modelnet40_benchmark.py",
+        ("--benchmark", "ModelLoNet", "--batch-size", "2"),
+        marks=_CLUSTER,
+        id="regtr/modellonet",
+    ),
+    pytest.param(
         "dgcnn/segmentation_s3dis_benchmark.py",
         ("--model", "dgcnn.s3dis-area5.an-tao", "--limit", "4"),
         marks=_CLUSTER,
