@@ -342,6 +342,9 @@ DETECTION_MODELS = [
 INSTANCE_SEGMENTATION_MODELS = [
     "forainet.for-instance.prs-eth",
     "segment-any-tree.for-instance.nibio",
+    "sgiformer-large.scannet.lei-yao",
+    "sgiformer-small.scannet.lei-yao",
+    "sgiformer-small.scannet200.lei-yao",
     "spformer.scannet.jiahao-sun",
 ]
 
@@ -375,7 +378,9 @@ def _skip_if_model_deps_missing(model_name: str) -> None:
     if model_name.startswith("spvcnn") and not _TORCHSPARSE_AVAILABLE:
         pytest.skip("torchsparse is not installed")
     if (
-        model_name.startswith(("spunet", "spformer", "minkunet", "cylinder3d", "forainet", "segment-any-tree"))
+        model_name.startswith(
+            ("spunet", "spformer", "sgiformer", "minkunet", "cylinder3d", "forainet", "segment-any-tree")
+        )
         and not _SPCONV_AVAILABLE
     ):
         pytest.skip("spconv is not installed")
