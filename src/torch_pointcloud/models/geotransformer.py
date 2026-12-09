@@ -12,8 +12,6 @@ import torch.nn as nn
 import torch.nn.functional as F
 from torch import Tensor
 from torch_geometric.nn import MLP
-from torch_geometric.nn.pool import voxel_grid
-from torch_geometric.nn.pool.consecutive import consecutive_cluster
 from torch_geometric.utils import mask_to_index, scatter
 from typing_extensions import NotRequired
 
@@ -22,7 +20,7 @@ from torch_pointcloud.layers.kpconv_blocks import KPConvBlock, KPResidualBlock
 from torch_pointcloud.layers.norms import create_norm
 from torch_pointcloud.layers.optimal_transport import LogOptimalTransport
 from torch_pointcloud.layers.sinusoidal_embedding import sinusoidal_embedding
-from torch_pointcloud.ops.cluster import dense_neighbors, gather_neighbors, knn
+from torch_pointcloud.ops.cluster import dense_neighbors, gather_neighbors, grid_cluster, radius_knn
 from torch_pointcloud.ops.registration import (
     local_to_global_registration,
     mutual_topk_correspondences,
@@ -450,21 +448,6 @@ class KPConvFPN(nn.Module):
         """Index of the stage the last decoder outputs at."""
         return len(self.encoder_channels) - 1 - len(self.decoder_channels)
 
-    def neighbors(
-        self,
-        pos: Tensor,
-        cloud: Tensor,
-        query_pos: Tensor,
-        query_cloud: Tensor,
-        radius: float,
-        k: int,
-        num_clouds: int,
-    ) -> Tensor:
-        r"""`[source, target]` edges from the $k$ nearest points of `pos` within `radius` of every query point."""
-        row, col = knn(pos, query_pos, k=k, batch_x=cloud, batch_y=query_cloud, batch_size=num_clouds)
-        within = torch.linalg.norm(query_pos[row] - pos[col], dim=-1) < radius
-        return torch.stack([col[within], row[within]], dim=0)
-
     def forward(self, x: Tensor, pos: Tensor, cloud: Tensor, batch: Tensor) -> Tuple[FeaturesDict, FeaturesDict]:
         num_stages = len(self.stages)
         num_clouds = int(cloud.max()) + 1
@@ -478,33 +461,35 @@ class KPConvFPN(nn.Module):
             assert isinstance(modules, nn.ModuleList)
             blocks = list(modules)
             if i > 0:
-                # A coordinate on a cell boundary falls on either side with the rounding of the corner and of the
-                # quotient. Clouds stored in millimetres have many of them, and the released weights expect the
-                # side this arithmetic puts them on: a multiplication for the corner, a division for the cell
-                # (a tensor divided by a Python number is a multiplication by its inverse on CUDA).
-                voxel_size = self.voxel_sizes[i - 1]
-                minimum = scatter(pos, cloud, dim=0, dim_size=num_clouds, reduce="min")
-                corner = torch.floor(minimum * (1.0 / voxel_size)) * voxel_size
-                cells = voxel_grid(pos - corner[cloud], size=voxel_size, batch=cloud, start=0.0)
-                inverse, first = consecutive_cluster(cells)
+                inverse, first = grid_cluster(pos, self.voxel_sizes[i - 1], batch=cloud, batch_size=num_clouds)
                 pos = scatter(pos, inverse, dim=0, reduce="mean")
                 batch = batch[first]
                 cloud = cloud[first]
                 positions.append(pos)
                 clouds.append(cloud)
                 batches.append(batch)
-                edge_index = self.neighbors(
+                neighbors = radius_knn(
                     positions[i - 1],
-                    clouds[i - 1],
                     pos,
-                    cloud,
                     self.radii[i - 1],
                     self.max_num_neighbors[i - 1],
-                    num_clouds,
+                    batch_x=clouds[i - 1],
+                    batch_y=cloud,
+                    batch_size=num_clouds,
                 )
+                edge_index = neighbors.flip(0)
                 x = blocks.pop(0)(x, (positions[i - 1], pos), edge_index, (batches[i - 1], batch), batch_size)
 
-            edge_index = self.neighbors(pos, cloud, pos, cloud, self.radii[i], self.max_num_neighbors[i], num_clouds)
+            neighbors = radius_knn(
+                pos,
+                pos,
+                self.radii[i],
+                self.max_num_neighbors[i],
+                batch_x=cloud,
+                batch_y=cloud,
+                batch_size=num_clouds,
+            )
+            edge_index = neighbors.flip(0)
             for block in blocks:
                 x = block(x, pos, edge_index, batch, batch_size)
             feats.append(x)
@@ -513,15 +498,16 @@ class KPConvFPN(nn.Module):
         latent = x
         for i, decoder in enumerate(self.decoders):
             stage = num_stages - 2 - i
-            edge_index = self.neighbors(
+            neighbors = radius_knn(
                 positions[stage + 1],
-                clouds[stage + 1],
                 positions[stage],
-                clouds[stage],
                 self.radii[stage + 1],
                 1,
-                num_clouds,
+                batch_x=clouds[stage + 1],
+                batch_y=clouds[stage],
+                batch_size=num_clouds,
             )
+            edge_index = neighbors.flip(0)
             nearest, _ = dense_neighbors(edge_index, latent.size(0), positions[stage].size(0), max_num_neighbors=1)
             upsampled = gather_neighbors(latent, nearest).squeeze(1)
             latent = decoder(torch.cat([upsampled, feats[stage]], dim=1), batches[stage], batch_size)
