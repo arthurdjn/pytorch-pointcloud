@@ -308,16 +308,23 @@ def ransac_registration(
     Returns:
         The transform moving the source onto the reference of every pair, shape $(B, 4, 4)$.
 
-    Example:
-        ```pycon
-        >>> import torch
-        >>> from torch_pointcloud.ops.registration import ransac_registration
-        >>> src = torch.rand(50, 3)
-        >>> correspondences = torch.arange(50).repeat(2, 1)
-        >>> transform = ransac_registration(src, src + 0.5, correspondences, 0.05, max_iterations=100)
-        >>> torch.allclose(transform[0, :3, 3], torch.full((3,), 0.5), atol=1e-4)
-        True
+    Shape:
+        - src_points: $(N, 3)$
+        - ref_points: $(M, 3)$
+        - correspondences: $(2, C)$
+        - batch: $(N,)$
+        - ref_batch: $(M,)$
+        - output: $(B, 4, 4)$
 
+    Example:
+        ```python
+        import torch
+        from torch_pointcloud.ops.registration import ransac_registration
+
+        src = torch.rand(50, 3)
+        correspondences = torch.arange(50).repeat(2, 1)
+        transform = ransac_registration(src, src + 0.5, correspondences, 0.05, max_iterations=100)
+        print(transform[0, :3, 3])  # close to (0.5, 0.5, 0.5)
         ```
     """
     if sample_size < 3:
