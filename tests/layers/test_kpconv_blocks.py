@@ -6,12 +6,7 @@ import torch
 from torch import Tensor
 from torch_geometric.utils import scatter
 
-from torch_pointcloud.layers.kpconv_blocks import (
-    KPConv,
-    KPConvBlock,
-    KPResidualBlock,
-    create_kernel_points,
-)
+from torch_pointcloud.layers.kpconv_blocks import KPConv, KPConvBlock, KPResidualBlock, create_kernel_points
 from torch_pointcloud.layers.norms import GroupNorm
 
 

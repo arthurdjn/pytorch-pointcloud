@@ -44,12 +44,7 @@ from .fps import FPS
 from .geometric_affine import GeometricAffineConv, NormalizeType
 from .grid_pool import GridPool
 from .grouped_vector_attention import GroupedVectorAttention
-from .kpconv_blocks import (
-    KPConv,
-    KPConvBlock,
-    KPResidualBlock,
-    create_kernel_points,
-)
+from .kpconv_blocks import KPConv, KPConvBlock, KPResidualBlock, create_kernel_points
 from .linear_blocks import LinearBlock
 from .norms import GroupNorm, create_norm
 from .octree_attention import OctreeAttention, OctreeRelativePositionEncoding, OctreeT
@@ -199,7 +194,6 @@ __all__ = [
     "KPResidualBlock",
     "create_kernel_points",
     "LinearBlock",
-    "LogOptimalTransport",
     "GroupNorm",
     "create_norm",
     "OctreeAttention",
@@ -207,6 +201,7 @@ __all__ = [
     "OctreeT",
     "OctreeConvBlock",
     "OctreeDeconvBlock",
+    "LogOptimalTransport",
     "PartSegmentationDecoder",
     "OffsetAttention",
     "PCTNeighborEmbedding",
