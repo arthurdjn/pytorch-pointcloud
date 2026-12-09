@@ -198,6 +198,7 @@ nav = [
             { "pointnext_blocks" = "api/layers/pointnext_blocks.md" },
             { "pools" = "api/layers/pools.md" },
             { "positional_encoding" = "api/layers/positional_encoding.md" },
+            { "predator_blocks" = "api/layers/predator_blocks.md" },
             { "pvcnn_blocks" = "api/layers/pvcnn_blocks.md" },
             { "radius_max_pool" = "api/layers/radius_max_pool.md" },
             { "randlanet_blocks" = "api/layers/randlanet_blocks.md" },
