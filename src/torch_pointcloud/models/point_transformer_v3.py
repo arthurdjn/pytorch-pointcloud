@@ -2432,7 +2432,7 @@ def ptv3_ppt_scannet20_labelmaker(**hparams: Any) -> PointTransformerV3Segmentat
     task="semantic-segmentation",
     input_keys=("x", "pos_grid", "batch"),
     weights=WeightsDict(
-        url="hf://torch-pointcloud/ptv3-ppt.scannet200.labelmaker/resolve/0000000000000000000000000000000000000000/model.safetensors",
+        url="hf://torch-pointcloud/ptv3-ppt.scannet200.labelmaker/resolve/d69fabff23544235d4d5c8ebc87d9e56ab72282a/model.safetensors",
         dataset="scannet200",
         # NOTE: trained on the ScanNet train and val scenes with their 20-class labels and on the ScanNet200 train
         # scenes, so the ScanNet200 val scenes are not held out.
