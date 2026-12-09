@@ -762,7 +762,7 @@ class ModelNet40Registration(ModelNet40Hdf5):
         train: If `True`, pairs the training shapes, otherwise the test shapes.
         classes: The class names to include in the dataset. If `"all"`, all classes are included.
         asymmetric: Whether the rotationally symmetric classes are dropped.
-        num_points: Number of points $N$ of each view.
+        num_points: Number of points each view is subsampled to; a view of fewer points is returned whole.
         rotation_magnitude: Maximum Euler angle about each axis, in degrees.
         translation_magnitude: Maximum translation along each axis.
         keep_ratio: Fraction of the shape points each view keeps.
@@ -806,6 +806,11 @@ class ModelNet40Registration(ModelNet40Hdf5):
         force_process: bool = False,
         show_progress: bool = True,
     ) -> None:
+        if num_points < 1:
+            raise ValueError(f"`num_points` must be at least 1, got {num_points}.")
+        if not 0.0 < keep_ratio <= 1.0:
+            raise ValueError(f"`keep_ratio` must be in (0, 1], got {keep_ratio}.")
+
         names = MODELNET40_CLASSES if classes == "all" else ensure_options(classes, MODELNET40_CLASSES, name="class")
         super().__init__(
             root,
@@ -838,6 +843,11 @@ class ModelNet40Registration(ModelNet40Hdf5):
         self, points: np.ndarray, normals: np.ndarray, rng: np.random.RandomState
     ) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
         r"""Two partial views of a shape with their normals, and the transform of the source onto the reference.
+
+        Args:
+            points: Shape points, shape $(P, 3)$.
+            normals: Shape normals, shape $(P, 3)$.
+            rng: Generator every draw of the pair comes from.
 
         Returns:
             The source points and normals, the reference points and normals, and the $(4, 4)$ transform.

@@ -1104,6 +1104,40 @@ def test_modelnet40_registration_pairs(datasets_dir_factory: Callable[..., Path]
     assert not torch.equal(random_pairs[0]["transform"], random_pairs[0]["transform"])
 
 
+def test_modelnet40_registration_deterministic_pair_is_the_benchmark_pair(
+    datasets_dir_factory: Callable[..., Path],
+) -> None:
+    """Pair $i$ of the test set is drawn from a NumPy generator seeded with $i$, in the order of the protocol."""
+    from torch_pointcloud.datasets import ModelNet40Registration
+
+    datasets_dir = datasets_dir_factory("ModelNet40Hdf5/**/*")
+    sample = ModelNet40Registration(root=datasets_dir, train=False, show_progress=False)[0]
+    expected = torch.tensor(
+        [
+            [0.768934, -0.353615, 0.532633, 0.044883],
+            [0.592490, 0.707150, -0.385869, -0.076345],
+            [-0.240202, 0.612287, 0.753264, 0.145894],
+            [0.0, 0.0, 0.0, 1.0],
+        ]
+    )
+    assert sample["pos"].shape == (717, 3) and sample["ref_pos"].shape == (717, 3)
+    assert torch.allclose(sample["transform"], expected, atol=1e-6)
+    assert torch.allclose(sample["pos"][0], torch.tensor([0.732140, -0.032235, 0.451560]), atol=1e-6)
+    assert torch.allclose(sample["ref_pos"][0], torch.tensor([-0.741356, -0.601711, -0.030739]), atol=1e-6)
+
+
+def test_modelnet40_registration_views_and_arguments(datasets_dir_factory: Callable[..., Path]) -> None:
+    from torch_pointcloud.datasets import ModelNet40Registration
+
+    datasets_dir = datasets_dir_factory("ModelNet40Hdf5/**/*")
+    whole = ModelNet40Registration(root=datasets_dir, train=False, num_points=2048, show_progress=False)[0]
+    assert whole["pos"].shape == (1434, 3) and whole["ref_pos"].shape == (1434, 3)
+    with pytest.raises(ValueError, match="keep_ratio"):
+        ModelNet40Registration(root=datasets_dir, train=False, keep_ratio=0.0, show_progress=False)
+    with pytest.raises(ValueError, match="num_points"):
+        ModelNet40Registration(root=datasets_dir, train=False, num_points=0, show_progress=False)
+
+
 def test_modelnet40_registration_class_subsets(datasets_dir_factory: Callable[..., Path]) -> None:
     from torch_pointcloud.datasets import ModelNet40Registration
     from torch_pointcloud.datasets.modelnet import (
