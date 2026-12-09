@@ -13,6 +13,7 @@ import torch.nn.functional as F
 from torch import Tensor
 from torch_geometric.utils import cumsum, degree, index_to_mask, mask_to_index, scatter, to_dense_batch
 
+from torch_pointcloud.ops.cluster import knn
 from torch_pointcloud.ops.geometry import transform_points
 from torch_pointcloud.utils.types import OptTensor
 
@@ -252,6 +253,140 @@ def local_to_global_registration(
             transform = weighted_procrustes(pair_src, pair_ref, pair_scores * inliers(transform, pairs).float())
         identity = torch.eye(4, dtype=transform.dtype, device=transform.device)
         return torch.where(pair_masks.any(dim=1).view(-1, 1, 1), transform, identity)
+
+
+@torch.no_grad()
+def ransac_registration(
+    src_points: Tensor,
+    ref_points: Tensor,
+    correspondences: Tensor,
+    distance_threshold: float,
+    sample_size: int = 3,
+    max_iterations: int = 50000,
+    max_validations: int = 1000,
+    edge_length_ratio: float = 0.9,
+    batch: OptTensor = None,
+    ref_batch: OptTensor = None,
+    batch_size: Optional[int] = None,
+    generator: Optional[torch.Generator] = None,
+) -> Tensor:
+    r"""Rigid transform of every pair by RANSAC over putative correspondences, scored by the overlap of the clouds.
+
+    Every pair draws `max_iterations` hypotheses of `sample_size` of its correspondences, uniformly at random. A
+    hypothesis is validated when the lengths of every edge between its source points and between its reference points
+    agree within `edge_length_ratio`, and when the `weighted_procrustes` fit of its correspondences moves each of its
+    source points within `distance_threshold` of its reference point. The first `max_validations` validated
+    hypotheses of every pair, in draw order, are scored by their fitness, the fraction of the source points of the
+    pair whose nearest reference point lies closer than `distance_threshold` once moved, ties broken by the root mean
+    square of those distances; the best one is returned as fitted, without refinement. A pair without any validated
+    hypothesis gets the identity. The registration runs outside autocast.
+
+    Args:
+        src_points: Source points, shape $(N, 3)$.
+        ref_points: Reference points, shape $(M, 3)$.
+        correspondences: Putative `[source, reference]` correspondences, indices into `src_points` and
+            `ref_points` of the same pair, shape $(2, C)$.
+        distance_threshold: Residual under which a point is an inlier of a transform.
+        sample_size: Number of correspondences of a hypothesis, at least 3.
+        max_iterations: Number of hypotheses drawn for every pair.
+        max_validations: Number of validated hypotheses of a pair that are scored.
+        edge_length_ratio: Minimum ratio between the lengths of an edge in the two clouds.
+        batch: Pair of every source point, shape $(N,)$, sorted; `None` for a single pair.
+        ref_batch: Pair of every reference point, shape $(M,)$, sorted; `None` for a single pair.
+        batch_size: Number of pairs $B$; inferred from `batch` when `None`.
+        generator: Random generator of the draws.
+
+    Returns:
+        The transform moving the source onto the reference of every pair, shape $(B, 4, 4)$.
+
+    Example:
+        ```pycon
+        >>> import torch
+        >>> from torch_pointcloud.ops.registration import ransac_registration
+        >>> src = torch.rand(50, 3)
+        >>> correspondences = torch.arange(50).repeat(2, 1)
+        >>> transform = ransac_registration(src, src + 0.5, correspondences, 0.05, max_iterations=100)
+        >>> torch.allclose(transform[0, :3, 3], torch.full((3,), 0.5), atol=1e-4)
+        True
+
+        ```
+    """
+    if sample_size < 3:
+        raise ValueError(f"`sample_size` must be at least 3, got {sample_size}.")
+
+    if batch is None:
+        batch = src_points.new_zeros(src_points.size(0), dtype=torch.long)
+    if ref_batch is None:
+        ref_batch = ref_points.new_zeros(ref_points.size(0), dtype=torch.long)
+    if batch_size is None:
+        batch_size = int(batch.max()) + 1 if batch.numel() else 1
+
+    identity = torch.eye(4, dtype=src_points.dtype, device=src_points.device).repeat(batch_size, 1, 1)
+    if correspondences.size(1) == 0:
+        return identity
+
+    with torch.autocast(src_points.device.type, enabled=False):
+        src_points, ref_points = src_points.float(), ref_points.float()
+        corr_batch = batch[correspondences[0]]
+        order = torch.argsort(corr_batch, stable=True)
+        src_corr, ref_corr = correspondences[:, order]
+        counts = degree(corr_batch, batch_size, dtype=torch.long)
+        ptr = cumsum(counts)[:-1]
+
+        # A pair without correspondences draws from the last one of the previous pair and keeps none of its draws.
+        draws = torch.rand(batch_size, max_iterations, sample_size, generator=generator, device=src_points.device)
+        picks = (draws * counts.view(-1, 1, 1)).long().clamp(max=(counts - 1).clamp(min=0).view(-1, 1, 1))
+        picks = (picks + ptr.view(-1, 1, 1)).clamp(max=src_corr.numel() - 1)
+        has_corr = (counts > 0).view(-1, 1).expand(-1, max_iterations)
+
+        sample_src, sample_ref = src_points[src_corr[picks]], ref_points[ref_corr[picks]]  # (B, I, S, 3)
+        src_lengths = torch.linalg.norm(sample_src.unsqueeze(-2) - sample_src.unsqueeze(-3), dim=-1)  # (B, I, S, S)
+        ref_lengths = torch.linalg.norm(sample_ref.unsqueeze(-2) - sample_ref.unsqueeze(-3), dim=-1)
+        similar = (src_lengths >= ref_lengths * edge_length_ratio) & (ref_lengths >= src_lengths * edge_length_ratio)
+        candidates = similar.flatten(2).all(dim=2) & has_corr
+        flat = mask_to_index(candidates.flatten())
+        pairs, draws_index = flat // max_iterations, flat % max_iterations
+
+        transforms = weighted_procrustes(sample_src[pairs, draws_index], sample_ref[pairs, draws_index])  # (H, 4, 4)
+        residuals = torch.linalg.norm(
+            transform_points(sample_src[pairs, draws_index], transforms) - sample_ref[pairs, draws_index], dim=-1
+        )
+        valid = (residuals <= distance_threshold).all(dim=1)
+        pairs, transforms = pairs[valid], transforms[valid]
+        # Hypotheses come out ordered by pair then draw, so the first `max_validations` of every pair are scored.
+        rank = (
+            torch.arange(pairs.numel(), device=pairs.device)
+            - cumsum(degree(pairs, batch_size, dtype=torch.long))[pairs]
+        )
+        scored = rank < max_validations
+        pairs, transforms = pairs[scored], transforms[scored]
+        if pairs.numel() == 0:
+            return identity
+
+        num_hypotheses = pairs.numel()
+        src_dense, src_mask = to_dense_batch(src_points, batch, batch_size=batch_size)  # (B, N_max, 3)
+        ref_dense, ref_mask = to_dense_batch(ref_points, ref_batch, batch_size=batch_size)  # (B, M_max, 3)
+        moved = transform_points(src_dense[pairs], transforms)[src_mask[pairs]]  # (H * N_b, 3)
+        moved_batch = mask_to_index(src_mask[pairs].flatten()) // src_mask.size(1)
+        targets = ref_dense[pairs][ref_mask[pairs]]  # (H * M_b, 3)
+        targets_batch = mask_to_index(ref_mask[pairs].flatten()) // ref_mask.size(1)
+        query, nearest = knn(targets, moved, k=1, batch_x=targets_batch, batch_y=moved_batch, batch_size=num_hypotheses)
+        sq_distances = torch.sum((moved[query] - targets[nearest]) ** 2, dim=1)
+        inliers = sq_distances < distance_threshold**2
+        hypothesis = moved_batch[query]
+        num_inliers = scatter(inliers.float(), hypothesis, dim=0, dim_size=num_hypotheses, reduce="sum")
+        fitness = num_inliers / src_mask.sum(dim=1)[pairs]
+        inlier_sq = scatter(sq_distances * inliers, hypothesis, dim=0, dim_size=num_hypotheses, reduce="sum")
+        rmse = torch.sqrt(inlier_sq / num_inliers.clamp(min=1))
+
+        # Best fitness, then lowest RMSE, then first drawn: stable sorts from the last key to the first.
+        best = torch.argsort(rmse, stable=True)
+        best = best[torch.argsort(-fitness[best], stable=True)]
+        best = best[torch.argsort(pairs[best], stable=True)]
+        first = cumsum(degree(pairs, batch_size, dtype=torch.long))[:-1]
+        has_hypothesis = degree(pairs, batch_size, dtype=torch.long) > 0
+        selected = transforms[best[first.clamp(max=num_hypotheses - 1)]]
+        return torch.where(has_hypothesis.view(-1, 1, 1), selected.to(identity.dtype), identity)
 
 
 @torch.no_grad()
