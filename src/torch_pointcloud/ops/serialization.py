@@ -16,13 +16,19 @@ SerializationOrder = Literal["z", "z-trans", "hilbert", "hilbert-trans"]
 SERIALIZATION_ORDERS: Tuple[SerializationOrder, ...] = ("z", "z-trans", "hilbert", "hilbert-trans")
 
 
+def _spread_bits(value: Tensor) -> Tensor:
+    # Moves bit i of an integer of at most 21 bits to bit 3i.
+    value = (value | value << 32) & 0x1F00000000FFFF
+    value = (value | value << 16) & 0x1F0000FF0000FF
+    value = (value | value << 8) & 0x100F00F00F00F00F
+    value = (value | value << 4) & 0x10C30C30C30C30C3
+    return (value | value << 2) & 0x1249249249249249
+
+
 def _z_order_encode(pos_grid: Tensor, depth: int) -> Tensor:
     # The key of `ocnn.octree.xyz2key`: bit i of x, y and z at bits 3i + 2, 3i + 1 and 3i.
-    x, y, z = pos_grid[:, 0].long(), pos_grid[:, 1].long(), pos_grid[:, 2].long()
-    code = torch.zeros_like(x)
-    for bit in range(depth):
-        code |= (x >> bit & 1) << (3 * bit + 2) | (y >> bit & 1) << (3 * bit + 1) | (z >> bit & 1) << (3 * bit)
-    return code
+    x, y, z = (pos_grid.long() & ((1 << depth) - 1)).unbind(1)
+    return _spread_bits(x) << 2 | _spread_bits(y) << 1 | _spread_bits(z)
 
 
 def _hilbert_encode(pos_grid: Tensor, depth: int) -> Tensor:
