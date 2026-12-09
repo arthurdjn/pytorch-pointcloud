@@ -1,4 +1,5 @@
 import torch
+from torch_geometric.nn.norm import MeanSubtractionNorm
 
 from torch_pointcloud.layers.linear_blocks import LinearBlock
 
@@ -41,7 +42,7 @@ def test_linear_block_no_act_no_norm() -> None:
     assert block(x).shape == (32, 128)
 
 
-def test_linear_block_extra_args_ignored() -> None:
+def test_linear_block_accepts_pos_and_batch() -> None:
     block = LinearBlock(in_channels=4, out_channels=8)
     x = torch.randn(10, 4)
     pos = torch.randn(10, 3)
@@ -60,3 +61,14 @@ def test_linear_block_normalizes_per_batch_element() -> None:
     assert torch.allclose(out[:6], block(x[:6]), atol=1e-5)
     assert torch.allclose(out[6:], block(x[6:]), atol=1e-5)
     assert not torch.allclose(block(x)[:6], out[:6], atol=1e-3)
+
+
+def test_linear_block_passes_the_batch_positionally() -> None:
+    torch.manual_seed(0)
+    block = LinearBlock(in_channels=4, out_channels=8, norm=MeanSubtractionNorm(), act=None)
+    x = torch.randn(10, 4)
+    batch = torch.tensor([0] * 6 + [1] * 4)
+    assert block(x).shape == (10, 8)
+    out = block(x, batch=batch, batch_size=2)
+    assert torch.allclose(out[:6].mean(dim=0), torch.zeros(8), atol=1e-6)
+    assert torch.allclose(out[6:].mean(dim=0), torch.zeros(8), atol=1e-6)

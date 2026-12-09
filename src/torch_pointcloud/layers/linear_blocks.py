@@ -68,18 +68,17 @@ class LinearBlock(nn.Module):
         condition: Optional[str] = None,
         batch_size: Optional[int] = None,
     ) -> Tensor:
-        norm_kwargs: Dict[str, Any] = {} if condition is None else {"condition": condition}
-        if self.norm_takes_batch:
-            norm_kwargs.update(batch=batch, batch_size=batch_size)
+        norm_args = (batch, batch_size) if self.norm_takes_batch else ()
+        norm_kwargs = {} if condition is None else {"condition": condition}
         x = self.stem(x)
         if self.act_first:
             if self.act is not None:
                 x = self.act(x)
             if self.norm is not None:
-                x = self.norm(x, **norm_kwargs)
+                x = self.norm(x, *norm_args, **norm_kwargs)
         else:
             if self.norm is not None:
-                x = self.norm(x, **norm_kwargs)
+                x = self.norm(x, *norm_args, **norm_kwargs)
             if self.act is not None:
                 x = self.act(x)
         return x

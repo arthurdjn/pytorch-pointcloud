@@ -32,10 +32,11 @@ All notable changes to this project are documented in this file. The format is b
 - Added GeoTransformer with the authors' 3DMatch, KITTI and ModelNet40 weights, its loss, and its benchmark and training scripts.
 - Added the `ThreeDMatch`, `KITTIOdometry` and `ModelNet40Registration` datasets.
 - Added `ops.registration`, `rotation_matrix_to_quaternion`, `load_pickle`, `sinusoidal_embedding`, the packed `GroupNorm`, `LogOptimalTransport`, `WeightedCircleLoss`, `assignment_negative_log_likelihood` and the `RandomPairRotate` transform.
-- `transform_points` broadcasts batched transforms over batched point sets.
-- `RandomJitter(distribution="uniform")` draws the noise uniformly in `[-sigma, sigma]`.
-- `KPConvBlock`, `KPResidualBlock` and `LinearBlock` pass the batch index to the normalizations that take one; `KPResidualBlock` takes `normalize_by_positive_neighbors` and `max_num_neighbors`.
-- `extract_zip` takes a `prefix` limiting the extracted members.
+- Added broadcasting of batched transforms over batched point sets to `transform_points`.
+- Added `RandomJitter(distribution="uniform")`, which draws the noise uniformly in `[-sigma, sigma]`.
+- Changed `KPConvBlock`, `KPResidualBlock` and `LinearBlock` to pass the batch index to the normalizations that take one: a `LinearBlock` given a `batch` now computes `layer_norm` (graph mode), `instance_norm` and `graph_norm` per cloud.
+- Added `normalize_by_positive_neighbors` and `max_num_neighbors` to `KPResidualBlock`.
+- Added a `prefix` argument to `extract_zip`, limiting the extracted members.
 
 ## 0.0.22 (2026-11-18)
 
