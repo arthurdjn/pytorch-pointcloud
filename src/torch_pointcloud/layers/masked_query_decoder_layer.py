@@ -14,13 +14,14 @@ class MaskedQueryDecoderLayer(nn.Module):
     The queries of each scene attend to that scene's sources (e.g. superpoint features), restricted by an attention
     mask to the sources their current mask prediction covers; a query whose mask blocks every source attends to all of
     them. Self-attention among the queries of a scene and the feed-forward block follow. Every residual is
-    post-normalized, except the cross-attention one when `cross_attn_norm=False`.
+    post-normalized, except the cross-attention one when `cross_attn_norm=False`. The cross-attention weights are
+    Xavier-initialized.
 
     Args:
         embed_dim: Query and source embedding dimension.
         num_heads: Number of attention heads.
         mlp_dim: Hidden width of the feed-forward block.
-        dropout: Dropout probability.
+        dropout: Dropout probability of the attention weights, of the feed-forward block and of every residual.
         act: Activation of the feed-forward block, passed to PyG `MLP`.
         cross_attn_norm: Normalize the cross-attention residual.
 
@@ -64,11 +65,11 @@ class MaskedQueryDecoderLayer(nn.Module):
 
     def forward(self, queries: Tensor, sources: Sequence[Tensor], attn_masks: Sequence[Tensor]) -> Tensor:
         attended = []
-        for query, source, attn_mask in zip(queries, sources, attn_masks):
+        for query, source, attn_mask in zip(queries, sources, attn_masks, strict=True):
             # A fully blocked row would make the attention NaN, and self-attention would spread it to every query.
             attn_mask = attn_mask & ~attn_mask.all(dim=-1, keepdim=True)
             out = self.cross_attn(query[None], source[None], source[None], attn_mask=attn_mask)[0]
-            attended.append(self.norm0(out[0] + query))
+            attended.append(self.norm0(self.dropout(out[0]) + query))
         queries = torch.stack(attended)
         queries = self.norm1(self.dropout(self.self_attn(queries, queries, queries)[0]) + queries)
         return self.norm2(self.dropout(self.mlp(queries)) + queries)
