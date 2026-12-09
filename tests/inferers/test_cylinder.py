@@ -12,6 +12,8 @@ from torch_pointcloud.utils.data import DataKeys
 from torch_pointcloud.utils.imports import _PYG_LIB_AVAILABLE
 from torch_pointcloud.utils.types import InstanceSegmentation3D
 
+_REQUIRES_CUDA = pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA is not available")
+
 
 def _block_merging(
     labels: np.ndarray, count: int, members: np.ndarray, new: np.ndarray, iou: bool, threshold: float
@@ -77,6 +79,8 @@ def test_merge_cylinder_matches_the_reference_block_merging(criterion: str, thre
                     ours_count,
                     torch.from_numpy(members),
                     torch.from_numpy(new),
+                    [0] * 4,
+                    [0] * ours_count,
                     criterion,  # type: ignore[arg-type]
                     threshold,
                 )
@@ -242,6 +246,65 @@ def test_cylinder_inferer_without_instances() -> None:
     out = CylinderInstanceSegmentationInferer(radius=8.0, spacing=8.0)(data, predictor)
     assert out["mask_index"].shape == (2, 0)
     assert "semantic_logits" not in out
+
+
+def test_cylinder_inferer_merges_within_a_class() -> None:
+    """Every cylinder calls its points one instance of another class: instances of two classes never merge."""
+    calls: List[int] = []
+
+    def predictor(batch: Dict[str, Any]) -> InstanceSegmentation3D:
+        calls.append(len(calls))
+        rows = torch.arange(len(batch[DataKeys.POS]))
+        index = torch.zeros(1, dtype=torch.long)
+        return {
+            "mask_index": torch.stack([torch.zeros_like(rows), rows]),
+            "labels": torch.tensor([calls[-1]]),
+            "scores": torch.ones(1),
+            "batch": index,
+        }
+
+    generator = torch.Generator().manual_seed(0)
+    data: Dict[str, Any] = {
+        DataKeys.POS: torch.rand(300, 3, generator=generator) * torch.tensor([10.0, 2.0, 5.0]),
+        DataKeys.BATCH: torch.zeros(300, dtype=torch.long),
+    }
+    out = CylinderInstanceSegmentationInferer(radius=8.0, spacing=8.0, merge_threshold=0.1)(data, predictor)
+
+    labels = out["labels"].tolist()
+    assert len(labels) > 1 and len(set(labels)) == len(labels)
+    assert out["mask_index"].size(1) == 300
+
+
+@_REQUIRES_CUDA
+@pytest.mark.skipif(not _PYG_LIB_AVAILABLE, reason="pyg-lib is not installed")
+@pytest.mark.parametrize("voxelize", [pytest.param(False, id="points"), pytest.param(True, id="voxels")])
+def test_cylinder_inferer_takes_a_predictor_on_another_device(voxelize: bool) -> None:
+    """Points on the CPU, a predictor that answers on the GPU, logits included."""
+
+    def predictor(batch: Dict[str, Any]) -> InstanceSegmentation3D:
+        instances = _column_predictor(batch)
+        return {
+            "mask_index": instances["mask_index"].cuda(),
+            "labels": instances["labels"].cuda(),
+            "scores": instances["scores"].cuda(),
+            "batch": instances["batch"].cuda(),
+            "semantic_logits": instances["semantic_logits"].cuda(),
+        }
+
+    data = _two_trees()
+    transform = T.Voxelize(pos_key=DataKeys.POS, pos_reduce="first", size=0.5, dst_inverse_key=DataKeys.INVERSE)
+    inferer = CylinderInstanceSegmentationInferer(
+        radius=8.0,
+        spacing=8.0,
+        merge_threshold=0.1,
+        transform=transform if voxelize else None,
+        inverse_key=DataKeys.INVERSE if voxelize else None,
+    )
+    out = inferer(data, predictor)
+
+    assert out["mask_index"].device.type == "cpu" and out["semantic_logits"].device.type == "cpu"
+    masks = _dense(out, len(data[DataKeys.POS]))
+    assert torch.equal(masks.any(dim=0), data[DataKeys.POS][:, 2] > 0.5)
 
 
 def test_cylinder_inferer_leaves_the_ignored_instances_out() -> None:
