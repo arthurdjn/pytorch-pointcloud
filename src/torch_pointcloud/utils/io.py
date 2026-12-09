@@ -34,6 +34,8 @@ ARRAY_PICKLE_GLOBALS = {
     ("numpy._core.multiarray", "_reconstruct"),
     ("numpy.core.multiarray", "scalar"),
     ("numpy._core.multiarray", "scalar"),
+    ("numpy.core.numeric", "_frombuffer"),
+    ("numpy._core.numeric", "_frombuffer"),
     ("numpy", "ndarray"),
     ("numpy", "dtype"),
     ("_codecs", "encode"),
@@ -81,6 +83,13 @@ def load_pickle(file_path: PathLike) -> Any:
 
     Raises:
         pickle.UnpicklingError: If the file references any other global.
+
+    Example:
+        ```{.python notest}
+        from torch_pointcloud.utils.io import load_pickle
+
+        pairs = load_pickle("data/KITTIOdometry/raw/metadata/test.pkl")
+        ```
     """
     with open(file_path, "rb") as f:
         return ArrayUnpickler(f).load()
