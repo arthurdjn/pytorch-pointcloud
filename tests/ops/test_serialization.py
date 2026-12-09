@@ -32,28 +32,20 @@ def depth() -> int:
     return 5
 
 
-@pytest.mark.skipif(not _OCNN_AVAILABLE, reason="OCNN is not installed")
-@patch("torch_pointcloud.ops.serialization.octree_encode")
-def test_z_order_encoding(mock_octree: Mock, pos_grid: Tensor, batch: Tensor, depth: int) -> None:
-    serialize_pos(pos_grid, batch, depth, order="z")
-    mock_octree.assert_called_once_with(ANY, ANY, ANY, b=None, depth=depth)
-
-    args = mock_octree.call_args[0]
-    assert torch.equal(args[0], pos_grid[:, 0].long())
-    assert torch.equal(args[1], pos_grid[:, 1].long())
-    assert torch.equal(args[2], pos_grid[:, 2].long())
+def test_z_order_encoding_interleaves_the_bits_of_the_coordinates(pos_grid: Tensor, depth: int) -> None:
+    # Bit i of x, y and z lands at bits 3i + 2, 3i + 1 and 3i: (1, 2, 3) gives 0b11101 and (4, 5, 6) 0b111001010.
+    assert serialize_pos(pos_grid, None, depth, order="z").tolist() == [29, 458]
+    assert serialize_pos(pos_grid, None, depth, order="z-trans").tolist() == [43, 460]
 
 
 @pytest.mark.skipif(not _OCNN_AVAILABLE, reason="OCNN is not installed")
-@patch("torch_pointcloud.ops.serialization.octree_encode")
-def test_z_order_trans_encoding(mock_octree: Mock, pos_grid: Tensor, batch: Tensor, depth: int) -> None:
-    serialize_pos(pos_grid, batch, depth, order="z-trans")
-    mock_octree.assert_called_once_with(ANY, ANY, ANY, b=None, depth=depth)
+@pytest.mark.parametrize("depth", [1, 5, 8, 9, 16])
+def test_z_order_encoding_matches_ocnn(depth: int) -> None:
+    from ocnn.octree import xyz2key
 
-    args = mock_octree.call_args[0]
-    assert torch.equal(args[0], pos_grid[:, 1].long())
-    assert torch.equal(args[1], pos_grid[:, 0].long())
-    assert torch.equal(args[2], pos_grid[:, 2].long())
+    pos_grid = torch.randint(0, 1 << depth, (1000, 3), generator=torch.Generator().manual_seed(depth))
+    expected = xyz2key(pos_grid[:, 0], pos_grid[:, 1], pos_grid[:, 2], b=None, depth=depth)
+    assert torch.equal(serialize_pos(pos_grid, None, depth, order="z"), expected)
 
 
 @patch("torch_pointcloud.ops.serialization.hilbert_encode")
