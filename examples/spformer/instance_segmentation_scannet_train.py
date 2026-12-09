@@ -1,4 +1,4 @@
-"""Train SPFormer on ScanNet following the authors' `spf_scannet.yaml` recipe."""
+"""Train SPFormer on ScanNet from scratch with the optimizer, schedule, augmentations and loss of `spf_scannet.yaml`."""
 
 import math
 import os
@@ -45,6 +45,7 @@ TRAIN_TRANSFORM = T.Compose(
         # Elastic distortion in 2 cm voxel units; the reference's noise grid spacing is twice its granularity.
         T.Scale(keys=DataKeys.POS, scale=50.0),
         T.RandomElasticDistortion(keys=DataKeys.POS, granularity=(12.0, 40.0), magnitude=(40.0, 160.0)),
+        # The reference shrinks a box until it holds 250k points; the 250k points nearest to a random one are kept.
         T.SphereCrop(
             pos_key=DataKeys.POS,
             radius=math.inf,
@@ -78,6 +79,10 @@ def main() -> None:
     num_train, num_val = len(train_loader.dataset), len(val_loader.dataset)  # type: ignore[arg-type]
     print(f"Training {MODEL!r} on {num_train} scenes, validating on {num_val}.")
     output: Optional[Path] = Path(args.output) if args.output else None
+    if output is not None:
+        output.mkdir(parents=True, exist_ok=True)
+
+    best_map = float("-inf")
     for epoch in range(args.epochs):
         losses = train_one_epoch(model, criterion, optimizer, train_loader, args.device)
         scheduler.step()
@@ -89,9 +94,11 @@ def main() -> None:
         if (epoch + 1) % args.eval_every == 0 or epoch + 1 == args.epochs:
             val = evaluate(model, val_loader, args.device)
             print("  " + " | ".join(f"val/{key} {value * 100:.2f}" for key, value in val.items()))
+            if output is not None and val["mAP"] > best_map:
+                best_map = val["mAP"]
+                torch.save(model.state_dict(), output / "best.pt")
 
         if output is not None:
-            output.mkdir(parents=True, exist_ok=True)
             torch.save(model.state_dict(), output / "last.pt")
 
 
@@ -109,12 +116,21 @@ def parse_args() -> Namespace:
     parser.add_argument("--eval-every", default=16, type=int, help="Validate every this many epochs.")
     parser.add_argument("--limit-train-batches", default=None, type=int)
     parser.add_argument("--limit-val-batches", default=None, type=int)
+    parser.add_argument(
+        "--download", action="store_true", help="Download ScanNet if missing (requires accepting its terms)."
+    )
+    parser.add_argument("--force-process", action="store_true", help="Force re-processing the dataset.")
     return parser.parse_args()
 
 
 def configure_datasets(args: Namespace) -> tuple[Dataset, Dataset]:
     common: Dict[str, Any] = dict(
-        root=args.root, use_axis_alignment=False, return_superpoint=True, num_workers=args.num_workers
+        root=args.root,
+        use_axis_alignment=False,
+        return_superpoint=True,
+        download=args.download,
+        force_process=args.force_process,
+        num_workers=args.num_workers,
     )
     val_transform = model_info(MODEL, task="instance-segmentation")["transform"]
 
