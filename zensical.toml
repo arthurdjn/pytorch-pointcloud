@@ -249,6 +249,7 @@ nav = [
             { "concerto" = "api/models/concerto.md" },
             { "threedetr" = "api/models/threedetr.md" },
             { "dgcnn" = "api/models/dgcnn.md" },
+            { "find3d" = "api/models/find3d.md" },
             { "kpconv" = "api/models/kpconv.md" },
             { "lion" = "api/models/lion.md" },
             { "litept" = "api/models/litept.md" },

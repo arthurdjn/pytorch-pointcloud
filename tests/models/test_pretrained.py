@@ -199,6 +199,8 @@ PRETRAINED_MODELS: List[Tuple[str, str, str]] = [
     ("ptv3-base.nuscenes.pointcept", "semantic-segmentation", "nuscenes_lidarseg"),
     ("litept-small.nuscenes.prs-eth", "semantic-segmentation", "nuscenes_lidarseg"),
     ("litept-large.nuscenes.prs-eth", "semantic-segmentation", "nuscenes_lidarseg"),
+    # Objaverse-General based models
+    ("find3d.objaverse.ziqi-ma", "open-vocabulary-segmentation", "objaverse_general"),
     # GridNet-HD based models
     ("ptv3.gridnet-hd.heig-vd-geo", "semantic-segmentation", "gridnethd"),
     # Volt (all four datasets)
@@ -219,7 +221,10 @@ def _skip_if_deps_missing(model_name: str) -> None:
         pytest.skip("mamba_ssm is not installed")
     if model_name.startswith("octformer") and not _DWCONV_AVAILABLE:
         pytest.skip("dwconv is not installed")
-    if model_name.startswith(("sonata", "concerto", "utonia", "litept", "volt")) and not _FLASH_ATTN_AVAILABLE:
+    if (
+        model_name.startswith(("sonata", "concerto", "utonia", "litept", "volt", "find3d"))
+        and not _FLASH_ATTN_AVAILABLE
+    ):
         pytest.skip("flash_attn is not installed")
     if model_name.startswith("spvcnn") and not _TORCHSPARSE_AVAILABLE:
         pytest.skip("torchsparse is not installed")
@@ -485,10 +490,11 @@ def test_pretrained_openscene_nuscenes(
         "openscene-openseg.scannet20.songyou-peng",
         "openscene-lseg.scannet20.songyou-peng",
         "openscene-openseg.nuscenes.songyou-peng",
+        "find3d.objaverse.ziqi-ma",
     ],
 )
 def test_pretrained_open_vocabulary_text_model_matches_embed_dim(model_name: str) -> None:
-    """The registered text encoder projects prompts into the width of the point embeddings."""
+    """The registered text encoder embeds prompts in the width of the point embeddings."""
     transformers = pytest.importorskip("transformers")
     info = model_info(model_name, task="open-vocabulary-segmentation")
     weights = info["weights"]

@@ -35,6 +35,7 @@ MODEL_LABELS = {
     "centerpoint": "CenterPoint",
     "concerto": "Concerto",
     "dgcnn": "DGCNN",
+    "find3d": "Find3D",
     "kpconv": "KPConv",
     "lion": "LION",
     "litept": "LitePT",

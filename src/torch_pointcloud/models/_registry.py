@@ -63,7 +63,7 @@ class WeightsDict(TypedDict):
         text_revision: Commit sha of `text_model` the checkpoint was scored with, passed as the `revision` of the
             text encoder.
         prompt_template: Prompt an open-vocabulary checkpoint was scored with, `{}` standing for the class name
-            (e.g. `a {} in a scene`).
+            (e.g. `a {} in a scene`); a part segmentation checkpoint takes the part, then the object (`{} of a {}`).
         author: Tag identifying who trained the original checkpoint (e.g. `openpcdet`, `fair`).
         license: License of the weight file (e.g. `CC-BY-NC-4.0`), when the source repository declares one.
     """

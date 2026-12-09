@@ -224,3 +224,4 @@ $RUN examples/volt/segmentation_scannet_benchmark.py --root "$ROOT" --model volt
 $RUN examples/openscene/open_vocabulary_segmentation_scannet_benchmark.py --root "$ROOT" --model openscene-openseg.scannet20.songyou-peng
 $RUN examples/openscene/open_vocabulary_segmentation_scannet_benchmark.py --root "$ROOT" --model openscene-lseg.scannet20.songyou-peng
 $RUN examples/openscene/open_vocabulary_segmentation_nuscenes_benchmark.py --root "$ROOT" --model openscene-openseg.nuscenes.songyou-peng
+$RUN examples/find3d/open_vocabulary_segmentation_objaverse_benchmark.py --root "$ROOT" --model find3d.objaverse.ziqi-ma --download

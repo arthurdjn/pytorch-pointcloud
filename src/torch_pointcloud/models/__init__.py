@@ -24,6 +24,7 @@ from .act import ACTDiscreteVAE, ACTPretraining
 from .centerpoint import CenterPointDetection, CenterPointPillarsDetection
 from .concerto import ConcertoSegmentation
 from .dgcnn import DGCNNClassification, DGCNNPartSegmentation, DGCNNSegmentation
+from .find3d import Find3DOpenVocabularySegmentation
 from .kpconv import KPFCNNClassification, KPFCNNSegmentation
 from .lion import LIONDetection
 from .litept import LitePTSegmentation
@@ -91,6 +92,7 @@ __all__ = [
     "DGCNNClassification",
     "DGCNNPartSegmentation",
     "DGCNNSegmentation",
+    "Find3DOpenVocabularySegmentation",
     "KPFCNNClassification",
     "KPFCNNSegmentation",
     "LIONDetection",
