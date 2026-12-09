@@ -36,8 +36,8 @@ class OpenSceneOpenVocabularySegmentation(OpenVocabularySegmentationModel):
     `weights["text_model"]`, `weights["text_revision"]` and `weights["prompt_template"]`.
 
     Note:
-        Run the model in float32 on a GPU: `spconv` has no CPU kernel, and the forward fails under
-        `torch.autocast(dtype=torch.float16)`.
+        Run the model in float32 on a GPU: the sparse convolutions use the default algorithm of `spconv`, which is
+        CUDA-only, and the forward fails under `torch.autocast(dtype=torch.float16)`.
 
     Args:
         in_channels: Number of input feature channels. `x=None` feeds ones.
@@ -54,6 +54,21 @@ class OpenSceneOpenVocabularySegmentation(OpenVocabularySegmentationModel):
         act_kwargs: Keyword arguments for the activation function.
         norm: Normalization function.
         norm_kwargs: Keyword arguments for the normalization function.
+
+    Shape:
+        - `x`: $(N, C_\text{in})$ or `None`, `pos_grid`: $(N, 3)$ integer voxel coordinates, `batch`: $(N,)$.
+        - Output: $(N, \text{embed\_dim})$, every row of unit length.
+
+    Example:
+        ```python
+        import torch
+        from torch_pointcloud.models import OpenSceneOpenVocabularySegmentation
+
+        model = OpenSceneOpenVocabularySegmentation(in_channels=3, embed_dim=768).cuda()
+        pos_grid = torch.randint(0, 256, (1024, 3)).cuda()
+        batch = torch.zeros(1024, dtype=torch.long).cuda()
+        embeddings = model(None, pos_grid, batch)  # (1024, 768)
+        ```
     """
 
     def __init__(
