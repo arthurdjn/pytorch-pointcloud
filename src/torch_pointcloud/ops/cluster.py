@@ -6,6 +6,7 @@ import torch
 import torch_geometric.nn.pool as pool
 import torch_geometric.typing
 from torch import Tensor
+from torch_geometric.nn.pool.consecutive import consecutive_cluster
 from torch_geometric.utils import scatter
 
 from torch_pointcloud.utils.conversion import ensure_option
@@ -81,6 +82,56 @@ def knn(
         num_workers=num_workers,
         batch_size=batch_size,
     )
+
+
+def radius_knn(
+    x: Tensor,
+    y: Tensor,
+    r: float,
+    k: int,
+    batch_x: OptTensor = None,
+    batch_y: OptTensor = None,
+    batch_size: Optional[int] = None,
+) -> Tensor:
+    r"""Find the neighbors in $x$ of each point in $y$ that are among its $k$ nearest and closer than $r$.
+
+    `radius` keeps any `max_num_neighbors` points of a ball; this keeps the nearest ones.
+
+    Important:
+        If provided, the `batch_x` and `batch_y` tensors must be sorted in non-decreasing order; unsorted batches
+        raise a `ValueError`.
+
+    Args:
+        x: The source tensor to find the neighbors in, of shape $(N, D)$.
+        y: The query tensor of shape $(M, D)$.
+        r: The radius of the ball around each query.
+        k: The maximum number of neighbors of each query.
+        batch_x: The batch tensor of the source tensor of shape $(N,)$.
+        batch_y: The batch tensor of the query tensor of shape $(M,)$.
+        batch_size: The number of samples in the batch.
+
+    Returns:
+        The neighbors of shape $(2, E)$ with $E \le M \cdot k$, laid out as `knn` returns them: the index of the
+        query in $y$, then the index of its neighbor in $x$, closest first.
+
+    Shape:
+        - Input: $(N, D)$ sources and $(M, D)$ queries.
+        - Output: $(2, E)$.
+
+    Example:
+        ```python
+        import torch
+        from torch_pointcloud.ops.cluster import radius_knn
+
+        pos = torch.rand(200, 3)
+        batch = torch.arange(2).repeat_interleave(100)
+        query, neighbor = radius_knn(pos, pos, r=0.2, k=16, batch_x=batch, batch_y=batch)
+        print(query.shape, neighbor.shape)
+        ```
+    """
+    row, col = knn(x, y, k, batch_x=batch_x, batch_y=batch_y, batch_size=batch_size)
+    within = torch.linalg.norm(y[row] - x[col], dim=-1) < r
+    return torch.stack([row[within], col[within]], dim=0)
 
 
 def knn_graph(
@@ -285,6 +336,55 @@ def fps(
     local_rank = torch.arange(idx.numel(), device=src.device) - offsets[sampled_batch]
     mask = local_rank < req_nodes[sampled_batch]
     return idx[mask]
+
+
+def grid_cluster(
+    pos: Tensor,
+    size: float,
+    batch: OptTensor = None,
+    batch_size: Optional[int] = None,
+) -> Tuple[Tensor, Tensor]:
+    r"""Group the points of each sample by cell of a grid of step `size`.
+
+    The grid of a sample starts at its minimum corner rounded down to a multiple of `size`, and the cell of a point
+    is its offset from that corner divided by `size`, as the KPConv grid subsampling computes it. A coordinate on a
+    cell boundary falls on the same side on the CPU and on CUDA, the side the weights trained with that subsampling
+    expect: the corner is a multiplication by the inverse of `size` and the cell a division.
+
+    Args:
+        pos: The point coordinates of shape $(N, D)$.
+        size: The step of the grid.
+        batch: The batch tensor of shape $(N,)$.
+        batch_size: The number of samples in the batch.
+
+    Returns:
+        The cell of every point of shape $(N,)$, numbered from $0$ in the order of the samples, and the index of one
+        point of each cell of shape $(C,)$.
+
+    Shape:
+        - Input: $(N, D)$.
+        - Output: $(N,)$ and $(C,)$, with $C$ the number of occupied cells.
+
+    Example:
+        ```python
+        import torch
+        from torch_geometric.utils import scatter
+        from torch_pointcloud.ops.cluster import grid_cluster
+
+        pos = torch.rand(1000, 3)
+        batch = torch.arange(2).repeat_interleave(500)
+        cluster, index = grid_cluster(pos, size=0.1, batch=batch)
+        barycenters = scatter(pos, cluster, dim=0, reduce="mean")
+        print(barycenters.shape, batch[index].shape)
+        ```
+    """
+    if batch is None:
+        batch = torch.zeros(pos.size(0), dtype=torch.long, device=pos.device)
+
+    minimum = scatter(pos, batch, dim=0, dim_size=batch_size, reduce="min")
+    corner = torch.floor(minimum * (1.0 / size)) * size
+    cells = pool.voxel_grid(pos - corner[batch], size=size, batch=batch, start=0.0)
+    return consecutive_cluster(cells)
 
 
 def local_grid(src: Tensor, size: float, batch: Tensor | None = None) -> Tensor:
