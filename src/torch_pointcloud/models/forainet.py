@@ -606,7 +606,7 @@ def _forainet_transform(learning_map: Dict[int, int], height: T.DictTransform) -
     task="instance-segmentation",
     input_keys=("x", "pos", "pos_grid", "batch"),
     weights=WeightsDict(
-        url="hf://torch-pointcloud/segment-any-tree.for-instance.nibio/resolve/0000000000000000000000000000000000000000/model.safetensors",
+        url="hf://torch-pointcloud/segment-any-tree.for-instance.nibio/resolve/965d6be3b9aec87f594d61b540d003af7a498d88/model.safetensors",
         dataset="for-instance",
         metrics={"F1": 78.51, "precision": 75.79, "recall": 81.42, "MUCov": 78.54, "mIoU": 99.44},
         classes=("non_tree", "tree"),
@@ -634,7 +634,7 @@ def segment_any_tree_for_instance(**hparams: Any) -> ForAINetInstanceSegmentatio
     task="instance-segmentation",
     input_keys=("x", "pos", "pos_grid", "batch"),
     weights=WeightsDict(
-        url="hf://torch-pointcloud/forainet.for-instance.prs-eth/resolve/0000000000000000000000000000000000000000/model.safetensors",
+        url="hf://torch-pointcloud/forainet.for-instance.prs-eth/resolve/ce1571ecd9442652ea3e6d325440d2a1cbb8c459/model.safetensors",
         dataset="for-instance",
         metrics={"F1": 82.64, "precision": 85.95, "recall": 79.57, "MUCov": 77.64, "mIoU": 74.52},
         classes=("low_vegetation", "terrain", "stem", "live_branches", "woody_branches"),
