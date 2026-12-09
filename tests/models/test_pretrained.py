@@ -15,7 +15,7 @@ uv run --no-sync pytest tests/models/test_pretrained.py --run-pretrained --force
 """
 
 from pathlib import Path
-from typing import Callable, List, Tuple
+from typing import Callable, Iterator, List, Tuple
 
 import pytest
 import torch
@@ -46,6 +46,8 @@ DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 
 DATA_DIR = Path(__file__).resolve().parents[1] / "data"
 SNAPSHOTS_DIR = DATA_DIR / "models"
+
+SPCONV_TILE_SHAPE = [32, 64, 16]  # (M, N, K) of the float32 spconv kernels the snapshots are compared with
 
 
 PRETRAINED_MODELS: List[Tuple[str, str, str]] = [
@@ -292,6 +294,44 @@ def _torchsparse_kmap_mode() -> None:
     spF.conv_config.set_global_conv_config(config)
 
 
+@pytest.fixture(autouse=True, scope="module")
+def _spconv_single_tile_kernels() -> Iterator[None]:
+    """spconv times its kernels on the first input of each (dtype, channels) pair and keeps the fastest for the
+    process, so the kernel of a convolution follows the load of the GPU and the models run before it. Float32 kernels
+    of another tile depth differ in the last float bits, which half-precision flash attention amplifies past the
+    tolerance. The tuners of this module hold a single float32 tile, which leaves nothing to time."""
+    if not _SPCONV_AVAILABLE:
+        yield
+        return
+
+    import spconv.pytorch.ops as ops
+
+    if ops.CONV_CPP is None or ops.GEMM_CPP is None:
+        yield
+        return
+
+    from cumm import tensorview as tv
+    from spconv import algo, algocore
+    from spconv.core import ALL_IMPGEMM_PARAMS, ALL_NATIVE_PARAMS
+
+    conv_kernels = [algocore.get_conv_algo_desp_from_param(param) for param in ALL_IMPGEMM_PARAMS]
+    gemm_kernels = [algocore.get_gemm_algo_desp_from_param(param) for param in ALL_NATIVE_PARAMS]
+    conv_kernels = [
+        kernel
+        for kernel in conv_kernels
+        if kernel.dtype_a != tv.float32 or list(kernel.tile_shape) == SPCONV_TILE_SHAPE
+    ]
+    gemm_kernels = [
+        kernel
+        for kernel in gemm_kernels
+        if kernel.dtype_a != tv.float32 or list(kernel.tile_shape) == SPCONV_TILE_SHAPE
+    ]
+    with pytest.MonkeyPatch.context() as monkeypatch:
+        monkeypatch.setattr(ops, "CONV_CPP", algo.ConvTunerSimple(conv_kernels))
+        monkeypatch.setattr(ops, "GEMM_CPP", algo.GemmTunerSimple(gemm_kernels))
+        yield
+
+
 @pytest.mark.pretrained
 @pytest.mark.parametrize("model_name,task,dataset_name", PRETRAINED_MODELS)
 def test_pretrained_model(
@@ -448,7 +488,9 @@ def test_pretrained_groupfree3d(
     """Group-Free 3D returns a dict of per-stage candidate predictions, so it needs its own snapshot test.
 
     There is no in-repo ScanNet / SUN RGB-D *detection* fixture, so a fixed synthetic cloud with deterministic FPS is
-    used. The snapshot is the last stage's `center`, `objectness_scores` and `sem_cls_scores`.
+    used. The snapshot is the last stage's `center`, `objectness_scores` and `sem_cls_scores`, the candidates ordered
+    by seed index instead of objectness rank: the CUDA scatter sums of the feature propagation add in a varying order,
+    which moves the seed logits by a few float steps and swaps the ranks of two seeds that close.
     """
     if not _PYG_LIB_AVAILABLE:
         pytest.skip("pyg-lib is not installed")
@@ -468,9 +510,9 @@ def test_pretrained_groupfree3d(
     with torch.no_grad():
         out = model(None, pos, batch)
 
-    reduced = torch.cat(
-        [out["center"][-1].reshape(-1), out["objectness_scores"][-1].reshape(-1), out["sem_cls_scores"][-1].reshape(-1)]
-    )
+    order = out["query_indices"].argsort(dim=1).unsqueeze(-1)  # (B, Q, 1)
+    stage = [out["center"][-1], out["objectness_scores"][-1], out["sem_cls_scores"][-1]]
+    reduced = torch.cat([value.take_along_dim(order, dim=1).reshape(-1) for value in stage])
     _check_output(reduced, model_name, force_regen, models_dir)
 
 
