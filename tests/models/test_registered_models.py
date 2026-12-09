@@ -1304,43 +1304,99 @@ def test_open_vocabulary_model_forward(model_name: str, data_factory: Callable) 
     """`forward` returns one unit-length embedding per point in the text space, `(N, embed_dim)`."""
     _skip_if_model_not_runnable(model_name)
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    model = create_model(model_name, task="open-vocabulary-segmentation", in_channels=3).to(device).eval()
+
+    model = create_model(model_name, task="open-vocabulary-segmentation", in_channels=3)
     data = data_factory(in_channels=model.in_channels)
+    sig = inspect.signature(model.forward)
+    kwargs = {a: data[a] for a in sig.parameters if a != "self" and a in data}
+    kwargs = {k: v.to(device) if hasattr(v, "to") else v for k, v in kwargs.items()}
+    model = model.to(device).eval()
+
     with torch.no_grad():
-        embeddings = model(data["x"].to(device), data["pos_grid"].to(device), data["batch"].to(device))
+        embeddings = model(**kwargs)
     _check_output_tensor(
         embeddings,
         label=f"{model_name} (open-vocabulary-segmentation)",
-        expected_shape=(data["pos_grid"].shape[0], model.embed_dim),
+        expected_shape=(data["pos"].shape[0], model.embed_dim),
         allow_nonfinite=False,
     )
     norms = embeddings.norm(dim=1)
     assert torch.allclose(norms, torch.ones_like(norms), atol=1e-5), f"{model_name}: embeddings are not unit length"
+
     if device == "cuda":
         torch.cuda.empty_cache()
 
 
 @pytest.mark.parametrize("model_name", OPEN_VOCABULARY_SEGMENTATION_MODELS)
 def test_open_vocabulary_model_pre_logits(
-    model_name: str, data_factory: Callable, monkeypatch: pytest.MonkeyPatch
+    model_name: str,
+    data_factory: Callable,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """`forward_head(..., pre_logits=True)` returns the `(N, num_features)` features entering the projection."""
     _skip_if_model_not_runnable(model_name)
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    model = create_model(model_name, task="open-vocabulary-segmentation", in_channels=3).to(device).eval()
+
+    model = create_model(model_name, task="open-vocabulary-segmentation", in_channels=3)
+    assert isinstance(model.num_features, int), f"{model_name}: num_features is {type(model.num_features).__name__}"
     data = data_factory(in_channels=model.in_channels)
-    inputs = (data["x"].to(device), data["pos_grid"].to(device), data["batch"].to(device))
+    sig = inspect.signature(model.forward)
+    kwargs = {a: data[a] for a in sig.parameters if a != "self" and a in data}
+    kwargs = {k: v.to(device) if hasattr(v, "to") else v for k, v in kwargs.items()}
+    model = model.to(device).eval()
+
     forward_head = model.forward_head
     with torch.no_grad():
         monkeypatch.setattr(
             model, "forward_head", lambda *args, **kw: forward_head(*args, **{**kw, "pre_logits": True})
         )
-        features = model(*inputs)
-        monkeypatch.setattr(model, "forward_head", forward_head)
-        *_, intermediates = model.forward_features(*inputs, return_intermediates=True)
-    assert features.shape == (inputs[1].shape[0], model.num_features)
-    rows = [skip["x"].shape[0] for skip in intermediates]
+        features = model(**kwargs)
+    _check_output_tensor(
+        features,
+        label=f"{model_name} (pre_logits)",
+        expected_shape=(data["pos"].shape[0], model.num_features),
+        allow_nonfinite=False,
+    )
+
+    if device == "cuda":
+        torch.cuda.empty_cache()
+
+
+@pytest.mark.parametrize("model_name", OPEN_VOCABULARY_SEGMENTATION_MODELS)
+def test_open_vocabulary_model_forward_features_intermediates(model_name: str, data_factory: Callable) -> None:
+    """`return_intermediates=True` appends the finer encoder stages, fine to coarse, as `FeaturesDict` entries."""
+    _skip_if_model_not_runnable(model_name)
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+
+    model = create_model(model_name, task="open-vocabulary-segmentation", in_channels=3)
+    sig = inspect.signature(model.forward_features)
+    if "return_intermediates" not in sig.parameters:
+        pytest.skip(f"{model_name}: `forward_features` has no intermediates")
+    data = data_factory(in_channels=model.in_channels)
+    kwargs = {a: data[a] for a in sig.parameters if a != "self" and a in data}
+    kwargs = {k: v.to(device) if hasattr(v, "to") else v for k, v in kwargs.items()}
+    model = model.to(device).eval()
+
+    with torch.no_grad():
+        *outputs, intermediates = model.forward_features(**kwargs, return_intermediates=True)
+        plain = model.forward_features(**kwargs)
+    plain_outputs = list(plain) if isinstance(plain, tuple) else [plain]
+    assert len(plain_outputs) == len(outputs), f"{model_name}: the flag must only append the intermediates"
+    assert isinstance(intermediates, list) and intermediates, f"{model_name}: no intermediates returned"
+
+    rows = []
+    for entry in intermediates:
+        x = entry["x"]
+        assert isinstance(x, torch.Tensor) and x.dim() == 2, f"{model_name}: intermediate `x` is not a 2D tensor"
+        assert entry["batch"].dtype == torch.long, f"{model_name}: intermediate `batch` is {entry['batch'].dtype}"
+        for key in ("batch", "pos", "pos_grid"):
+            if key in entry:
+                assert entry[key].shape[0] == x.shape[0], f"{model_name}: intermediate `{key}` rows != `x` rows"
+
+        rows.append(x.shape[0])
+
     assert rows == sorted(rows, reverse=True), f"{model_name}: intermediates are not fine-to-coarse: {rows}"
+
     if device == "cuda":
         torch.cuda.empty_cache()
 

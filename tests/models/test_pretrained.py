@@ -29,7 +29,7 @@ from torch_pointcloud.models.pv_rcnn import PVRCNNDetection
 from torch_pointcloud.models.second import SECONDIoUDetection
 from torch_pointcloud.models.voxel_rcnn import VoxelRCNNDetection
 from torch_pointcloud.ops.voxelization import dynamic_voxelize, hard_voxelize
-from torch_pointcloud.utils.data import collate, select_inputs
+from torch_pointcloud.utils.data import DataKeys, collate, select_inputs
 from torch_pointcloud.utils.imports import (
     _DWCONV_AVAILABLE,
     _FLASH_ATTN_AVAILABLE,
@@ -561,7 +561,9 @@ def test_pretrained_openscene_nuscenes(
     torch.manual_seed(0)
     transform = info["transform"]
     assert transform is not None
-    samples = [transform({"pos": (torch.rand(600, 3) - 0.5) * torch.tensor([100.0, 100.0, 6.0])}) for _ in range(2)]
+    samples = [
+        transform({DataKeys.POS: (torch.rand(600, 3) - 0.5) * torch.tensor([100.0, 100.0, 6.0])}) for _ in range(2)
+    ]
     data = collate(samples)
     data = {k: v.to(DEVICE) if hasattr(v, "to") else v for k, v in data.items()}
 
