@@ -132,18 +132,18 @@ def test_geometric_attention_rejects_invalid_inputs() -> None:
 
 def test_geometric_transformer_runs_on_a_single_superpoint() -> None:
     transformer = GeometricTransformer(24, 32, 16, 4, 1, 0.2, 15.0, 3)
-    ref_feats, src_feats = transformer(
+    src_feats, ref_feats = transformer(
         torch.rand(1, 1, 3), torch.rand(1, 5, 3), torch.randn(1, 1, 24), torch.randn(1, 5, 24)
     )
-    assert ref_feats.shape == (1, 1, 16) and src_feats.shape == (1, 5, 16)
+    assert src_feats.shape == (1, 1, 16) and ref_feats.shape == (1, 5, 16)
 
 
 def test_geometric_transformer_shapes() -> None:
     transformer = GeometricTransformer(24, 32, 16, 4, 1, 0.2, 15.0, 3)
-    ref, src = torch.rand(1, 10, 3), torch.rand(1, 12, 3)
-    ref_feats, src_feats = transformer(ref, src, torch.randn(1, 10, 24), torch.randn(1, 12, 24))
-    assert ref_feats.shape == (1, 10, 16)
-    assert src_feats.shape == (1, 12, 16)
+    src, ref = torch.rand(1, 10, 3), torch.rand(1, 12, 3)
+    src_feats, ref_feats = transformer(src, ref, torch.randn(1, 10, 24), torch.randn(1, 12, 24))
+    assert src_feats.shape == (1, 10, 16)
+    assert ref_feats.shape == (1, 12, 16)
 
 
 def test_kpconv_fpn_rejects_inconsistent_configs() -> None:
