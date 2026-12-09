@@ -28,6 +28,8 @@ All notable changes to this project are documented in this file. The format is b
 - `VoxelGridPool` pools each cloud of a batch as it would alone.
 - `KPConvBlock`, `KPResidualBlock` and `LinearBlock` pass the batch index to the normalizations that take one; `KPResidualBlock` takes `normalize_by_positive_neighbors` and `max_num_neighbors`.
 - `extract_zip` takes a `prefix` limiting the extracted members.
+- Added Predator (`PredatorRegistration`) with the authors' 3DMatch, KITTI and ModelNet40 weights, and RegTR (`RegTRRegistration`) with their 3DMatch and ModelNet40 weights, and their benchmark scripts.
+- Added `ops.registration.ransac_registration` and `ModelNet40Registration(protocol="rpm-net")`, the pairs RPM-Net, Predator and RegTR report on.
 
 ## 0.0.20 (2026-11-10)
 
