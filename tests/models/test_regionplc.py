@@ -1,16 +1,15 @@
-from typing import Dict
+from typing import Callable, Dict
 
 import pytest
 import torch
-from torch import Tensor
+from torch import Tensor, nn
 from torch_geometric.nn import MLP
 
 from torch_pointcloud.models import model_info
 from torch_pointcloud.models.regionplc import RegionPLCOpenVocabularySegmentation
 from torch_pointcloud.utils.data import DataKeys
-from torch_pointcloud.utils.imports import _CUDA_AVAILABLE, _PYG_LIB_AVAILABLE, _SPCONV_AVAILABLE
+from torch_pointcloud.utils.imports import _PYG_LIB_AVAILABLE, _SPCONV_AVAILABLE
 
-_REQUIRES_CUDA = pytest.mark.skipif(not _CUDA_AVAILABLE, reason="CUDA is not available")
 _REQUIRES_SPCONV = pytest.mark.skipif(not _SPCONV_AVAILABLE, reason="spconv is not installed")
 _REQUIRES_PYG_LIB = pytest.mark.skipif(not _PYG_LIB_AVAILABLE, reason="pyg-lib is not installed")
 
@@ -55,24 +54,28 @@ def test_regionplc_head_is_an_mlp_adapter(head_plain_last: bool) -> None:
     assert any(key.startswith("head.norms.1.") for key in model.state_dict()) is not head_plain_last
 
 
-@_REQUIRES_CUDA
 @_REQUIRES_SPCONV
 @pytest.mark.parametrize("head_plain_last", [pytest.param(True, id="plain"), pytest.param(False, id="norm-act")])
-def test_regionplc_forward_returns_unit_embeddings(head_plain_last: bool, data: Dict[str, Tensor]) -> None:
-    model = _model(head_plain_last).cuda().eval()
+def test_regionplc_forward_returns_unit_embeddings(
+    head_plain_last: bool, data: Dict[str, Tensor], spconv_to_device: Callable[[nn.Module, str], None]
+) -> None:
+    model = _model(head_plain_last).eval()
+    spconv_to_device(model, "cpu")
     with torch.no_grad():
-        embeddings = model(data["x"].cuda(), data["pos_grid"].cuda(), data["batch"].cuda())
+        embeddings = model(data["x"], data["pos_grid"], data["batch"])
     assert embeddings.shape == (data["x"].shape[0], model.embed_dim)
-    assert torch.allclose(embeddings.norm(dim=1), torch.ones(embeddings.shape[0], device="cuda"), atol=1e-5)
+    assert torch.allclose(embeddings.norm(dim=1), torch.ones(embeddings.shape[0]), atol=1e-5)
     if not head_plain_last:
         assert (embeddings >= 0).all()
 
 
-@_REQUIRES_CUDA
 @_REQUIRES_SPCONV
-def test_regionplc_forward_features_decoder_head(data: Dict[str, Tensor]) -> None:
-    model = _model(head_plain_last=False).cuda().eval()
-    x, pos_grid, batch = data["x"].cuda(), data["pos_grid"].cuda(), data["batch"].cuda()
+def test_regionplc_forward_features_decoder_head(
+    data: Dict[str, Tensor], spconv_to_device: Callable[[nn.Module, str], None]
+) -> None:
+    model = _model(head_plain_last=False).eval()
+    spconv_to_device(model, "cpu")
+    x, pos_grid, batch = data["x"], data["pos_grid"], data["batch"]
     with torch.no_grad():
         sparse_x, skips = model.forward_features(x, pos_grid, batch, return_intermediates=True)
         sparse_x = model.forward_decoder(sparse_x, skips)
