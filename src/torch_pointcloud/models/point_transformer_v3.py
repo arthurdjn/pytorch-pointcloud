@@ -2390,9 +2390,9 @@ def ptv3_ppt_s3dis_area5(**hparams: Any) -> PointTransformerV3Segmentation:
     task="semantic-segmentation",
     input_keys=("x", "pos_grid", "batch"),
     weights=WeightsDict(
-        url="hf://torch-pointcloud/ptv3-ppt.scannet20.labelmaker/resolve/0000000000000000000000000000000000000000/model.safetensors",
+        url="hf://torch-pointcloud/ptv3-ppt.scannet20.labelmaker/resolve/493d11ecfe99b978f316bd74f6dc0d8be77e6805/model.safetensors",
         dataset="scannet20",
-        metrics={"simple/mIoU": 77.35, "simple/OA": 92.03},
+        metrics={"mIoU": 79.09, "OA": 92.69, "simple/mIoU": 77.35, "simple/OA": 92.03},
         classes=SCANNET20_CLASSES,
         author="labelmaker",
         license="MIT",
