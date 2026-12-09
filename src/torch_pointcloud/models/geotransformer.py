@@ -1004,7 +1004,7 @@ def checkpoint_filter_fn(state_dict: Dict[str, Any], model: nn.Module) -> Dict[s
             "RR": 92.48,
             "FMR": 98.14,
             "IR": 70.93,
-            "3DLoMatch/RR": 74.36,
+            "3DLoMatch/RR": 74.44,
             "3DLoMatch/FMR": 87.07,
             "3DLoMatch/IR": 43.54,
         },
