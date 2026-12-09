@@ -162,6 +162,10 @@ class ObjaverseGeneral(PointCloudDataset):
         with urlopen(request, timeout=30.0) as response:
             entries: List[Dict[str, Any]] = json.load(response)
         objects = sorted(Path(entry["path"]).name for entry in entries if entry["type"] == "directory")
+        # Every object directory exists before the first file is fetched, so an interrupted download leaves empty
+        # directories that `raw_files_exist` rejects instead of a smaller benchmark.
+        for name in objects:
+            Path(self.subset_dir, name).mkdir(parents=True, exist_ok=True)
         for name in objects:
             for file in self.object_files:
                 download_url(

@@ -136,3 +136,30 @@ def test_objaverse_general_dataset_download_fetches_every_object_file(
     assert all(call.kwargs["show_progress"] is False for call in download.call_args_list)
     assert len(dataset) == 1
     assert dataset[0][DataKeys.PART_NAME] == ["handle", "cup"]
+
+
+def test_objaverse_general_dataset_rejects_an_interrupted_download(
+    datasets_dir_factory: Callable[..., Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A download that stops after the first object does not leave a smaller benchmark behind."""
+    datasets_dir = datasets_dir_factory("ObjaverseGeneral/README.md")
+    source_root = Path(__file__).resolve().parents[1] / "data" / "datasets" / "ObjaverseGeneral" / "raw"
+    listing = [{"type": "directory", "path": f"objaverse-general/{name}"} for name in OBJECTS["general"]]
+
+    def fake_urlopen(request: Any, timeout: float) -> io.BytesIO:
+        return io.BytesIO(json.dumps(listing).encode())
+
+    def fake_download(url: str, file_path: Path, **kwargs: object) -> str:
+        if download.call_count > 3:
+            raise ConnectionError("connection lost")
+        Path(file_path).write_bytes((source_root / url.split(f"/{ObjaverseGeneral.revision}/", 1)[1]).read_bytes())
+        return Path(file_path).as_posix()
+
+    download = Mock(side_effect=fake_download)
+    monkeypatch.setattr("torch_pointcloud.datasets.objaverse_general.urlopen", Mock(side_effect=fake_urlopen))
+    monkeypatch.setattr("torch_pointcloud.datasets.objaverse_general.download_url", download)
+
+    with pytest.raises(ConnectionError):
+        _ = ObjaverseGeneral(root=datasets_dir, download=True, show_progress=False)
+    with pytest.raises(FileNotFoundError, match="Dataset not found"):
+        _ = ObjaverseGeneral(root=datasets_dir)
