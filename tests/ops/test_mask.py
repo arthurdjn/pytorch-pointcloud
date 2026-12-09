@@ -1,7 +1,10 @@
+import math
+from typing import Literal
+
 import pytest
 import torch
 
-from torch_pointcloud.ops.mask import mask_iou, mask_nms, mask_to_instance
+from torch_pointcloud.ops.mask import mask_iou, mask_nms, mask_to_instance, matrix_nms
 
 
 def test_mask_iou_matches_dense_counts() -> None:
@@ -54,3 +57,73 @@ def test_mask_to_instance_gives_shared_rows_to_the_best_mask() -> None:
 def test_mask_to_instance_without_masks() -> None:
     out = mask_to_instance(torch.zeros(2, 0, dtype=torch.long), torch.zeros(0), num_rows=3)
     assert out.tolist() == [-1, -1, -1]
+
+
+def test_matrix_nms_decays_the_overlaps_of_higher_scored_masks() -> None:
+    """Mask 1 overlaps mask 0 (IoU 2/3); mask 2 overlaps mask 1 (IoU 1/4), already decayed by mask 0."""
+    masks = torch.tensor([[1.0, 1.0, 0.0, 0.0], [1.0, 1.0, 1.0, 0.0], [0.0, 0.0, 1.0, 1.0]])
+
+    scores = matrix_nms(masks, torch.tensor([0, 0, 0]), torch.tensor([0.9, 0.8, 0.7]))
+
+    # Mask 2 takes min((1 - 0) / (1 - 0), (1 - 1/4) / (1 - 2/3)) = 1 over masks 0 and 1.
+    torch.testing.assert_close(scores, torch.tensor([0.9, 0.8 / 3, 0.7]))
+
+
+def test_matrix_nms_gaussian_kernel() -> None:
+    masks = torch.tensor([[1.0, 1.0, 0.0, 0.0], [1.0, 1.0, 1.0, 0.0]])
+
+    scores = matrix_nms(masks, torch.tensor([0, 0]), torch.tensor([0.9, 0.8]), kernel="gaussian", sigma=2.0)
+
+    torch.testing.assert_close(scores, torch.tensor([0.9, 0.8 * math.exp(-2.0 * (2 / 3) ** 2)]))
+
+
+def test_matrix_nms_leaves_other_classes_alone() -> None:
+    masks = torch.tensor([[1.0, 1.0, 0.0], [1.0, 1.0, 0.0]])
+
+    scores = matrix_nms(masks, torch.tensor([0, 1]), torch.tensor([0.9, 0.8]))
+
+    torch.testing.assert_close(scores, torch.tensor([0.9, 0.8]))
+
+
+def test_matrix_nms_returns_the_scores_in_the_input_order() -> None:
+    torch.manual_seed(0)
+    masks = torch.rand(20, 50)
+    labels = torch.randint(0, 3, (20,))
+    scores = torch.rand(20)
+    perm = torch.randperm(20)
+
+    out = matrix_nms(masks, labels, scores)
+
+    torch.testing.assert_close(matrix_nms(masks[perm], labels[perm], scores[perm]), out[perm])
+    assert bool((out <= scores).all())
+    assert out[scores.argmax()] == scores.max()
+
+
+def test_matrix_nms_empty() -> None:
+    scores = matrix_nms(torch.empty(0, 4), torch.empty(0, dtype=torch.long), torch.empty(0))
+
+    assert scores.shape == (0,)
+
+
+def test_matrix_nms_scores_stay_finite_with_empty_masks() -> None:
+    masks = torch.tensor([[1.0, 1.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]])
+
+    scores = matrix_nms(masks, torch.tensor([0, 0, 0]), torch.tensor([0.9, 0.8, 0.7]))
+
+    torch.testing.assert_close(scores, torch.tensor([0.9, 0.8, 0.7]))
+
+
+@pytest.mark.parametrize("kernel", [pytest.param("linear", id="linear"), pytest.param("gaussian", id="gaussian")])
+def test_matrix_nms_scores_stay_finite_with_duplicate_masks(kernel: Literal["linear", "gaussian"]) -> None:
+    masks = torch.tensor([[1.0, 1.0, 0.0]]).repeat(3, 1)
+
+    scores = matrix_nms(masks, torch.tensor([0, 0, 0]), torch.tensor([0.9, 0.8, 0.7]), kernel=kernel)
+
+    assert torch.isfinite(scores).all()
+    assert scores[0] == 0.9
+    assert (scores[1:] < 0.2).all()
+
+
+def test_matrix_nms_rejects_an_unknown_kernel() -> None:
+    with pytest.raises(ValueError, match="kernel"):
+        matrix_nms(torch.ones(1, 2), torch.zeros(1, dtype=torch.long), torch.ones(1), kernel="box")  # type: ignore[arg-type]

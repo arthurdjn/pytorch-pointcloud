@@ -1,9 +1,12 @@
-r"""Operations on sparse instance masks: pairwise IoU, non-maximum suppression and per-row instance ids.
+r"""Operations on instance masks: pairwise IoU, non-maximum suppression, per-row instance ids and score decay.
 
-Masks are given by the (mask, row) pairs they cover, `mask_index` $(2, M)$ with each pair once, over the rows of a
-scene or of a packed batch (points or voxels), as a model's `decode` returns them in `InstanceSegmentation3D`. Masks
-of different scenes of a batch never share a row, so they never overlap.
+Sparse masks are given by the (mask, row) pairs they cover, `mask_index` $(2, M)$ with each pair once, over the rows
+of a scene or of a packed batch (points or voxels), as a model's `decode` returns them in `InstanceSegmentation3D`.
+Masks of different scenes of a batch never share a row, so they never overlap. `matrix_nms` takes the dense masks
+$(K, R)$ of one scene, binary or soft.
 """
+
+from typing import Literal
 
 import torch
 from torch import Tensor
@@ -139,3 +142,78 @@ def mask_to_instance(mask_index: Tensor, scores: Tensor, num_rows: int) -> Tenso
     rank[order] = torch.arange(order.numel(), device=order.device)
     covering = covering.scatter_reduce(0, mask_index[1], rank[mask_index[0]], reduce="amax")
     return torch.where(covering >= 0, order[covering.clamp(min=0)], -1)
+
+
+# inspired by: https://github.com/open-mmlab/mmdetection/blob/v3.3.0/mmdet/models/layers/matrix_nms.py#L5
+def matrix_nms(
+    masks: Tensor,
+    labels: Tensor,
+    scores: Tensor,
+    *,
+    kernel: Literal["linear", "gaussian"] = "linear",
+    sigma: float = 2.0,
+) -> Tensor:
+    r"""Matrix non-maximum suppression: decay the score of every mask by its overlap with the higher-scored masks
+    of its class.
+
+    The masks are ranked by score. Mask $j$ keeps its score times $\min_i f(\text{IoU}_{ij}) / f(c_i)$ over the
+    masks $i$ of its class ranked above it, where $c_i$ is the largest IoU of mask $i$ with a mask of its class ranked
+    above it, and $f(x) = 1 - x$ (`linear`) or $f(x) = e^{-\sigma x^2}$ (`gaussian`). No mask is removed; a duplicate
+    of a higher-scored mask gets a score near zero. The masks may be soft: the IoU of two masks $m_i, m_j$ over $R$
+    rows is $\sum_r m_{ir} m_{jr} / (\sum_r m_{ir} + \sum_r m_{jr} - \sum_r m_{ir} m_{jr})$, and $0$ between two empty
+    masks. Introduced in
+    :arxiv: [SOLOv2: Dynamic and Fast Instance Segmentation](https://arxiv.org/abs/2003.10152).
+
+    Args:
+        masks: Masks over the same rows (points, superpoints or pixels), binary or probabilities, shape $(K, R)$.
+        labels: Class of every mask, shape $(K,)$.
+        scores: Score of every mask, shape $(K,)$.
+        kernel: Decay function $f$, `linear` or `gaussian`.
+        sigma: Width $\sigma$ of the `gaussian` kernel.
+
+    Returns:
+        The decayed scores, shape $(K,)$, in the input order.
+
+    Raises:
+        ValueError: If `kernel` is neither `linear` nor `gaussian`.
+
+    Shape:
+        - masks: $(K, R)$
+        - labels: $(K,)$
+        - scores: $(K,)$
+        - output: $(K,)$
+
+    Example:
+        ```pycon
+        >>> import torch
+        >>> from torch_pointcloud.ops.mask import matrix_nms
+        >>> masks = torch.tensor([[1.0, 1.0, 0.0, 0.0], [1.0, 1.0, 1.0, 0.0], [0.0, 0.0, 1.0, 1.0]])
+        >>> scores = matrix_nms(masks, torch.tensor([0, 0, 0]), torch.tensor([0.9, 0.8, 0.7]))
+        >>> [round(score, 4) for score in scores.tolist()]
+        [0.9, 0.2667, 0.7]
+
+        ```
+    """
+    if kernel not in ("linear", "gaussian"):
+        raise ValueError(f"`kernel` must be 'linear' or 'gaussian', got {kernel!r}.")
+
+    num_masks = scores.numel()
+    if num_masks == 0:
+        return scores
+
+    sorted_scores, order = torch.sort(scores, descending=True)
+    masks = masks[order].float()
+    labels = labels[order]
+    area = masks.sum(dim=1).expand(num_masks, num_masks)
+    intersection = masks @ masks.T
+    union = area + area.T - intersection
+    # Entry (i, j) of the upper triangle pairs mask j with the higher-ranked mask i of the same class.
+    same_class = (labels.unsqueeze(1) == labels.unsqueeze(0)).triu(diagonal=1)
+    iou = (intersection / union.clamp(min=torch.finfo(union.dtype).tiny)).triu(diagonal=1) * same_class
+    compensate = iou.max(dim=0).values.expand(num_masks, num_masks).T
+    if kernel == "linear":
+        # A duplicate of a higher-ranked mask has nothing left to suppress with: its ratio is 0 or large, never NaN.
+        decay = ((1 - iou) / (1 - compensate).clamp(min=torch.finfo(iou.dtype).tiny)).min(dim=0).values
+    else:
+        decay = (torch.exp(-sigma * iou**2) / torch.exp(-sigma * compensate**2)).min(dim=0).values
+    return torch.empty_like(scores).scatter_(0, order, sorted_scores * decay)
