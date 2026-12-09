@@ -98,6 +98,13 @@ def test_clip_text_encoder_is_frozen(text_encoder: CLIPTextEncoder) -> None:
     assert torch.equal(first, second)
 
 
+def test_clip_text_encoder_stays_in_eval_mode_under_train(text_encoder: CLIPTextEncoder) -> None:
+    parent = torch.nn.ModuleDict({"text_encoder": text_encoder})
+    parent.train()
+    assert text_encoder.training
+    assert not any(module.training for module in text_encoder.model.modules())
+
+
 def test_clip_text_encoder_embeds_a_bare_string_as_one_prompt(text_encoder: CLIPTextEncoder) -> None:
     with torch.no_grad():
         text = text_encoder("a chair")

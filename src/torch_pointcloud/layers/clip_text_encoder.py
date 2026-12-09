@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Dict, List, Sequence, Tuple, Union
 
 import torch.nn.functional as F
 from torch import Tensor, nn
+from typing_extensions import Self
 
 from torch_pointcloud.utils.imports import _TRANSFORMERS_GITHUB_URL, optional_import
 
@@ -21,9 +22,9 @@ class CLIPTextEncoder(nn.Module):
     r"""Frozen CLIP text tower embedding prompts into the space an open-vocabulary model is aligned with.
 
     The text model and its projection are read from the Hugging Face Hub through `transformers` (the vision tower is
-    not instantiated) and frozen. Prompts are tokenized, truncated to the context length of the model, encoded and
-    projected, and the embeddings are normalized to unit length, so their product with unit point embeddings is a
-    cosine similarity.
+    not instantiated) and frozen: their parameters take no gradient and `train()` leaves them in evaluation mode.
+    Prompts are tokenized, truncated to the context length of the model, encoded and projected, and the embeddings
+    are normalized to unit length, so their product with unit point embeddings is a cosine similarity.
 
     Args:
         name: Hub id of a CLIP checkpoint (e.g. `openai/clip-vit-large-patch14-336`).
@@ -82,6 +83,11 @@ class CLIPTextEncoder(nn.Module):
     def embed_dim(self) -> int:
         """Width $D$ of the projected text embeddings."""
         return self._embed_dim
+
+    def train(self, mode: bool = True) -> Self:
+        super().train(mode)
+        self.model.train(False)
+        return self
 
     def forward(self, texts: Union[str, Sequence[str]]) -> Tensor:
         r"""Embed prompts into unit vectors.
