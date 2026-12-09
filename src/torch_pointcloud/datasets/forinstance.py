@@ -12,7 +12,7 @@ them into 21 development and 11 test plots and ships one `.las` file per plot.
 
 import csv
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Callable, Dict, Literal, Optional, Tuple, get_args
+from typing import TYPE_CHECKING, Any, Callable, Dict, List, Literal, Optional, Tuple, get_args
 
 import numpy as np
 import torch
@@ -43,6 +43,7 @@ FORinstanceClass = Literal[
 ]
 FORINSTANCE_CLASSES: Tuple[FORinstanceClass, ...] = get_args(FORinstanceClass)
 FORINSTANCE_OUT_POINTS = 3  # trees outside the annotated plot
+FORINSTANCE_MISSING_COLLECTION = "NIBIO2"  # listed by the split file, not held by the archive
 # Class codes to the five labelled classes, `low_vegetation` to `woody_branches`.
 FORINSTANCE_LEARNING_MAP: Dict[int, int] = {1: 0, 2: 1, 4: 2, 5: 3, 6: 4}
 # Class codes to not a tree (low vegetation, terrain) and tree (stem, live and woody branches).
@@ -91,7 +92,8 @@ class FORinstance(PointCloudDataset):
     | `name`     | str      |         | Collection and plot, e.g. `CULS_plot_2_annotated`      |
 
     The `out_points` class holds trees outside the annotated plot, whose points carry no reliable label; benchmarks
-    remove them before inference. Reading the LAS files needs the optional `laspy` package.
+    remove them before inference. The RMIT and TUWIEN plots also hold stem and branch points with no tree id
+    (`instance` $-1$). Reading the LAS files needs the optional `laspy` package.
 
     Args:
         root: Dataset root. Plots are read from `<root>/FORinstance/raw/<collection>/<plot>.las`, the layout of
@@ -99,7 +101,8 @@ class FORinstance(PointCloudDataset):
         train: Whether to load the 21 development plots (the default) or the 11 test plots, as listed by the
             release's `data_split_metadata.csv`.
         transform: Callable applied to each loaded sample dict at `__getitem__` time.
-        download: Download and extract the archive (1.6 GB, 5.8 GB extracted) when it is missing.
+        download: Download and extract the archive (1.6 GB, 5.8 GB extracted) when a plot of the split is missing.
+        force_download: Download and extract the archive again, even when the plots are there.
         show_progress: Show progress bars while downloading and extracting.
 
     !!! note
@@ -124,6 +127,7 @@ class FORinstance(PointCloudDataset):
         train: bool = True,
         transform: Optional[Callable[[Dict[str, Any]], Dict[str, Any]]] = None,
         download: bool = False,
+        force_download: bool = False,
         show_progress: bool = True,
     ) -> None:
         super().__init__(root)
@@ -131,29 +135,34 @@ class FORinstance(PointCloudDataset):
         self.transform = transform
         self.show_progress = show_progress
 
-        if download and not self.raw_files_exist():
-            self.download()
+        if force_download or (download and not self.raw_files_exist()):
+            self.download(force=force_download)
 
         if not self.raw_files_exist():
             raise FileNotFoundError(
-                f"Dataset not found: expected the extracted FOR-instance archive under {self.raw_dir!r}; pass "
-                f"`download=True` or extract {self.data_url!r} there."
+                f"Dataset not found: expected the extracted FOR-instance archive, with every plot of the split, "
+                f"under {self.raw_dir!r}; pass `download=True` or extract {self.data_url!r} there."
             )
 
-        with open(self.split_file, newline="") as f:
-            rows = list(csv.DictReader(f))
-        split = "dev" if train else "test"
-        paths = (Path(self.raw_dir, row["path"]) for row in rows if row["split"] == split)
-        self.paths: Tuple[Path, ...] = tuple(sorted(path for path in paths if path.exists()))
+        self.paths: Tuple[Path, ...] = tuple(self.read_split())
 
     @property
     def split_file(self) -> str:
         """Path of the release's `data_split_metadata.csv`."""
         return Path(self.raw_dir, "data_split_metadata.csv").as_posix()
 
+    def read_split(self) -> List[Path]:
+        """The `.las` files of the split, as `data_split_metadata.csv` lists them."""
+        split = "dev" if self.train else "test"
+        with open(self.split_file, newline="") as f:
+            rows = [row for row in csv.DictReader(f) if row["folder"] != FORINSTANCE_MISSING_COLLECTION]
+        return sorted(Path(self.raw_dir, row["path"]) for row in rows if row["split"] == split)
+
     @override
     def raw_files_exist(self) -> bool:
-        return Path(self.split_file).exists()
+        if not Path(self.split_file).is_file():
+            return False
+        return all(path.is_file() for path in self.read_split())
 
     def download(self, force: bool = False) -> None:
         """Download the archive from Zenodo and extract it into `raw/`.

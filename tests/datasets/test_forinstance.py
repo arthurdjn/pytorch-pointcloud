@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Optional
 from unittest.mock import Mock
 
 import pytest
@@ -63,6 +64,47 @@ def test_forinstance_dataset_applies_the_transform(datasets_dir: Path) -> None:
 def test_forinstance_dataset_missing_raises(tmp_path: Path) -> None:
     with pytest.raises(FileNotFoundError, match="download=True"):
         FORinstance(root=tmp_path)
+
+
+def test_forinstance_dataset_with_a_missing_plot_raises(datasets_dir: Path) -> None:
+    """An archive extracted in part is not served as a shorter split."""
+    (datasets_dir / "FORinstance" / "raw" / "TUWIEN" / "test.las").unlink()
+
+    assert len(FORinstance(root=datasets_dir, train=True)) == 1
+    with pytest.raises(FileNotFoundError, match="every plot of the split"):
+        FORinstance(root=datasets_dir, train=False)
+
+
+@pytest.mark.parametrize(
+    ("complete", "force_download", "expected"),
+    [
+        pytest.param(True, False, None, id="complete"),
+        pytest.param(False, False, False, id="missing-plot"),
+        pytest.param(True, True, True, id="forced"),
+    ],
+)
+def test_forinstance_dataset_downloads_what_is_missing(
+    datasets_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    complete: bool,
+    force_download: bool,
+    expected: Optional[bool],
+) -> None:
+    """`download` fetches the archive again when a plot is missing, `force_download` whatever is there."""
+    plot = datasets_dir / "FORinstance" / "raw" / "TUWIEN" / "test.las"
+    content = plot.read_bytes()
+    if not complete:
+        plot.unlink()
+    download = Mock(side_effect=lambda force=False: plot.write_bytes(content))
+    monkeypatch.setattr(FORinstance, "download", download)
+
+    dataset = FORinstance(root=datasets_dir, train=False, download=True, force_download=force_download)
+
+    assert len(dataset) == 2
+    if expected is None:
+        download.assert_not_called()
+    else:
+        download.assert_called_once_with(force=expected)
 
 
 def test_forinstance_download_checks_the_archive(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

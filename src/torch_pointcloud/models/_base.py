@@ -377,10 +377,20 @@ class InstanceSegmentationModel(nn.Module, metaclass=ABCMeta):
 
     Args:
         in_channels: Number of input feature channels.
-        num_classes: Number of instance classes (the head predicts one extra no-object slot where it applies).
+        num_classes: Number of instance classes, at least 1 (the head predicts one extra no-object slot where it
+            applies).
+
+    Raises:
+        ValueError: If `num_classes` is below 1.
     """
 
     def __init__(self, in_channels: int, num_classes: int) -> None:
+        if num_classes < 1:
+            raise ValueError(
+                f"An instance segmentation model needs at least one class, got num_classes={num_classes}; these "
+                "models have no headless mode, take the backbone features from `forward_features`."
+            )
+
         super().__init__()
         self.in_channels = in_channels
         self.num_classes = num_classes
@@ -444,8 +454,9 @@ class InstanceSegmentationModel(nn.Module, metaclass=ABCMeta):
         (instance, row) pairs `mask_index` $(2, M)$ over the rows the model predicts, each instance covering rows of
         its own scene only, with `labels` $(K,)$, `scores` $(K,)$ and `batch` $(K,)$. The rows are the points of the
         batch for point models and for voxel models fed the point-to-voxel `inverse`, and the voxels for voxel models
-        fed none, whose masks reach the points through the voxelization's `inverse`
-        (`ops.superpoint.point_mask_index(mask_index, inverse)`). `metrics.instance_matches(instances, instance,
-        segment, batch=point_batch)` then scores the whole batch in one call. The decode is raw: no score threshold
-        and no minimum mask size (set `ignore_mask` to drop instances).
+        fed none, whose masks reach the points through the voxelization's `inverse`, packed over the batch
+        (`ops.superpoint.point_mask_index(mask_index, offset_index(inverse, batch_inverse, batch))`).
+        `metrics.instance_matches(instances, instance, segment, batch=point_batch)` then scores the whole batch in
+        one call. The decode is raw: no score threshold and no minimum mask size (set `ignore_mask` to drop
+        instances).
         """

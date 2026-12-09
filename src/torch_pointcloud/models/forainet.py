@@ -307,8 +307,9 @@ class ForAINetInstanceSegmentation(InstanceSegmentationModel):
 
     `forward` takes the voxel features `x`, their positions `pos` (the units of the offsets and of
     `cluster_radius`), their integer grid coordinates `pos_grid`, non-negative, and the voxel `batch`. It predicts
-    over the voxels, so `decode` returns masks over the voxels; `ops.superpoint.point_mask_index(mask_index, inverse)`
-    maps them to the points.
+    over the voxels, so `decode` returns masks over the voxels; the voxelization's `inverse`, packed over the batch,
+    maps them to the points (`ops.superpoint.point_mask_index(mask_index, offset_index(inverse, batch_inverse,
+    batch))`).
 
     Args:
         in_channels: Number of input voxel feature channels.
@@ -402,9 +403,21 @@ class ForAINetInstanceSegmentation(InstanceSegmentationModel):
             norm=norm,
             norm_kwargs=norm_kwargs,
         )
-        self.semantic_head = self.configure_head(num_semantic_classes)
-        self.offset_head = self.configure_head(3)
-        self.embedding_head = self.configure_head(embedding_channels)
+        self.semantic_head = self.configure_head()
+        self.offset_head = MLP(
+            [self.num_features, self.num_features, 3],
+            act=head_act,
+            act_kwargs=head_act_kwargs,
+            norm="batch_norm",
+            bias=[False, True],
+        )
+        self.embedding_head = MLP(
+            [self.num_features, self.num_features, embedding_channels],
+            act=head_act,
+            act_kwargs=head_act_kwargs,
+            norm="batch_norm",
+            bias=[False, True],
+        )
         self.scorer = ForAINetUNet(
             self.num_features,
             self.scorer_channels,
@@ -419,13 +432,14 @@ class ForAINetInstanceSegmentation(InstanceSegmentationModel):
         )
         self.score_head = nn.Linear(self.scorer_decoder_channels[-1], 1)
 
-    def configure_head(self, out_channels: int) -> MLP:
-        """Build a per-voxel head of `out_channels` outputs.
+    def configure_head(self) -> MLP:
+        """Build the semantic head.
 
-        A hidden linear layer without bias, normalization and activation, then a linear layer to `out_channels`.
+        A hidden linear layer without bias, normalization and activation, then a linear layer to the
+        `num_semantic_classes` logits.
         """
         return MLP(
-            [self.num_features, self.num_features, out_channels],
+            [self.num_features, self.num_features, self.num_semantic_classes],
             act=self.head_act,
             act_kwargs=self.head_act_kwargs,
             norm="batch_norm",
@@ -593,9 +607,9 @@ def _forainet_transform(learning_map: Dict[int, int], height: T.DictTransform) -
     task="instance-segmentation",
     input_keys=("x", "pos", "pos_grid", "batch"),
     weights=WeightsDict(
-        url="hf://torch-pointcloud/segment-any-tree.for-instance.nibio/resolve/0000000000000000000000000000000000000000/model.safetensors",
+        url="hf://torch-pointcloud/segment-any-tree.for-instance.nibio/resolve/965d6be3b9aec87f594d61b540d003af7a498d88/model.safetensors",
         dataset="for-instance",
-        metrics={"F1": 71.89, "precision": 65.56, "recall": 79.57, "MUCov": 78.17, "mIoU": 99.43},
+        metrics={"F1": 78.51, "precision": 75.79, "recall": 81.42, "MUCov": 78.54, "mIoU": 99.44},
         classes=("non_tree", "tree"),
         author="nibio",
         license="MIT",
@@ -621,9 +635,9 @@ def segment_any_tree_for_instance(**hparams: Any) -> ForAINetInstanceSegmentatio
     task="instance-segmentation",
     input_keys=("x", "pos", "pos_grid", "batch"),
     weights=WeightsDict(
-        url="hf://torch-pointcloud/forainet.for-instance.prs-eth/resolve/0000000000000000000000000000000000000000/model.safetensors",
+        url="hf://torch-pointcloud/forainet.for-instance.prs-eth/resolve/ce1571ecd9442652ea3e6d325440d2a1cbb8c459/model.safetensors",
         dataset="for-instance",
-        metrics={"F1": 79.64, "precision": 78.21, "recall": 81.11, "MUCov": 78.23, "mIoU": 74.42},
+        metrics={"F1": 82.64, "precision": 85.95, "recall": 79.57, "MUCov": 77.64, "mIoU": 74.52},
         classes=("low_vegetation", "terrain", "stem", "live_branches", "woody_branches"),
         author="prs-eth",
         license="BSD-3-Clause",

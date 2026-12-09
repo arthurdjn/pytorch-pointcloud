@@ -22,6 +22,40 @@ def test_masked_query_decoder_layer_scenes_of_different_sizes_are_independent(cr
     torch.testing.assert_close(together[1:], alone)
 
 
+@pytest.mark.parametrize("cross_attn_norm", [True, False])
+def test_masked_query_decoder_layer_equals_its_explicit_composition(cross_attn_norm: bool) -> None:
+    """Masked cross-attention, self-attention and the feed-forward block, in that order, each a residual."""
+    layer = _layer(cross_attn_norm)
+    queries = torch.randn(1, 5, 16)
+    source = torch.randn(1, 7, 16)
+    attn_mask = torch.rand(5, 7) > 0.5
+    attn_mask[:, 0] = False
+    with torch.no_grad():
+        attended = layer.cross_attn(queries, source, source, attn_mask=attn_mask)[0] + queries
+        if cross_attn_norm:
+            attended = layer.norm0(attended)
+        mixed = layer.norm1(layer.self_attn(attended, attended, attended)[0] + attended)
+        expected = layer.norm2(layer.mlp(mixed) + mixed)
+        torch.testing.assert_close(layer(queries, [source[0]], [attn_mask]), expected)
+
+
+def test_masked_query_decoder_layer_applies_dropout_to_every_residual() -> None:
+    """One call per scene for the cross-attention residual, then the self-attention and feed-forward ones."""
+    layer = MaskedQueryDecoderLayer(16, num_heads=2, mlp_dim=32, dropout=0.5)
+    calls: list[int] = []
+    layer.dropout.register_forward_hook(lambda *args: calls.append(1))
+    sources = [torch.randn(7, 16), torch.randn(3, 16)]
+    attn_masks = [torch.zeros(5, 7, dtype=torch.bool), torch.zeros(5, 3, dtype=torch.bool)]
+    layer(torch.randn(2, 5, 16), sources, attn_masks)
+    assert len(calls) == 4
+
+
+def test_masked_query_decoder_layer_rejects_a_scene_without_sources() -> None:
+    layer = _layer()
+    with pytest.raises(ValueError, match="shorter"):
+        layer(torch.randn(2, 5, 16), [torch.randn(7, 16)], [torch.zeros(5, 7, dtype=torch.bool)])
+
+
 def test_masked_query_decoder_layer_ignores_blocked_sources() -> None:
     layer = _layer()
     queries = torch.randn(1, 4, 16)

@@ -125,6 +125,34 @@ def test_superpoint_instance_masks_majority_threshold() -> None:
     assert masks[0].tolist() == [True, True, False, False]
 
 
+def test_superpoint_instance_masks_ignore_index() -> None:
+    """The instance carrying `ignore_index` is left out, and its points still count in their superpoint."""
+    instance = torch.tensor([0, 0, 1, 1, 0])
+    label = torch.tensor([3, 3, 255, 255, 3])
+    superpoint_index = torch.tensor([0, 0, 1, 1, 1])
+    masks, labels, batch = superpoint_instance_masks(
+        instance, label, superpoint_index, torch.tensor([0, 0]), ignore_index=255
+    )
+    assert masks.tolist() == [[True, False]]
+    assert labels.tolist() == [3]
+    assert batch.tolist() == [0]
+
+
+@pytest.mark.parametrize("dtype", [torch.uint8, torch.int16, torch.int32])
+def test_superpoint_ops_accept_small_integer_indices(dtype: torch.dtype) -> None:
+    instance = torch.tensor([0, 0, 0, -1, 2, 2])
+    label = torch.tensor([3, 3, 3, -1, 1, 1])
+    superpoint_index = torch.tensor([0, 0, 1, 1, 2, 2])
+    superpoint_batch = torch.tensor([0, 0, 1])
+    expected = superpoint_instance_masks(instance, label, superpoint_index, superpoint_batch)
+    out = superpoint_instance_masks(instance, label, superpoint_index.to(dtype), superpoint_batch)
+    assert all(torch.equal(a, b) for a, b in zip(out, expected))
+    mask_index = torch.tensor([[0, 1], [0, 2]])
+    assert torch.equal(
+        point_mask_index(mask_index, superpoint_index.to(dtype)), point_mask_index(mask_index, superpoint_index)
+    )
+
+
 def test_superpoint_instance_masks_without_instances() -> None:
     masks, labels, batch = superpoint_instance_masks(
         torch.tensor([-1, -1]), torch.tensor([0, 0]), torch.tensor([0, 1]), torch.tensor([0, 0])

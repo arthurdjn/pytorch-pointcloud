@@ -1,9 +1,12 @@
 """Benchmark ForAINet and SegmentAnyTree on the FOR-instance test plots over 8 m cylinders, scored at full resolution.
 
-NOTE: the references are the papers' FOR-instance test F1 (SegmentAnyTree 83.9, ForAINet 85.1), each scored by its
-authors' own tree matching. SegmentAnyTree's `eval.py` (SmartForest-no/SegmentAnyTree at a3561ed8, the plots prepared
-as its `run_paper_test.sh` does for `for_instance_no_outer`) scored with this script's metrics gives F1 72.42.
-ForAINet's own evaluation (prs-eth/ForAINet) was not run.
+NOTE: the plots are scored as ForAINet's test files (`data_set1_5classes`, Zenodo 10828636): without the out-points
+and without the stem and branch points that carry no tree id. ForAINet's reference, 85.1, is the paper's F1; we ran
+`python eval.py` then `python evaluation_stats_FOR.py` (prs-eth/ForAINet at 5fe600ae, MinkowskiEngine 0.5.4, the
+released `PointGroup-PAPER.pt`) on those files: 82.39. SegmentAnyTree has no reference: the paper's 83.9 is another
+F1, the mean point F1 of the matched trees over five regions (`metrics/instance_segmentation_metrics_in_folder.py`,
+SmartForest-no/SegmentAnyTree at a3561ed8, called as in `run_paper_test.sh`). That script gives 86.9 on the output of
+the repository's `eval.py` and 87.7 on this script's predictions.
 """
 
 import os
@@ -37,7 +40,7 @@ from torch_pointcloud.metrics import (
 from torch_pointcloud.metrics.instance_segmentation import InstanceMatches
 from torch_pointcloud.models import ForAINetInstanceSegmentation, create_model
 from torch_pointcloud.ops.cluster import nearest, nearest_label
-from torch_pointcloud.ops.mask import mask_nms, mask_to_instance
+from torch_pointcloud.ops.mask import instance_to_mask, mask_nms, mask_to_instance
 from torch_pointcloud.utils.data import DataKeys, PointCloudDataLoader
 from torch_pointcloud.utils.random import seed_everything, set_determinism
 from torch_pointcloud.utils.types import InstanceSegmentation3D
@@ -53,6 +56,7 @@ NMS_THRESHOLD = 0.3
 MIN_POINTS = 10
 MAX_DISTANCE = 1.0
 IOU_THRESHOLD = 0.5
+TREE_CODES = [4, 5, 6]  # stem, live branches, woody branches
 # FOR-instance class codes of each model's semantic classes; the out-points are removed before inference.
 LEARNING_MAPS = {
     "segment-any-tree.for-instance.nibio": FORINSTANCE_TREE_LEARNING_MAP,
@@ -123,6 +127,11 @@ def configure_dataset(args: Namespace) -> Dataset:
         [
             T.LabelMask(keys=DataKeys.SEGMENT, labels=[FORINSTANCE_OUT_POINTS], invert=True, dst_keys="inside"),
             T.ApplyMask(keys=[DataKeys.POS, DataKeys.SEGMENT, DataKeys.INSTANCE], mask_key="inside"),
+            # The reference test plots also leave out the stem and branch points that carry no tree id.
+            T.LabelMask(keys=DataKeys.SEGMENT, labels=TREE_CODES, invert=True, dst_keys="annotated"),
+            T.LabelMask(keys=DataKeys.INSTANCE, labels=[-1], invert=True, dst_keys="in_tree"),
+            T.MaskedFill(keys="annotated", mask_key="in_tree", value=True),
+            T.ApplyMask(keys=[DataKeys.POS, DataKeys.SEGMENT, DataKeys.INSTANCE], mask_key="annotated"),
             T.Relabel(keys=DataKeys.SEGMENT, labels=LEARNING_MAPS[args.model], default=-1),
             HEIGHTS[args.model],
             # UTM coordinates need float64; relative to the plot's corner they fit float32.
@@ -228,10 +237,9 @@ def evaluate(
         cm += confusion_matrix(semantic, target, num_classes, ignore_index=-1).cpu()
         # Trees are scored on the points that the ground truth or the prediction puts in a tree class.
         tree = torch.isin(target, thing_classes) | torch.isin(semantic, thing_classes)
-        labelled = (instance[tree] >= 0).nonzero().squeeze(1)
-        ids, inverse = torch.unique(instance[tree][labelled], return_inverse=True)
+        mask_index, ids = instance_to_mask(instance[tree])
         trees: InstanceSegmentation3D = {
-            "mask_index": torch.stack([inverse, labelled]),
+            "mask_index": mask_index,
             "labels": torch.zeros_like(ids),
             "scores": instances["scores"][ids],
             "batch": torch.zeros_like(ids),

@@ -37,15 +37,23 @@ def test_random_linear_jitter_applies_one_matrix_to_every_key() -> None:
     assert (matrix - torch.eye(3)).abs().max() < 0.6
 
 
+def test_random_linear_jitter_perturbs_the_identity_by_sigma() -> None:
+    r"""The matrix is $I + \sigma E$ with $E$ the standard normal draw that follows the probability draw."""
+    transform = T.RandomLinearJitter(keys="pos", sigma=0.5, seed=0)
+    assert transform.R is not None
+    generator = torch.Generator()
+    generator.set_state(transform.R.get_state())
+    pos = torch.randn(50, 3)
+    out = transform({"pos": pos})
+    torch.rand(1, generator=generator)
+    matrix = torch.eye(3) + 0.5 * torch.randn(3, 3, generator=generator)
+    torch.testing.assert_close(out["pos"], pos @ matrix)
+
+
 def test_random_linear_jitter_zero_sigma_and_probability_keep_the_input() -> None:
     pos = torch.randn(10, 3)
     torch.testing.assert_close(T.RandomLinearJitter(keys="pos", sigma=0.0)({"pos": pos})["pos"], pos)
     assert T.RandomLinearJitter(keys="pos", sigma=0.1, p=0.0)({"pos": pos})["pos"] is pos
-
-
-def test_random_linear_jitter_rejects_integer_keys() -> None:
-    with pytest.raises(TypeError, match="floating-point tensor at 'pos'"):
-        T.RandomLinearJitter(keys="pos", sigma=0.1, seed=0)({"pos": torch.tensor([[1, 2, 3]])})
 
 
 def test_random_scale_same_factor_across_keys() -> None:
@@ -504,10 +512,11 @@ def test_color_grayscale_ignores_int_color() -> None:
         pytest.param(T.RandomScale(keys="pos", scale_range=(0.5, 0.6), axes=(0, 1), seed=0), id="scale-axes"),
         pytest.param(T.RandomTranslate(keys="pos", translation_range=(0.6, 0.9), seed=0), id="translate"),
         pytest.param(T.RandomRotate(keys="pos", seed=0), id="rotate"),
+        pytest.param(T.RandomLinearJitter(keys="pos", sigma=0.1, seed=0), id="linear-jitter"),
     ],
 )
 def test_random_geometric_transform_on_integer_input_matches_float_input(
-    transform: Union[T.RandomScale, T.RandomTranslate, T.RandomRotate],
+    transform: Union[T.RandomScale, T.RandomTranslate, T.RandomRotate, T.RandomLinearJitter],
 ) -> None:
     pos = torch.tensor([[10, 0, 0], [0, 10, 0], [0, 0, 10], [3, 4, 5]])
     transform.set_random_state(seed=0)

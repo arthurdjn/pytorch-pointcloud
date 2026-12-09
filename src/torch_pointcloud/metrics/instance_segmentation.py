@@ -3,12 +3,13 @@ precision, recall, F1 score and coverage."""
 
 import math
 import warnings
-from typing import Dict, List, Literal, Mapping, Optional, Sequence, TypedDict, Union, overload
+from typing import Dict, List, Literal, Mapping, Optional, Sequence, Set, Tuple, TypedDict, Union, overload
 
 import numpy as np
 import torch
 from torch import Tensor
 
+from torch_pointcloud.ops.math import safe_divide
 from torch_pointcloud.utils.types import InstanceSegmentation3D
 
 
@@ -26,6 +27,7 @@ class InstanceMatches(TypedDict):
         pred_void: Per-prediction count of void points (ignored label or no instance), shape $(K,)$.
         gt_labels: Per-instance class, shape $(I,)$.
         gt_counts: Per-instance point count, shape $(I,)$.
+        gt_batch: Per-instance scene index, shape $(I,)$.
         pair_pred: Prediction index of each overlapping pair, shape $(M,)$.
         pair_gt: Instance index of each overlapping pair, shape $(M,)$.
         pair_inter: Number of points shared by each overlapping pair, shape $(M,)$.
@@ -37,6 +39,7 @@ class InstanceMatches(TypedDict):
     pred_void: Tensor
     gt_labels: Tensor
     gt_counts: Tensor
+    gt_batch: Tensor
     pair_pred: Tensor
     pair_gt: Tensor
     pair_inter: Tensor
@@ -69,11 +72,13 @@ def instance_matches(
 
     Args:
         preds: Packed predictions (one `decode` output), `{"mask_index", "labels", "scores", "batch"}` with an
-            optional `ignore_mask` (see `InstanceSegmentation3D`).
+            optional `ignore_mask` (see `InstanceSegmentation3D`). Each (instance, point) pair is listed once: a
+            repeated pair counts its point twice.
         gt_instance: Per-point ground-truth instance ids, shape $(N,)$; negative marks no instance.
         gt_label: Per-point semantic labels in the instance-class space, shape $(N,)$.
         *args: Ground truth of the deprecated call `instance_matches(pred_masks, pred_labels, pred_scores,
-            gt_instance, gt_label)` with dense $(K, N)$ boolean masks of one scene, accepted with a `FutureWarning`.
+            gt_instance, gt_label)` with dense $(K, N)$ boolean masks of one scene, which still works with a
+            `FutureWarning` and will be removed in a future release.
         batch: Per-point scene index of a packed batch, shape $(N,)$. `None` scores the points as one scene.
         ignore_index: Semantic label marking void points.
 
@@ -81,6 +86,8 @@ def instance_matches(
         The `InstanceMatches` record of the predictions left after `ignore_mask`, as CPU tensors.
 
     Raises:
+        TypeError: If more than three tensors are passed by position with a `decode` output (`batch` and
+            `ignore_index` are keyword-only).
         ValueError: If a mask covers a point outside the scene of its instance.
 
     Shape:
@@ -101,12 +108,19 @@ def instance_matches(
     """
     if isinstance(preds, Tensor):
         warnings.warn(
-            "`instance_matches(pred_masks, pred_labels, pred_scores, gt_instance, gt_label)` is deprecated; pass "
-            "the `decode` output instead, e.g. `instance_matches({'mask_index': pred_masks.nonzero().t(), 'labels': "
-            "pred_labels, 'scores': pred_scores, 'batch': torch.zeros_like(pred_labels)}, gt_instance, gt_label)`.",
+            "`instance_matches(pred_masks, pred_labels, pred_scores, gt_instance, gt_label)` is deprecated and will be "
+            "removed in a future release; pass the `decode` output instead, e.g. `instance_matches({'mask_index': "
+            "pred_masks.nonzero().t(), 'labels': pred_labels, 'scores': pred_scores, 'batch': "
+            "torch.zeros_like(pred_labels)}, gt_instance, gt_label)`.",
             FutureWarning,
             stacklevel=2,
         )
+        if len(args) != 2:
+            raise TypeError(
+                "The deprecated call is `instance_matches(pred_masks, pred_labels, pred_scores, gt_instance, "
+                f"gt_label)`, got {3 + len(args)} positional arguments."
+            )
+
         pred_labels, pred_scores = gt_instance, gt_label
         gt_instance, gt_label = args
         preds = {
@@ -115,6 +129,11 @@ def instance_matches(
             "scores": pred_scores,
             "batch": torch.zeros_like(pred_labels),
         }
+    elif args:
+        raise TypeError(
+            f"`instance_matches(preds, gt_instance, gt_label)` got {len(args)} more positional argument(s); pass "
+            "`batch` and `ignore_index` by keyword."
+        )
 
     gt_instance = gt_instance.long()
     gt_label = gt_label.long()
@@ -140,6 +159,7 @@ def instance_matches(
     num_instances = keys.numel()
     gt_counts = torch.bincount(inverse, minlength=num_instances)
     gt_labels = gt_label.new_zeros(num_instances).scatter_(0, inverse, gt_label[valid])
+    gt_batch = point_batch.new_zeros(num_instances).scatter_(0, inverse, point_batch[valid])
     point_instance = torch.full_like(gt_instance, -1)
     point_instance[valid] = inverse
 
@@ -159,6 +179,7 @@ def instance_matches(
         "pred_void": counts[:, 0].contiguous().cpu(),
         "gt_labels": gt_labels.cpu(),
         "gt_counts": gt_counts.cpu(),
+        "gt_batch": gt_batch.cpu(),
         "pair_pred": pair_pred.cpu(),
         "pair_gt": pair_gt.cpu(),
         "pair_inter": inter[pair_pred, pair_gt].cpu(),
@@ -413,60 +434,236 @@ def _pair_iou(match: InstanceMatches) -> Tensor:
     return inter / union
 
 
-def _num_matched(matches: Sequence[InstanceMatches], iou_threshold: float, *, by_instance: bool) -> int:
-    """Number of predictions, or of ground-truth instances with `by_instance`, whose IoU with some instance or
-    prediction of their class exceeds `iou_threshold`."""
-    count = 0
+def _num_classes(
+    matches: Sequence[InstanceMatches],
+    num_classes: Optional[int],
+    class_names: Optional[Sequence[str]],
+) -> int:
+    """Number of instance classes: `num_classes`, else the number of `class_names`, else the largest class met plus
+    one."""
+    if class_names is not None and num_classes not in (None, len(class_names)):
+        raise ValueError(f"Got {len(class_names)} `class_names` for `num_classes={num_classes}`.")
+
+    if num_classes is not None:
+        return num_classes
+    if class_names is not None:
+        return len(class_names)
+    indices = [
+        int(labels.max())
+        for match in matches
+        for labels in (match["pred_labels"], match["gt_labels"])
+        if labels.numel()
+    ]
+    return max(indices, default=-1) + 1
+
+
+def _matched_instances(match: InstanceMatches, iou_threshold: float) -> Tensor:
+    """Ground-truth instances of a record matched one-to-one: the pairs above `iou_threshold` are taken by
+    decreasing IoU, each prediction and each instance at most once."""
+    iou = _pair_iou(match)
+    above = (iou > iou_threshold).nonzero().squeeze(1)
+    order = above[torch.argsort(iou[above], descending=True, stable=True)]
+    matched_preds: Set[int] = set()
+    matched_instances: Set[int] = set()
+    for pred, instance in zip(match["pair_pred"][order].tolist(), match["pair_gt"][order].tolist()):
+        if pred not in matched_preds and instance not in matched_instances:
+            matched_preds.add(pred)
+            matched_instances.add(instance)
+    return torch.tensor(sorted(matched_instances), dtype=torch.long)
+
+
+def _instance_counts(
+    matches: Sequence[InstanceMatches],
+    iou_threshold: float,
+    num_classes: int,
+) -> Tuple[Tensor, Tensor, Tensor]:
+    """Per-class counts over the records: one-to-one matches, predictions and ground-truth instances."""
+    counts = torch.zeros(3, num_classes, dtype=torch.long)
     for match in matches:
-        index = match["pair_gt"] if by_instance else match["pair_pred"]
-        size = match["gt_labels"].numel() if by_instance else match["pred_labels"].numel()
-        best = torch.zeros(size, dtype=torch.float64).scatter_reduce(0, index, _pair_iou(match), reduce="amax")
-        count += int((best > iou_threshold).sum())
-    return count
+        matched = match["gt_labels"][_matched_instances(match, iou_threshold)]
+        for row, labels in enumerate((matched, match["pred_labels"], match["gt_labels"])):
+            counts[row] += torch.bincount(labels, minlength=num_classes)[:num_classes]
+    return counts[0], counts[1], counts[2]
 
 
-def instance_precision(matches: Sequence[InstanceMatches], *, iou_threshold: float = 0.5) -> float:
+def _average_ratio(
+    numerator: Tensor,
+    denominator: Tensor,
+    average: Literal["micro", "macro", "none"],
+    class_names: Optional[Sequence[str]],
+    zero_division: float,
+) -> Union[float, Tensor, Dict[str, float]]:
+    """A ratio of per-class counts: of the pooled counts (`"micro"`), averaged over the classes with a nonzero
+    denominator (`"macro"`), or per class (`"none"`)."""
+    if average == "micro":
+        return safe_divide(numerator.sum().double(), denominator.sum().double(), default=zero_division).item()
+
+    per_class = safe_divide(numerator.double(), denominator.double(), default=zero_division)
+    if average == "none":
+        return per_class if class_names is None else dict(zip(class_names, per_class.tolist()))
+
+    scored = denominator > 0
+    return per_class[scored].mean().item() if scored.any() else zero_division
+
+
+@overload
+def instance_precision(
+    matches: Sequence[InstanceMatches],
+    *,
+    iou_threshold: float = ...,
+    average: Literal["micro", "macro"] = ...,
+    num_classes: Optional[int] = ...,
+    class_names: Optional[Sequence[str]] = ...,
+    zero_division: float = ...,
+) -> float: ...
+
+
+@overload
+def instance_precision(
+    matches: Sequence[InstanceMatches],
+    *,
+    iou_threshold: float = ...,
+    average: Literal["none"],
+    num_classes: Optional[int] = ...,
+    class_names: None = ...,
+    zero_division: float = ...,
+) -> Tensor: ...
+
+
+@overload
+def instance_precision(
+    matches: Sequence[InstanceMatches],
+    *,
+    iou_threshold: float = ...,
+    average: Literal["none"],
+    num_classes: Optional[int] = ...,
+    class_names: Sequence[str],
+    zero_division: float = ...,
+) -> Dict[str, float]: ...
+
+
+def instance_precision(
+    matches: Sequence[InstanceMatches],
+    *,
+    iou_threshold: float = 0.5,
+    average: Literal["micro", "macro", "none"] = "micro",
+    num_classes: Optional[int] = None,
+    class_names: Optional[Sequence[str]] = None,
+    zero_division: float = 0.0,
+) -> Union[float, Tensor, Dict[str, float]]:
     r"""Fraction of the predicted instances that match a ground-truth instance.
 
-    A prediction is a true positive when its IoU with some ground-truth instance of its class exceeds
-    `iou_threshold`, whatever its score; counts are pooled over the records and the classes. Overlapping
-    predictions of one instance all count as true positives.
+    Predictions and ground-truth instances of a class are matched one-to-one, whatever the scores: the pairs whose
+    IoU exceeds `iou_threshold` are taken by decreasing IoU, each prediction and each instance at most once. A
+    matched prediction is a true positive, so a second prediction of an instance is a false positive. So is a
+    prediction over void points (ignored label or no instance), which `instance_average_precision` excuses.
 
     Args:
-        matches: The `instance_matches` record of every evaluated scene.
-        iou_threshold: IoU a prediction must exceed to be a true positive.
+        matches: The `instance_matches` records of the evaluated scenes or batches.
+        iou_threshold: IoU a pair must exceed to match.
+        average: `"micro"` pools the counts of every class; `"macro"` returns the mean precision over the classes
+            with predictions; `"none"` returns the per-class precision.
+        num_classes: Number of instance classes, i.e. the length of the `average="none"` output; defaults to the
+            number of `class_names`, else to the largest class index met plus one.
+        class_names: Name of each class index; with `average="none"` the per-class precision comes back as a
+            `{name: precision}` dict instead of a tensor.
+        zero_division: Precision of a class without predictions (and the result when no class has any).
 
     Returns:
-        The precision, $0$ without predictions.
+        The precision as a float with `average="micro"` or `"macro"`, or the per-class precision, shape $(C,)$
+        float64, with `average="none"` (a `{name: precision}` dict when `class_names` is given).
+
+    Shape:
+        - output: scalar, or $(C,)$ with `average="none"`
 
     Example:
         ```pycon
-        >>> index = torch.zeros(2, dtype=torch.long)
-        >>> mask_index = torch.tensor([[0, 0, 1], [0, 1, 3]])
-        >>> preds = {"mask_index": mask_index, "labels": index, "scores": torch.tensor([0.9, 0.8]), "batch": index}
-        >>> match = instance_matches(preds, torch.tensor([0, 0, 0, 1]), torch.zeros(4))
-        >>> instance_precision([match])
-        1.0
+        >>> preds = {
+        ...     "mask_index": torch.tensor([[0, 0, 1, 2], [0, 1, 0, 3]]),
+        ...     "labels": torch.tensor([0, 0, 1]),
+        ...     "scores": torch.tensor([0.9, 0.8, 0.7]),
+        ...     "batch": torch.tensor([0, 0, 0]),
+        ... }
+        >>> match = instance_matches(preds, torch.tensor([0, 0, 0, 1]), torch.tensor([0, 0, 0, 1]))
+        >>> round(instance_precision([match]), 4)
+        0.6667
+        >>> instance_precision([match], average="none", class_names=["tree", "shrub"])
+        {'tree': 0.5, 'shrub': 1.0}
 
         ```
     """
-    num_predictions = sum(match["pred_labels"].numel() for match in matches)
-    return _num_matched(matches, iou_threshold, by_instance=False) / num_predictions if num_predictions else 0.0
+    num_classes = _num_classes(matches, num_classes, class_names)
+    matched, num_preds, _ = _instance_counts(matches, iou_threshold, num_classes)
+    return _average_ratio(matched, num_preds, average, class_names, zero_division)
 
 
-def instance_recall(matches: Sequence[InstanceMatches], *, iou_threshold: float = 0.5) -> float:
+@overload
+def instance_recall(
+    matches: Sequence[InstanceMatches],
+    *,
+    iou_threshold: float = ...,
+    average: Literal["micro", "macro"] = ...,
+    num_classes: Optional[int] = ...,
+    class_names: Optional[Sequence[str]] = ...,
+    zero_division: float = ...,
+) -> float: ...
+
+
+@overload
+def instance_recall(
+    matches: Sequence[InstanceMatches],
+    *,
+    iou_threshold: float = ...,
+    average: Literal["none"],
+    num_classes: Optional[int] = ...,
+    class_names: None = ...,
+    zero_division: float = ...,
+) -> Tensor: ...
+
+
+@overload
+def instance_recall(
+    matches: Sequence[InstanceMatches],
+    *,
+    iou_threshold: float = ...,
+    average: Literal["none"],
+    num_classes: Optional[int] = ...,
+    class_names: Sequence[str],
+    zero_division: float = ...,
+) -> Dict[str, float]: ...
+
+
+def instance_recall(
+    matches: Sequence[InstanceMatches],
+    *,
+    iou_threshold: float = 0.5,
+    average: Literal["micro", "macro", "none"] = "micro",
+    num_classes: Optional[int] = None,
+    class_names: Optional[Sequence[str]] = None,
+    zero_division: float = 0.0,
+) -> Union[float, Tensor, Dict[str, float]]:
     r"""Fraction of the ground-truth instances that a predicted instance matches.
 
-    A ground-truth instance is matched when its IoU with some prediction of its class exceeds `iou_threshold`;
-    counts are pooled over the records and the classes, so the recall stays in $[0, 1]$ however many predictions
-    overlap one instance.
+    The matching is the one-to-one matching of `instance_precision`, so the recall stays in $[0, 1]$ however many
+    predictions overlap one instance.
 
     Args:
-        matches: The `instance_matches` record of every evaluated scene.
-        iou_threshold: IoU an instance must exceed to be matched.
+        matches: The `instance_matches` records of the evaluated scenes or batches.
+        iou_threshold: IoU a pair must exceed to match.
+        average: `"micro"` pools the counts of every class; `"macro"` returns the mean recall over the classes with
+            ground truth; `"none"` returns the per-class recall.
+        num_classes: Number of instance classes, i.e. the length of the `average="none"` output; defaults to the
+            number of `class_names`, else to the largest class index met plus one.
+        class_names: Name of each class index; with `average="none"` the per-class recall comes back as a
+            `{name: recall}` dict instead of a tensor.
+        zero_division: Recall of a class without ground truth (and the result when no class has any).
 
     Returns:
-        The recall, $0$ without ground truth.
+        The recall as a float with `average="micro"` or `"macro"`, or the per-class recall, shape $(C,)$ float64,
+        with `average="none"` (a `{name: recall}` dict when `class_names` is given).
+
+    Shape:
+        - output: scalar, or $(C,)$ with `average="none"`
 
     Example:
         ```pycon
@@ -478,19 +675,79 @@ def instance_recall(matches: Sequence[InstanceMatches], *, iou_threshold: float 
 
         ```
     """
-    num_instances = sum(match["gt_labels"].numel() for match in matches)
-    return _num_matched(matches, iou_threshold, by_instance=True) / num_instances if num_instances else 0.0
+    num_classes = _num_classes(matches, num_classes, class_names)
+    matched, _, num_instances = _instance_counts(matches, iou_threshold, num_classes)
+    return _average_ratio(matched, num_instances, average, class_names, zero_division)
 
 
-def instance_f1_score(matches: Sequence[InstanceMatches], *, iou_threshold: float = 0.5) -> float:
+@overload
+def instance_f1_score(
+    matches: Sequence[InstanceMatches],
+    *,
+    iou_threshold: float = ...,
+    average: Literal["micro", "macro"] = ...,
+    num_classes: Optional[int] = ...,
+    class_names: Optional[Sequence[str]] = ...,
+    zero_division: float = ...,
+) -> float: ...
+
+
+@overload
+def instance_f1_score(
+    matches: Sequence[InstanceMatches],
+    *,
+    iou_threshold: float = ...,
+    average: Literal["none"],
+    num_classes: Optional[int] = ...,
+    class_names: None = ...,
+    zero_division: float = ...,
+) -> Tensor: ...
+
+
+@overload
+def instance_f1_score(
+    matches: Sequence[InstanceMatches],
+    *,
+    iou_threshold: float = ...,
+    average: Literal["none"],
+    num_classes: Optional[int] = ...,
+    class_names: Sequence[str],
+    zero_division: float = ...,
+) -> Dict[str, float]: ...
+
+
+def instance_f1_score(
+    matches: Sequence[InstanceMatches],
+    *,
+    iou_threshold: float = 0.5,
+    average: Literal["micro", "macro", "none"] = "micro",
+    num_classes: Optional[int] = None,
+    class_names: Optional[Sequence[str]] = None,
+    zero_division: float = 0.0,
+) -> Union[float, Tensor, Dict[str, float]]:
     r"""Harmonic mean of `instance_precision` and `instance_recall`.
 
+    With $m$ one-to-one matches between $K$ predictions and $I$ ground-truth instances, the score is
+    $2 m / (K + I)$.
+
     Args:
-        matches: The `instance_matches` record of every evaluated scene.
-        iou_threshold: IoU of a match, as in `instance_precision` and `instance_recall`.
+        matches: The `instance_matches` records of the evaluated scenes or batches.
+        iou_threshold: IoU a pair must exceed to match.
+        average: `"micro"` pools the counts of every class; `"macro"` returns the mean F1 score over the classes
+            with predictions or ground truth; `"none"` returns the per-class F1 score.
+        num_classes: Number of instance classes, i.e. the length of the `average="none"` output; defaults to the
+            number of `class_names`, else to the largest class index met plus one.
+        class_names: Name of each class index; with `average="none"` the per-class F1 score comes back as a
+            `{name: f1}` dict instead of a tensor.
+        zero_division: F1 score of a class with neither predictions nor ground truth (and the result when no class
+            has any).
 
     Returns:
-        The F1 score, $0$ when precision and recall are both $0$.
+        The F1 score as a float with `average="micro"` or `"macro"`, or the per-class F1 score, shape $(C,)$
+        float64, with `average="none"` (a `{name: f1}` dict when `class_names` is given).
+
+    Shape:
+        - output: scalar, or $(C,)$ with `average="none"`
 
     Example:
         ```pycon
@@ -502,24 +759,80 @@ def instance_f1_score(matches: Sequence[InstanceMatches], *, iou_threshold: floa
 
         ```
     """
-    precision = instance_precision(matches, iou_threshold=iou_threshold)
-    recall = instance_recall(matches, iou_threshold=iou_threshold)
-    return 2 * precision * recall / (precision + recall) if precision + recall else 0.0
+    num_classes = _num_classes(matches, num_classes, class_names)
+    matched, num_preds, num_instances = _instance_counts(matches, iou_threshold, num_classes)
+    return _average_ratio(2 * matched, num_preds + num_instances, average, class_names, zero_division)
 
 
-def instance_coverage(matches: Sequence[InstanceMatches], *, weighted: bool = False) -> float:
+@overload
+def instance_coverage(
+    matches: Sequence[InstanceMatches],
+    *,
+    weighted: bool = ...,
+    average: Literal["micro", "macro"] = ...,
+    num_classes: Optional[int] = ...,
+    class_names: Optional[Sequence[str]] = ...,
+    zero_division: float = ...,
+) -> float: ...
+
+
+@overload
+def instance_coverage(
+    matches: Sequence[InstanceMatches],
+    *,
+    weighted: bool = ...,
+    average: Literal["none"],
+    num_classes: Optional[int] = ...,
+    class_names: None = ...,
+    zero_division: float = ...,
+) -> Tensor: ...
+
+
+@overload
+def instance_coverage(
+    matches: Sequence[InstanceMatches],
+    *,
+    weighted: bool = ...,
+    average: Literal["none"],
+    num_classes: Optional[int] = ...,
+    class_names: Sequence[str],
+    zero_division: float = ...,
+) -> Dict[str, float]: ...
+
+
+def instance_coverage(
+    matches: Sequence[InstanceMatches],
+    *,
+    weighted: bool = False,
+    average: Literal["micro", "macro", "none"] = "micro",
+    num_classes: Optional[int] = None,
+    class_names: Optional[Sequence[str]] = None,
+    zero_division: float = 0.0,
+) -> Union[float, Tensor, Dict[str, float]]:
     r"""Mean coverage of the ground-truth instances by the predictions (MUCov, or MWCov when `weighted`).
 
     The coverage of a ground-truth instance is its best IoU with a prediction of its class, $0$ when none overlaps.
-    It is averaged over the instances of a record (weighted by their point counts with `weighted`), then over the
-    records that hold ground truth.
+    It is averaged over the instances of a scene (weighted by their point counts with `weighted`), then over the
+    scenes that hold ground truth, so the result does not depend on how the scenes are batched into records.
 
     Args:
-        matches: The `instance_matches` record of every evaluated scene.
+        matches: The `instance_matches` records of the evaluated scenes or batches.
         weighted: Weight every instance by its number of points.
+        average: `"micro"` averages the instances of a scene whatever their class; `"macro"` returns the mean over
+            the classes with ground truth of the per-class coverage, itself averaged over the scenes that hold the
+            class; `"none"` returns the per-class coverage.
+        num_classes: Number of instance classes, i.e. the length of the `average="none"` output; defaults to the
+            number of `class_names`, else to the largest class index met plus one.
+        class_names: Name of each class index; with `average="none"` the per-class coverage comes back as a
+            `{name: coverage}` dict instead of a tensor.
+        zero_division: Coverage of a class without ground truth (and the result when no class has any).
 
     Returns:
-        The mean coverage, $0$ without ground truth.
+        The mean coverage as a float with `average="micro"` or `"macro"`, or the per-class coverage, shape $(C,)$
+        float64, with `average="none"` (a `{name: coverage}` dict when `class_names` is given).
+
+    Shape:
+        - output: scalar, or $(C,)$ with `average="none"`
 
     Example:
         ```pycon
@@ -531,13 +844,27 @@ def instance_coverage(matches: Sequence[InstanceMatches], *, weighted: bool = Fa
 
         ```
     """
-    coverages = []
+    num_classes = _num_classes(matches, num_classes, class_names)
+    covered: List[Tensor] = []
+    total: List[Tensor] = []
     for match in matches:
-        if match["gt_labels"].numel() == 0:
-            continue
-
         best = torch.zeros(match["gt_labels"].numel(), dtype=torch.float64)
         best = best.scatter_reduce(0, match["pair_gt"], _pair_iou(match), reduce="amax")
         weights = match["gt_counts"].double() if weighted else torch.ones_like(best)
-        coverages.append(float((best * weights).sum() / weights.sum()))
-    return float(np.mean(coverages)) if coverages else 0.0
+        keep = match["gt_labels"] < num_classes
+        scenes, scene = torch.unique(match["gt_batch"][keep], return_inverse=True)
+        index = scene * num_classes + match["gt_labels"][keep]
+        zeros = torch.zeros(scenes.numel() * num_classes, dtype=torch.float64)
+        covered.append(zeros.index_add(0, index, (best * weights)[keep]).view(scenes.numel(), num_classes))
+        total.append(zeros.index_add(0, index, weights[keep]).view(scenes.numel(), num_classes))
+
+    # One row per scene with ground truth, one column per class.
+    empty = torch.zeros(0, num_classes, dtype=torch.float64)
+    scene_covered, scene_total = torch.cat([empty, *covered]), torch.cat([empty, *total])
+    if average == "micro":
+        per_scene = scene_covered.sum(dim=1) / scene_total.sum(dim=1)
+        return per_scene.mean().item() if per_scene.numel() else zero_division
+
+    held = scene_total > 0
+    coverage = safe_divide(scene_covered, scene_total, default=0.0)
+    return _average_ratio(coverage.sum(dim=0), held.sum(dim=0), average, class_names, zero_division)

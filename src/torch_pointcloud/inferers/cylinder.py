@@ -4,7 +4,7 @@ Tiles the scene with vertical cylinders centred on a regular grid in the $xy$ pl
 cylinder, and merges them into one labelling of the scene by block merging, the cylinders taken in grid order.
 """
 
-from typing import Any, Callable, Dict, List, Literal, Optional, Tuple
+from typing import Any, Callable, Dict, List, Literal, Optional, Sequence, Tuple
 
 import torch
 from torch import Tensor
@@ -78,27 +78,33 @@ def _merge_cylinder(
     num_instances: int,
     members: Tensor,
     instance: Tensor,
+    classes: Sequence[int],
+    scene_classes: Sequence[int],
     criterion: MergeCriterion,
     threshold: float,
 ) -> Tuple[Tensor, int]:
     """Block merging of one cylinder's `instance` ids (per member point, -1 for none) into the scene `labels`.
 
-    Returns the scene id each cylinder id went to (-1 when it brought no new point) and the new instance count.
+    `classes` holds the class of every cylinder id and `scene_classes` the class of every instance of the scene: an
+    instance only joins one of its class. Returns the scene id each cylinder id went to (-1 when it brought no new
+    point) and the new instance count.
     """
     assigned = torch.full((int(instance.max()) + 1,), -1, dtype=torch.long)
     old = labels[members]
     ids, counts = torch.unique(old[old >= 0], return_counts=True)
     sizes = dict(zip(ids.tolist(), counts.tolist()))
-    for tree in torch.unique(instance[instance >= 0]).tolist():
-        points = instance == tree
+    for index in torch.unique(instance[instance >= 0]).tolist():
+        points = instance == index
         previous = old[points]
         fresh = members[points][previous < 0]
         if fresh.numel() == 0:
             continue
 
         target = num_instances
-        if bool((previous >= 0).any()):
-            candidates, intersection = torch.unique(previous[previous >= 0], return_counts=True)
+        candidates, intersection = torch.unique(previous[previous >= 0], return_counts=True)
+        same_class = torch.tensor([scene_classes[g] == classes[index] for g in candidates.tolist()], dtype=torch.bool)
+        candidates, intersection = candidates[same_class], intersection[same_class]
+        if candidates.numel() > 0:
             # float64, so that an overlap equal to the threshold compares as the exact ratio
             intersection = intersection.double()
             stored = torch.tensor([sizes[g] for g in candidates.tolist()], dtype=torch.float64)
@@ -115,7 +121,7 @@ def _merge_cylinder(
         if target == num_instances:
             num_instances += 1
         labels[fresh] = target
-        assigned[tree] = target
+        assigned[index] = target
     return assigned, num_instances
 
 
@@ -132,7 +138,7 @@ class CylinderInstanceSegmentationInferer(Inferer[InstanceSegmentation3D]):
 
     Within a cylinder, a point covered by several instances takes the highest-scoring one. The cylinders are then
     merged in grid order by block merging: an instance whose points are all new to the scene, or that matches no
-    instance of the scene, gets a new id; otherwise its new points join the instance of the scene with which it
+    instance of the scene, gets a new id; otherwise its new points join the instance of its class with which it
     overlaps most, when that overlap exceeds `merge_threshold`. The overlap is measured on the points of the
     cylinder, by their intersection over union (`"iou"`) or over the smaller of the two (`"overlap"`). The
     instances of a cylinder are merged by increasing score.
@@ -174,7 +180,6 @@ class CylinderInstanceSegmentationInferer(Inferer[InstanceSegmentation3D]):
         self,
         radius: float,
         spacing: float,
-        *,
         align: bool = False,
         merge_criterion: MergeCriterion = "iou",
         merge_threshold: float = 0.5,
@@ -186,19 +191,19 @@ class CylinderInstanceSegmentationInferer(Inferer[InstanceSegmentation3D]):
         progress: bool = False,
     ) -> None:
         if radius <= 0 or spacing <= 0:
-            raise ValueError(f"radius and spacing must be positive, got {radius} and {spacing}.")
+            raise ValueError(f"`radius` and `spacing` must be > 0, got {radius} and {spacing}.")
 
         if spacing > radius * 2**0.5:
             raise ValueError(
-                f"spacing {spacing} leaves points between the cylinders uncovered; it must be at most radius * sqrt(2) "
-                f"= {radius * 2**0.5:.4g}."
+                f"`spacing` must be at most `radius` * sqrt(2) = {radius * 2**0.5:.4g}, got {spacing}: a wider grid "
+                "leaves points between the cylinders uncovered."
             )
 
         if merge_criterion not in ("iou", "overlap"):
-            raise ValueError(f"Invalid merge_criterion: {merge_criterion!r}. Expected 'iou' or 'overlap'.")
+            raise ValueError(f"`merge_criterion` must be 'iou' or 'overlap', got {merge_criterion!r}.")
 
         if sw_batch_size < 1:
-            raise ValueError(f"sw_batch_size must be at least 1, got {sw_batch_size}.")
+            raise ValueError(f"`sw_batch_size` must be >= 1, got {sw_batch_size}.")
 
         self.radius = radius
         self.spacing = spacing
@@ -264,21 +269,22 @@ class CylinderInstanceSegmentationInferer(Inferer[InstanceSegmentation3D]):
                     inverses.append(inverse)
 
                 output = predictor(collate(samples, batch_from=self.pos_key, batch_key=self.batch_key))
-                pair_instance, pair_row = output["mask_index"]
-                kept = (
-                    ~output["ignore_mask"]
-                    if "ignore_mask" in output
-                    else torch.ones_like(output["batch"], dtype=torch.bool)
-                )
+                # The predictor may answer on another device than the scene (a GPU model over CPU points).
+                pair_instance, pair_row = output["mask_index"].to(pos.device)
+                cylinder = output["batch"].to(pos.device)
+                output_scores, output_labels = output["scores"].to(pos.device), output["labels"].to(pos.device)
+                kept = torch.ones_like(cylinder, dtype=torch.bool)
+                if "ignore_mask" in output:
+                    kept = ~output["ignore_mask"].to(pos.device)
                 row = 0
                 for i, (members, inverse) in enumerate(zip(pack, inverses)):
                     num_rows = int(samples[i][self.pos_key].size(0))
                     rows = slice(row, row + num_rows)
                     row += num_rows
-                    own = ((output["batch"] == i) & kept).nonzero().squeeze(1)
+                    own = ((cylinder == i) & kept).nonzero().squeeze(1)
                     # The cylinder's instances by increasing score, so that their ids give the merging order.
-                    own = own[torch.argsort(output["scores"][own], stable=True)]
-                    rank = torch.full_like(output["batch"], -1)
+                    own = own[torch.argsort(output_scores[own], stable=True)]
+                    rank = torch.full_like(cylinder, -1)
                     rank[own] = torch.arange(own.numel(), device=own.device)
                     pairs = rank[pair_instance] >= 0
                     mask_index = torch.stack([rank[pair_instance[pairs]], pair_row[pairs] - rows.start])
@@ -286,32 +292,34 @@ class CylinderInstanceSegmentationInferer(Inferer[InstanceSegmentation3D]):
                         mask_index = point_mask_index(mask_index, inverse)
 
                     if "semantic_logits" in output:
-                        logits = output["semantic_logits"][rows]
+                        logits = output["semantic_logits"][rows].to(pos.device)
                         logits = logits if inverse is None else logits[inverse]
                         if semantic_logits is None:
                             semantic_logits = logits.new_zeros(pos.size(0), logits.size(1))
                         semantic_logits[members] += logits
 
-                    instance = mask_to_instance(mask_index, output["scores"][own], members.numel()).cpu()
+                    instance = mask_to_instance(mask_index, output_scores[own], members.numel()).cpu()
                     if not bool((instance >= 0).any()):
                         continue
 
+                    scores, classes = output_scores[own].tolist(), output_labels[own].tolist()
                     assigned, num_instances = _merge_cylinder(
                         labels,
                         num_instances,
                         members.cpu(),
                         instance,
+                        classes,
+                        instance_labels,
                         self.merge_criterion,
                         self.merge_threshold,
                     )
-                    scores, classes = output["scores"][own].tolist(), output["labels"][own].tolist()
-                    for tree, target in enumerate(assigned.tolist()):
+                    for index, target in enumerate(assigned.tolist()):
                         if target == len(instance_scores):
-                            instance_scores.append(scores[tree])
-                            instance_labels.append(classes[tree])
+                            instance_scores.append(scores[index])
+                            instance_labels.append(classes[index])
                             instance_batch.append(scene)
                         elif target >= 0:
-                            instance_scores[target] = max(instance_scores[target], scores[tree])
+                            instance_scores[target] = max(instance_scores[target], scores[index])
 
         point = (labels >= 0).nonzero().squeeze(1)
         point = point[torch.argsort(labels[point], stable=True)]
