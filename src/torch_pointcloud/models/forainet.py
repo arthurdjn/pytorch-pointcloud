@@ -402,9 +402,21 @@ class ForAINetInstanceSegmentation(InstanceSegmentationModel):
             norm=norm,
             norm_kwargs=norm_kwargs,
         )
-        self.semantic_head = self.configure_head(num_semantic_classes)
-        self.offset_head = self.configure_head(3)
-        self.embedding_head = self.configure_head(embedding_channels)
+        self.semantic_head = self.configure_head()
+        self.offset_head = MLP(
+            [self.num_features, self.num_features, 3],
+            act=head_act,
+            act_kwargs=head_act_kwargs,
+            norm="batch_norm",
+            bias=[False, True],
+        )
+        self.embedding_head = MLP(
+            [self.num_features, self.num_features, embedding_channels],
+            act=head_act,
+            act_kwargs=head_act_kwargs,
+            norm="batch_norm",
+            bias=[False, True],
+        )
         self.scorer = ForAINetUNet(
             self.num_features,
             self.scorer_channels,
@@ -419,13 +431,14 @@ class ForAINetInstanceSegmentation(InstanceSegmentationModel):
         )
         self.score_head = nn.Linear(self.scorer_decoder_channels[-1], 1)
 
-    def configure_head(self, out_channels: int) -> MLP:
-        """Build a per-voxel head of `out_channels` outputs.
+    def configure_head(self) -> MLP:
+        """Build the semantic head.
 
-        A hidden linear layer without bias, normalization and activation, then a linear layer to `out_channels`.
+        A hidden linear layer without bias, normalization and activation, then a linear layer to the
+        `num_semantic_classes` logits.
         """
         return MLP(
-            [self.num_features, self.num_features, out_channels],
+            [self.num_features, self.num_features, self.num_semantic_classes],
             act=self.head_act,
             act_kwargs=self.head_act_kwargs,
             norm="batch_norm",
