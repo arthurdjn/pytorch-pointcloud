@@ -38,8 +38,8 @@ class Find3DOpenVocabularySegmentation(OpenVocabularySegmentationModel):
     `weights["text_revision"]` and `weights["prompt_template"]`.
 
     Note:
-        Run the model on a GPU: the xCPE sparse convolutions need `spconv`, which has no CPU kernel in its standard
-        CUDA build, and the registered configurations use flash attention.
+        Run the model on a GPU: the sparse convolutions of the positional encoding use the default algorithm of
+        `spconv`, which is CUDA-only, and the registered configurations use flash attention.
 
     Args:
         in_channels: Number of input feature channels.
@@ -70,6 +70,22 @@ class Find3DOpenVocabularySegmentation(OpenVocabularySegmentationModel):
         act_kwargs: Keyword arguments for the activation of the backbone.
         norm: Normalization of the stem, pooling and unpooling layers of the backbone.
         norm_kwargs: Keyword arguments for that normalization.
+
+    Shape:
+        - `x`: $(N, C_\text{in})$, `pos_grid`: $(N, 3)$ integer voxel coordinates, `batch`: $(N,)$.
+        - Output: $(N, \text{embed\_dim})$, every row of unit length.
+
+    Example:
+        ```python
+        import torch
+        from torch_pointcloud.models import Find3DOpenVocabularySegmentation
+
+        model = Find3DOpenVocabularySegmentation(in_channels=6, embed_dim=768).cuda()
+        x = torch.randn(1024, 6).cuda()
+        pos_grid = torch.randint(0, 256, (1024, 3)).cuda()
+        batch = torch.zeros(1024, dtype=torch.long).cuda()
+        embeddings = model(x, pos_grid, batch)  # (1024, 768)
+        ```
     """
 
     def __init__(
@@ -244,7 +260,8 @@ class Find3DOpenVocabularySegmentation(OpenVocabularySegmentationModel):
         r"""Embed every point of a packed batch of objects into the text space.
 
         Args:
-            x: Per-point features $(N, \text{in\_channels})$, or `None` to feed the grid coordinates.
+            x: Per-point features $(N, \text{in\_channels})$, or `None` to feed the grid coordinates of a model
+                built with `in_channels=3`.
             pos_grid: Integer grid coordinates $(N, 3)$, one row per occupied voxel.
             batch: Batch index $(N,)$.
 

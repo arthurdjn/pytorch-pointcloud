@@ -37,10 +37,11 @@ class RegionPLCOpenVocabularySegmentation(OpenVocabularySegmentationModel):
     `weights["prompt_template"]`.
 
     Note:
-        Run the model in float32 on a GPU: `spconv` has no CPU kernel.
+        Run the model on a GPU: the sparse convolutions use the default algorithm of `spconv`, which is CUDA-only.
 
     Args:
-        in_channels: Number of input feature channels. `x=None` feeds the grid coordinates.
+        in_channels: Number of input feature channels. `x=None` feeds the grid coordinates, which needs
+            `in_channels=3`.
         embed_dim: Width of the text space the embeddings live in.
         channels: Per-level channel widths of the U-Net, deepest level last.
         depths: Number of residual blocks per level; an `int` is broadcast to every level.
@@ -53,6 +54,22 @@ class RegionPLCOpenVocabularySegmentation(OpenVocabularySegmentationModel):
         act_kwargs: Keyword arguments for the activation.
         norm: Normalization of the U-Net and the adapter.
         norm_kwargs: Keyword arguments for the normalization (e.g. `eps`, `momentum`).
+
+    Shape:
+        - `x`: $(N, C_\text{in})$, `pos_grid`: $(N, 3)$ integer voxel coordinates, `batch`: $(N,)$.
+        - Output: $(N, \text{embed\_dim})$, every row of unit length.
+
+    Example:
+        ```python
+        import torch
+        from torch_pointcloud.models import RegionPLCOpenVocabularySegmentation
+
+        model = RegionPLCOpenVocabularySegmentation(in_channels=6, embed_dim=512).cuda()
+        x = torch.randn(1024, 6).cuda()
+        pos_grid = torch.randint(0, 256, (1024, 3)).cuda()
+        batch = torch.zeros(1024, dtype=torch.long).cuda()
+        embeddings = model(x, pos_grid, batch)  # (1024, 512)
+        ```
     """
 
     def __init__(
@@ -171,7 +188,8 @@ class RegionPLCOpenVocabularySegmentation(OpenVocabularySegmentationModel):
         r"""Embed every voxel of a packed batch of scenes into the text space.
 
         Args:
-            x: Per-voxel features $(N, \text{in\_channels})$, or `None` to feed the grid coordinates.
+            x: Per-voxel features $(N, \text{in\_channels})$, or `None` to feed the grid coordinates of a model
+                built with `in_channels=3`.
             pos_grid: Integer grid coordinates $(N, 3)$, one row per occupied voxel.
             batch: Batch index $(N,)$.
 
