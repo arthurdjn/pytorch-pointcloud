@@ -8,14 +8,10 @@ from torch_geometric.transforms import GridSampling
 
 import torch_pointcloud.transforms as T
 import torch_pointcloud.transforms.functional as F
-from torch_pointcloud.transforms.voxelization import VoxelOrigin, VoxelPosReduce
-from torch_pointcloud.utils.imports import _PYG_LIB_AVAILABLE, _SPCONV_AVAILABLE
+from torch_pointcloud.transforms.voxelization import VoxelMethod, VoxelOrigin, VoxelPosReduce
+from torch_pointcloud.utils.imports import _CUDA_AVAILABLE, _PYG_LIB_AVAILABLE, _SPCONV_AVAILABLE
 
 
-@pytest.mark.skipif(
-    not _PYG_LIB_AVAILABLE,
-    reason="pyg-lib is not installed",
-)
 def test_voxel_grid_basic() -> None:
     # Two points that fall in the same voxel + one in another voxel
     pos = torch.tensor([[0.05, 0.05, 0.05], [0.06, 0.06, 0.06], [1.0, 1.0, 1.0]])
@@ -31,10 +27,6 @@ def test_voxel_grid_basic() -> None:
     assert result["feat"].shape == (result["pos"].shape[0], 1)
 
 
-@pytest.mark.skipif(
-    not _PYG_LIB_AVAILABLE,
-    reason="pyg-lib is not installed",
-)
 def test_voxel_grid_with_dst_inverse_key() -> None:
     pos = torch.tensor([[0.05, 0.0, 0.0], [0.06, 0.0, 0.0], [1.0, 0.0, 0.0]])
     result = T.Voxelize(
@@ -49,10 +41,6 @@ def test_voxel_grid_with_dst_inverse_key() -> None:
     assert result["inverse"][0] != result["inverse"][2]
 
 
-@pytest.mark.skipif(
-    not _PYG_LIB_AVAILABLE,
-    reason="pyg-lib is not installed",
-)
 def test_voxel_grid_grid_pos_key() -> None:
     pos = torch.tensor([[0.05, 0.0, 0.0], [1.0, 0.0, 0.0]])
     result = T.Voxelize(
@@ -66,10 +54,6 @@ def test_voxel_grid_grid_pos_key() -> None:
     assert result["pos_grid"].shape == result["pos"].shape
 
 
-@pytest.mark.skipif(
-    not _PYG_LIB_AVAILABLE,
-    reason="pyg-lib is not installed",
-)
 def test_voxel_grid_grid_pos_reduce() -> None:
     pos = torch.tensor([[0.05, 0.0, 0.0], [1.0, 0.0, 0.0]])
     result = T.Voxelize(
@@ -80,10 +64,6 @@ def test_voxel_grid_grid_pos_reduce() -> None:
     assert result["pos"].dtype == torch.long
 
 
-@pytest.mark.skipif(
-    not _PYG_LIB_AVAILABLE,
-    reason="pyg-lib is not installed",
-)
 def test_voxelize_default_reduce_works_and_keeps_integer_dtype() -> None:
     """`reduce=None` (the default) averages float keys and picks a representative for integer keys."""
     pos = torch.tensor([[0.1, 0.1, 0.1], [0.2, 0.2, 0.2], [1.9, 1.9, 1.9]])
@@ -99,10 +79,6 @@ def test_voxelize_default_reduce_works_and_keeps_integer_dtype() -> None:
     assert torch.allclose(result["color"][row], torch.tensor([0.5, 0.5, 0.5]))
 
 
-@pytest.mark.skipif(
-    not _PYG_LIB_AVAILABLE,
-    reason="pyg-lib is not installed",
-)
 def test_voxelize_integer_key_non_first_reduce_stays_integer() -> None:
     pos = torch.tensor([[0.1, 0.1, 0.1], [0.2, 0.2, 0.2], [1.9, 1.9, 1.9]])
     segment = torch.tensor([4, 6, 7])
@@ -113,10 +89,6 @@ def test_voxelize_integer_key_non_first_reduce_stays_integer() -> None:
     assert sorted(result["segment"].tolist()) == [6, 7]
 
 
-@pytest.mark.skipif(
-    not _PYG_LIB_AVAILABLE,
-    reason="pyg-lib is not installed",
-)
 def test_voxelize_integer_min_max_exact_above_float32_precision() -> None:
     """Integer min/max reduce natively; a float32 detour would collapse values above $2^{24}$."""
     pos = torch.zeros(2, 3)
@@ -131,10 +103,6 @@ def test_voxelize_integer_min_max_exact_above_float32_precision() -> None:
     assert result["segment"].tolist() == [2**24 + 1]
 
 
-@pytest.mark.skipif(
-    not _PYG_LIB_AVAILABLE,
-    reason="pyg-lib is not installed",
-)
 def test_voxelize_first_reduce_picks_first_occurrence_in_input_order() -> None:
     """`first` is the stable first point per voxel, even when voxel members are interleaved."""
     pos = torch.tensor([[0.1, 0.0, 0.0], [1.2, 0.0, 0.0], [0.3, 0.0, 0.0], [1.4, 0.0, 0.0]])
@@ -159,10 +127,6 @@ def test_voxelize_invalid_arguments_raise() -> None:
         T.Voxelize(pos_key="pos", pos_reduce="mean", size=0.5, keys=["segment"], reduce="median")  # type: ignore[arg-type]
 
 
-@pytest.mark.skipif(
-    not _PYG_LIB_AVAILABLE,
-    reason="pyg-lib is not installed",
-)
 def test_voxel_grid_empty_passthrough(empty_scene: dict) -> None:
     out = T.Voxelize(
         pos_key="pos",
@@ -237,10 +201,6 @@ def test_divisible_pad_zero_points_passthrough() -> None:
     assert "inverse" not in out
 
 
-@pytest.mark.skipif(
-    not _PYG_LIB_AVAILABLE,
-    reason="pyg-lib is not installed",
-)
 def test_voxelize_dst_inverse_key_composes_through_prior() -> None:
     """`Voxelize` composes its source-to-voxel map with an existing inverse via gather."""
     pos = torch.tensor([[0.05, 0.0, 0.0], [0.06, 0.0, 0.0], [1.0, 0.0, 0.0]])
@@ -259,10 +219,6 @@ def test_voxelize_dst_inverse_key_composes_through_prior() -> None:
     assert not torch.allclose(recovered[0], recovered[2])
 
 
-@pytest.mark.skipif(
-    not _PYG_LIB_AVAILABLE,
-    reason="pyg-lib is not installed",
-)
 def test_voxelize_then_divisible_pad_chain_yields_single_combined_inverse() -> None:
     """Composing Voxelize -> DivisiblePad via a shared `dst_inverse_key` collapses to one map.
 
@@ -448,10 +404,6 @@ def test_hard_voxelize_stacks_points_per_voxel() -> None:
     assert torch.equal(out["pos"], pos)
 
 
-@pytest.mark.skipif(
-    not _PYG_LIB_AVAILABLE,
-    reason="pyg-lib is not installed",
-)
 def test_voxelize_default_does_not_write_inverse_key() -> None:
     pos = torch.tensor([[0.05, 0.0, 0.0], [0.06, 0.0, 0.0], [1.0, 0.0, 0.0]])
     out = T.Voxelize(pos_key="pos", pos_reduce="mean", size=0.1)({"pos": pos})
@@ -459,10 +411,6 @@ def test_voxelize_default_does_not_write_inverse_key() -> None:
     assert "inverse" not in out
 
 
-@pytest.mark.skipif(
-    not _PYG_LIB_AVAILABLE,
-    reason="pyg-lib is not installed",
-)
 def test_voxelize_dst_pos_grid_key_written_for_every_pos_reduce() -> None:
     pos = torch.tensor([[0.05, 0.0, 0.0], [0.06, 0.0, 0.0], [1.0, 0.0, 0.0]])
     grid = T.Voxelize(pos_key="pos", pos_reduce="grid", size=0.1, dst_pos_grid_key="pos_grid")({"pos": pos})
@@ -472,10 +420,6 @@ def test_voxelize_dst_pos_grid_key_written_for_every_pos_reduce() -> None:
     assert torch.equal(first["pos"], pos[[0, 2]])
 
 
-@pytest.mark.skipif(
-    not _PYG_LIB_AVAILABLE,
-    reason="pyg-lib is not installed",
-)
 @pytest.mark.parametrize(
     "origin, inverse",
     [
@@ -490,15 +434,139 @@ def test_voxelize_origin_places_the_grid(origin: VoxelOrigin, inverse: list) -> 
     assert result.tolist() == inverse
 
 
-@pytest.mark.skipif(
-    not _PYG_LIB_AVAILABLE,
-    reason="pyg-lib is not installed",
-)
 def test_voxelize_grid_origin_starts_at_or_below_the_minimum() -> None:
     """`floor(0.9 / 0.1) * 0.1` rounds above 0.9 in float32: the minimum lies in the cell below that start."""
     pos = torch.tensor([[0.9, 0.0, 0.0], [0.95, 0.0, 0.0], [1.05, 0.0, 0.0], [0.92, 0.31, 0.0]])
     voxels, inverse = F.voxelize(pos, size=0.1, reduce="grid", return_inverse=True)
     assert voxels[inverse].tolist() == [[0, 0, 0], [1, 0, 0], [2, 0, 0], [1, 3, 0]]
+
+
+@pytest.mark.parametrize(
+    "method",
+    [
+        pytest.param("grid", id="grid"),
+        pytest.param("fnv", id="fnv"),
+    ],
+)
+def test_voxelize_counts_the_cells_from_the_lowest_occupied_one(method: VoxelMethod) -> None:
+    """`floor(-2.24 / 0.02) * 0.02` is -2.26 in float64: the grid starts a whole cell below the minimum."""
+    pos = torch.tensor([[-2.24, 0.0, 0.0], [-2.23, 0.0, 0.0], [-2.21, 0.0, 0.0]], dtype=torch.float64)
+    voxels, inverse = F.voxelize(pos, size=0.02, reduce="grid", method=method, return_inverse=True)
+    assert voxels[inverse].tolist() == [[0, 0, 0], [0, 0, 0], [1, 0, 0]]
+
+
+@pytest.mark.parametrize(
+    "method, voxels, inverse",
+    [
+        pytest.param("grid", [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]], [3, 2, 1, 0], id="grid"),
+        pytest.param("fnv", [[1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, 0]], [2, 1, 0, 3], id="fnv"),
+    ],
+)
+def test_voxelize_method_orders_the_voxels(method: VoxelMethod, voxels: list, inverse: list) -> None:
+    """The `grid` method sorts the voxels with the first axis varying fastest, the `fnv` method by their hash."""
+    pos = torch.tensor([[0.0, 0.0, 1.0], [0.0, 1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 0.0]])
+    result, result_inverse = F.voxelize(pos, size=1.0, reduce="grid", method=method, return_inverse=True)
+    assert result.tolist() == voxels
+    assert result_inverse.tolist() == inverse
+
+
+def test_voxelize_positions_without_an_axis_dimension() -> None:
+    voxels, inverse = F.voxelize(torch.tensor([0.1, 0.2, 0.3, 0.9]), size=0.25, reduce="grid", return_inverse=True)
+    assert voxels.tolist() == [0, 1, 3]
+    assert inverse.tolist() == [0, 0, 1, 2]
+
+
+def test_voxelize_integer_positions_with_a_fractional_size() -> None:
+    voxels, inverse = F.voxelize(torch.arange(7).unsqueeze(1), size=2.5, reduce="grid", return_inverse=True)
+    assert voxels.tolist() == [[0], [1], [2]]
+    assert inverse.tolist() == [0, 0, 0, 1, 1, 2, 2]
+
+
+def test_voxelize_half_precision_positions_get_the_cells_of_single_precision() -> None:
+    generator = torch.Generator().manual_seed(0)
+    pos = (torch.rand(1000, 3, generator=generator) * 4.0).half()
+    voxels, inverse = F.voxelize(pos, size=0.02, reduce="grid", return_inverse=True)
+    expected_voxels, expected_inverse = F.voxelize(pos.float(), size=0.02, reduce="grid", return_inverse=True)
+    assert torch.equal(voxels, expected_voxels)
+    assert torch.equal(inverse, expected_inverse)
+
+
+@pytest.mark.parametrize(
+    "device",
+    ["cpu", pytest.param("cuda", marks=pytest.mark.skipif(not _CUDA_AVAILABLE, reason="CUDA is not available"))],
+)
+@pytest.mark.parametrize(
+    "origin, method",
+    [
+        pytest.param("grid", "grid", id="origin-grid-method-grid"),
+        pytest.param("grid", "fnv", id="origin-grid-method-fnv"),
+        pytest.param("min", "grid", id="origin-min-method-grid"),
+        pytest.param("min", "fnv", id="origin-min-method-fnv"),
+    ],
+)
+def test_voxelize_gives_each_voxel_the_cell_of_its_points(
+    device: str,
+    origin: VoxelOrigin,
+    method: VoxelMethod,
+) -> None:
+    """Points on the boundaries of 0.02 cells and between them, on a line and in space, with the minimum at zero."""
+    k = torch.arange(100, dtype=torch.float32)
+    x = torch.cat([k, k + 0.5]) * 0.02
+    line = torch.stack([x, torch.zeros_like(x), torch.zeros_like(x)], dim=1)
+    pos = torch.cat([line, torch.stack([x, x.flip(0), x.roll(7)], dim=1)])
+    cells = torch.floor(pos / 0.02).long()
+
+    voxels, inverse = F.voxelize(
+        pos.to(device),
+        size=0.02,
+        reduce="grid",
+        origin=origin,
+        method=method,
+        return_inverse=True,
+    )
+    assert len(torch.unique(voxels, dim=0)) == len(voxels)
+    assert torch.equal(voxels[inverse].cpu(), cells)
+
+    transform = T.Voxelize(
+        pos_key="pos",
+        pos_reduce="first",
+        size=0.02,
+        origin=origin,
+        method=method,
+        dst_inverse_key="inverse",
+        dst_pos_grid_key="pos_grid",
+    )
+    data = transform({"pos": pos.to(device)})
+    assert len(torch.unique(data["pos_grid"], dim=0)) == len(data["pos_grid"])
+    assert torch.equal(data["pos_grid"][data["inverse"]].cpu(), cells)
+
+
+@pytest.mark.skipif(not _CUDA_AVAILABLE, reason="CUDA is not available")
+@pytest.mark.parametrize(
+    "origin, method",
+    [
+        pytest.param("grid", "grid", id="origin-grid-method-grid"),
+        pytest.param("grid", "fnv", id="origin-grid-method-fnv"),
+        pytest.param("min", "grid", id="origin-min-method-grid"),
+        pytest.param("min", "fnv", id="origin-min-method-fnv"),
+    ],
+)
+def test_voxelize_is_the_same_on_cuda_and_cpu(origin: VoxelOrigin, method: VoxelMethod) -> None:
+    """A lattice of 0.3 cells away from the origin: both devices put every point in the same voxel."""
+    k = torch.arange(100, dtype=torch.float32)
+    x = torch.cat([k, k + 0.5]) * 0.3
+    pos = torch.stack([x + 0.9, x.flip(0) + 3.3, x.roll(7) - 1.5], dim=1)
+    voxels, inverse = F.voxelize(pos, size=0.3, reduce="grid", origin=origin, method=method, return_inverse=True)
+    voxels_cuda, inverse_cuda = F.voxelize(
+        pos.cuda(),
+        size=0.3,
+        reduce="grid",
+        origin=origin,
+        method=method,
+        return_inverse=True,
+    )
+    assert torch.equal(voxels_cuda.cpu(), voxels)
+    assert torch.equal(inverse_cuda.cpu(), inverse)
 
 
 @pytest.mark.skipif(
@@ -515,10 +583,6 @@ def test_voxelize_origin_min_matches_grid_sampling() -> None:
     assert torch.equal(result["pos"], expected)
 
 
-@pytest.mark.skipif(
-    not _PYG_LIB_AVAILABLE,
-    reason="pyg-lib is not installed",
-)
 @pytest.mark.parametrize(
     "reduce",
     [
@@ -740,7 +804,6 @@ def test_divisible_pad_replicate_inverse() -> None:
     assert torch.equal(batch, padded_batch[inverse])
 
 
-@pytest.mark.skipif(not _PYG_LIB_AVAILABLE, reason="pyg-lib is not installed")
 def test_voxelize_keeps_float64_precision() -> None:
     generator = torch.Generator().manual_seed(0)
     offset = torch.tensor([650000.0, 6500000.0, 100.0], dtype=torch.float64)
@@ -762,7 +825,6 @@ def test_voxelize_empty_grid_positions_are_long() -> None:
     assert data["pos"].dtype == torch.float32
 
 
-@pytest.mark.skipif(not _PYG_LIB_AVAILABLE, reason="pyg-lib is not installed")
 def test_voxelize_accepts_pos_key_in_keys() -> None:
     generator = torch.Generator().manual_seed(0)
     data = {"pos": torch.rand(100, 3, generator=generator) * 3, "x": torch.rand(100, 3, generator=generator)}
@@ -785,7 +847,6 @@ def test_divisible_pad_random_fill_draws_on_the_generator_device() -> None:
     assert padded_batch.tolist() == [0, 0, 0, 0, 1, 1, 1, 1]
 
 
-@pytest.mark.skipif(not _PYG_LIB_AVAILABLE, reason="pyg-lib is not installed")
 def test_voxelize_random_first_draws_on_the_generator_device() -> None:
     transform = T.Voxelize(pos_key="pos", pos_reduce="first", size=1.0, random_first=True, seed=0)
     transform.R = Mock(spec=torch.Generator)

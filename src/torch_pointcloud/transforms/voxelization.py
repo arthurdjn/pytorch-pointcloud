@@ -4,11 +4,9 @@ from typing import Any, Dict, Literal, Optional, Sequence, Tuple, Union, get_arg
 
 import torch
 from torch import Tensor
-from torch_geometric.nn.pool import voxel_grid
-from torch_geometric.nn.pool.consecutive import consecutive_cluster
 from torch_geometric.utils import scatter
 
-from torch_pointcloud.ops.voxelization import dynamic_voxelize, first_permutation, hard_voxelize, voxel_grid_fnv
+from torch_pointcloud.ops.voxelization import dynamic_voxelize, first_permutation, fnv_hash, hard_voxelize
 from torch_pointcloud.utils.conversion import ensure_tuple, ensure_tuple_size
 from torch_pointcloud.utils.data import DataKeys
 from torch_pointcloud.utils.random import Randomizable, generator_device
@@ -500,27 +498,42 @@ class DynamicVoxelize(DictTransform):
         return d
 
 
-def _voxel_cluster(pos: Tensor, size: float, origin: VoxelOrigin, method: VoxelMethod) -> Tuple[Tensor, Tensor]:
-    """Return the consecutive voxel index of every point and the start of the grid."""
-    start = pos.min(dim=0).values
-    if origin == "grid":
-        grid_start = torch.floor(start / size) * size
-        # Rounded in float, the start can land above the minimum, which then lies in the cell below.
-        start = torch.where(grid_start > start, grid_start - size, grid_start)
+def _grid_cells(pos: Tensor, size: float, origin: VoxelOrigin) -> Tensor:
+    """Return the integer grid cell of every point, counted from the lowest occupied cell of each axis."""
+    # Half-precision positions would round points into the neighbouring cell.
+    pos = pos.to(torch.promote_types(pos.dtype, torch.float32))
+    # Dividing by a tensor gives the same cells on every device: by a Python number, CUDA multiplies by the inverse.
+    step = torch.as_tensor(size, dtype=pos.dtype, device=pos.device)
+    lowest = pos.min(dim=0).values
+    if origin == "min":
+        return torch.floor((pos - lowest) / step).long()
 
+    grid_start = torch.floor(lowest / step) * step
+    # Rounded in float, the start can land above the minimum, which then lies in the cell below.
+    start = torch.where(grid_start > lowest, grid_start - step, grid_start)
+    cells = torch.floor((pos - start) / step).long()
+    # A cell index never decreases with the position: the cell of the minimum is the lowest occupied one. It is above
+    # zero only when the start, rounded in float, lies a whole cell below the minimum.
+    lowest_cell = torch.floor((lowest - start) / step).long()
+    if lowest_cell.any():
+        cells -= lowest_cell
+    return cells
+
+
+def _voxel_cluster(cells: Tensor, method: VoxelMethod) -> Tensor:
+    """Return the consecutive voxel index of every point: the points of one grid cell share a voxel."""
+    # Positions without an axis dimension have one coordinate per point.
+    cells = cells.reshape(cells.shape[0], -1)
     if method == "fnv":
-        # FNV-1a hashing reproduces the voxel order of hash-based reference pipelines.
-        cluster = voxel_grid_fnv(pos, size=size, start=start)
+        # FNV hashing reproduces the voxel order of hash-based reference pipelines.
+        key = fnv_hash(cells)
     else:
-        cluster = voxel_grid(pos, size=size, start=start)
-    cluster, _ = consecutive_cluster(cluster)
-    return cluster, start
-
-
-def _grid_coordinates(pos: Tensor, start: Tensor, size: float) -> Tensor:
-    """Return the integer voxel coordinates of one point per voxel, shifted to start at zero."""
-    grid = torch.floor((pos - start) / size).long()
-    return grid - grid.min(dim=0).values
+        # Linear index of the cell, the first axis varying fastest.
+        extent = cells.max(dim=0).values + 1
+        key = cells[:, 0] if cells.shape[1] > 0 else cells.new_zeros(cells.shape[0])
+        for axis, radix in enumerate(extent[:-1].cumprod(0), start=1):
+            key = torch.addcmul(key, cells[:, axis], radix)
+    return torch.unique(key, return_inverse=True)[1]
 
 
 def _reduce_voxels(tensor: Tensor, reduce: str, cluster: Tensor, perm: Tensor) -> Tensor:
@@ -594,10 +607,10 @@ def voxelize(
         >>> import torch
         >>> import torch_pointcloud.transforms.functional as F
         >>> pos = torch.tensor([[0.1], [0.2], [0.3]])
-        >>> F.voxelize(pos, size=0.25, return_inverse=True)  # doctest: +SKIP
+        >>> F.voxelize(pos, size=0.25, return_inverse=True)
         (tensor([[0.1500],
                 [0.3000]]), tensor([0, 0, 1]))
-        >>> F.voxelize(pos, size=0.25, origin="min", return_inverse=True)  # doctest: +SKIP
+        >>> F.voxelize(pos, size=0.25, origin="min", return_inverse=True)
         (tensor([[0.2000]]), tensor([0, 0, 0]))
 
         ```
@@ -618,10 +631,11 @@ def voxelize(
         voxels = pos.new_empty(pos.shape, dtype=torch.long) if reduce == "grid" else pos
         inverse = torch.empty(0, dtype=torch.long, device=pos.device)
     else:
-        inverse, start = _voxel_cluster(pos, size, origin, method)
+        cells = _grid_cells(pos, size, origin)
+        inverse = _voxel_cluster(cells, method)
         perm = first_permutation(inverse)
         if reduce == "grid":
-            voxels = _grid_coordinates(pos[perm], start, size)
+            voxels = cells.index_select(0, perm)
         else:
             voxels = _reduce_voxels(pos, reduce, inverse, perm)
 
@@ -763,7 +777,8 @@ class Voxelize(DictTransform, Randomizable):
                 data[self.dst_pos_grid_key] = torch.empty(0, pos.shape[-1], dtype=torch.long, device=pos.device)
             return data
 
-        cluster, start = _voxel_cluster(pos, self.size, self.origin, self.method)
+        cells = _grid_cells(pos, self.size, self.origin)
+        cluster = _voxel_cluster(cells, self.method)
         num_clusters = int(cluster.max().item()) + 1
 
         if self.random_first:
@@ -771,7 +786,7 @@ class Voxelize(DictTransform, Randomizable):
         else:
             perm = first_permutation(cluster, num_clusters=num_clusters)
 
-        pos_grid = _grid_coordinates(pos[perm], start, self.size)
+        pos_grid = cells.index_select(0, perm)
         data[self.pos_key] = (
             pos_grid if self.pos_reduce == "grid" else _reduce_voxels(pos, self.pos_reduce, cluster, perm)
         )
