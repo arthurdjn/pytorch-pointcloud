@@ -46,7 +46,7 @@ class SPFormerLoss(nn.Module):
     The mask and score terms are averaged over the scenes of the batch, except the last layer's dice term, which is
     summed over them. `loss` sums the terms of every layer, while the returned `class_loss`, `mask_loss`, `dice_loss`
     and `score_loss` are the last layer's (detached). Ground truth is read from the batch at the resolution of
-    `output["superpoint"]`: the instance id and the class of every point (`ignore_index` for no instance class).
+    `output["superpoint_index"]`: the instance id and the class of every point (`ignore_index` for no instance class).
 
     Args:
         num_classes: Number of instance classes.
@@ -62,6 +62,29 @@ class SPFormerLoss(nn.Module):
         ignore_index: Class of the points that belong to no instance class.
         instance_key: Batch key of the per-point instance ids.
         label_key: Batch key of the per-point classes.
+
+    Shape:
+        - output: the model's `SPFormerOutput` for $B$ scenes, $Q$ queries, $S$ superpoints and $N$ points
+        - data: instance ids $(N,)$ and classes $(N,)$ under `instance_key` and `label_key`
+        - loss: a dict of scalars, `loss` and the last layer's `class_loss`, `mask_loss`, `dice_loss`, `score_loss`
+
+    Example:
+        ```pycon
+        >>> import torch
+        >>> from torch_pointcloud.losses import SPFormerLoss
+        >>> output = {
+        ...     "class_logits": torch.randn(1, 4, 3),
+        ...     "scores": torch.rand(1, 4),
+        ...     "mask_logits": torch.randn(4, 3),
+        ...     "superpoint_index": torch.tensor([0, 0, 1, 1, 2, 2]),
+        ...     "superpoint_batch": torch.zeros(3, dtype=torch.long),
+        ...     "aux_outputs": [],
+        ... }
+        >>> data = {"instance": torch.tensor([0, 0, 1, 1, -1, -1]), "segment": torch.tensor([1, 1, 0, 0, -1, -1])}
+        >>> sorted(SPFormerLoss(num_classes=2)(output, data))
+        ['class_loss', 'dice_loss', 'loss', 'mask_loss', 'score_loss']
+
+        ```
     """
 
     class_weights: Tensor
@@ -104,18 +127,27 @@ class SPFormerLoss(nn.Module):
         masks, labels, batch = superpoint_instance_masks(
             data[self.instance_key],
             data[self.label_key],
-            output["superpoint"],
+            output["superpoint_index"],
             output["superpoint_batch"],
             ignore_index=self.ignore_index,
         )
         num_scenes = output["class_logits"].shape[0]
         sizes = torch.bincount(output["superpoint_batch"], minlength=num_scenes).tolist()
         counts = torch.bincount(batch, minlength=num_scenes).tolist()
-        targets = self._scene_targets(masks, labels, sizes, counts)
-        layers: List["SPFormerPrediction"] = [*output["aux_outputs"], output]
+        # Half precision under autocast: the matching cost and the terms run in the precision of the criterion.
+        dtype = self.class_weights.dtype
+        targets = self._scene_targets(masks.to(dtype), labels.long(), sizes, counts)
+        layers: List["SPFormerPrediction"] = [
+            {
+                "class_logits": layer["class_logits"].to(dtype),
+                "scores": layer["scores"].to(dtype),
+                "mask_logits": layer["mask_logits"].to(dtype),
+            }
+            for layer in (*output["aux_outputs"], output)
+        ]
         matches = self._match(layers, targets)
 
-        total = output["class_logits"].new_zeros(())
+        total = layers[-1]["class_logits"].new_zeros(())
         for index, (layer, layer_matches) in enumerate(zip(layers, matches)):
             terms = self._layer_loss(layer, targets, layer_matches, sum_dice=index == len(layers) - 1)
             for value in terms.values():
@@ -134,7 +166,7 @@ class SPFormerLoss(nn.Module):
                 target = _SceneTarget(
                     scene,
                     slice(start, start + size),
-                    masks[first : first + count, start : start + size].float(),
+                    masks[first : first + count, start : start + size],
                     labels[first : first + count],
                 )
                 targets.append(target)
@@ -194,7 +226,7 @@ class SPFormerLoss(nn.Module):
         dice = class_logits.new_zeros(())
         score_loss = class_logits.new_zeros(())
         for target, (query, instance) in zip(targets, matches):
-            class_target[target.scene, query] = target.labels[instance].long()
+            class_target[target.scene, query] = target.labels[instance]
             matched, matched_masks = mask_logits[:, target.superpoints][query], target.masks[instance]
             mask_loss = mask_loss + F.binary_cross_entropy_with_logits(matched, matched_masks)
             dice = dice + dice_loss(matched, matched_masks).mean()

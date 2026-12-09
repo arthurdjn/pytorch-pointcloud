@@ -155,6 +155,7 @@ def pairwise_dice_loss(logits: Tensor, targets: Tensor, *, smooth: float = 1.0) 
         ```
     """
     prob = logits.sigmoid()
+    targets = targets.to(prob.dtype)
     numerator = 2 * prob @ targets.T
     denominator = prob.sum(dim=-1)[:, None] + targets.sum(dim=-1)[None, :]
     return 1 - (numerator + smooth) / (denominator + smooth)
@@ -189,6 +190,7 @@ def pairwise_binary_cross_entropy_with_logits(logits: Tensor, targets: Tensor) -
 
         ```
     """
+    targets = targets.to(logits.dtype)
     positive = F.binary_cross_entropy_with_logits(logits, logits.new_ones(()).expand_as(logits), reduction="none")
     negative = F.binary_cross_entropy_with_logits(logits, logits.new_zeros(()).expand_as(logits), reduction="none")
     return (positive @ targets.T + negative @ (1 - targets).T) / logits.shape[-1]
@@ -241,7 +243,7 @@ def mask_matching_cost(
         ```
     """
     return (
-        -class_weight * class_prob[:, target_labels]
+        -class_weight * class_prob[:, target_labels.long()]
         + mask_weight * pairwise_binary_cross_entropy_with_logits(mask_logits, target_masks)
         + dice_weight * pairwise_dice_loss(mask_logits, target_masks)
     )

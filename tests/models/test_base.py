@@ -118,6 +118,9 @@ def test_instance_segmentation_reset_classifier_raises_by_default() -> None:
     with pytest.raises(NotImplementedError, match="reset_classifier"):
         model.reset_classifier(2)
 
+    with pytest.raises(ValueError, match="forward_features"):
+        MinimalInstanceSegmentation(in_channels=3, num_classes=0)
+
 
 @pytest.mark.parametrize(
     "model_cls",

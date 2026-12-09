@@ -72,11 +72,13 @@ def instance_matches(
 
     Args:
         preds: Packed predictions (one `decode` output), `{"mask_index", "labels", "scores", "batch"}` with an
-            optional `ignore_mask` (see `InstanceSegmentation3D`).
+            optional `ignore_mask` (see `InstanceSegmentation3D`). Each (instance, point) pair is listed once: a
+            repeated pair counts its point twice.
         gt_instance: Per-point ground-truth instance ids, shape $(N,)$; negative marks no instance.
         gt_label: Per-point semantic labels in the instance-class space, shape $(N,)$.
         *args: Ground truth of the deprecated call `instance_matches(pred_masks, pred_labels, pred_scores,
-            gt_instance, gt_label)` with dense $(K, N)$ boolean masks of one scene, accepted with a `FutureWarning`.
+            gt_instance, gt_label)` with dense $(K, N)$ boolean masks of one scene, which still works with a
+            `FutureWarning` and will be removed in a future release.
         batch: Per-point scene index of a packed batch, shape $(N,)$. `None` scores the points as one scene.
         ignore_index: Semantic label marking void points.
 
@@ -84,6 +86,8 @@ def instance_matches(
         The `InstanceMatches` record of the predictions left after `ignore_mask`, as CPU tensors.
 
     Raises:
+        TypeError: If more than three tensors are passed by position with a `decode` output (`batch` and
+            `ignore_index` are keyword-only).
         ValueError: If a mask covers a point outside the scene of its instance.
 
     Shape:
@@ -104,12 +108,19 @@ def instance_matches(
     """
     if isinstance(preds, Tensor):
         warnings.warn(
-            "`instance_matches(pred_masks, pred_labels, pred_scores, gt_instance, gt_label)` is deprecated; pass "
-            "the `decode` output instead, e.g. `instance_matches({'mask_index': pred_masks.nonzero().t(), 'labels': "
-            "pred_labels, 'scores': pred_scores, 'batch': torch.zeros_like(pred_labels)}, gt_instance, gt_label)`.",
+            "`instance_matches(pred_masks, pred_labels, pred_scores, gt_instance, gt_label)` is deprecated and will be "
+            "removed in a future release; pass the `decode` output instead, e.g. `instance_matches({'mask_index': "
+            "pred_masks.nonzero().t(), 'labels': pred_labels, 'scores': pred_scores, 'batch': "
+            "torch.zeros_like(pred_labels)}, gt_instance, gt_label)`.",
             FutureWarning,
             stacklevel=2,
         )
+        if len(args) != 2:
+            raise TypeError(
+                "The deprecated call is `instance_matches(pred_masks, pred_labels, pred_scores, gt_instance, "
+                f"gt_label)`, got {3 + len(args)} positional arguments."
+            )
+
         pred_labels, pred_scores = gt_instance, gt_label
         gt_instance, gt_label = args
         preds = {
@@ -118,6 +129,11 @@ def instance_matches(
             "scores": pred_scores,
             "batch": torch.zeros_like(pred_labels),
         }
+    elif args:
+        raise TypeError(
+            f"`instance_matches(preds, gt_instance, gt_label)` got {len(args)} more positional argument(s); pass "
+            "`batch` and `ignore_index` by keyword."
+        )
 
     gt_instance = gt_instance.long()
     gt_label = gt_label.long()
