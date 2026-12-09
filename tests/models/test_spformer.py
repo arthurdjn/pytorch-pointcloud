@@ -221,6 +221,28 @@ def test_decode_equals_the_scene_by_scene_decoding() -> None:
 
 
 @_REQUIRES_SPCONV
+def test_decode_scores_half_precision_masks_in_single_precision() -> None:
+    """One query over 600 superpoints of logit 1 scores sigmoid(1): a half-precision sum misses the fourth decimal."""
+    model = _model(num_instances=1)
+    class_logits = torch.full((1, 4, 4), -30.0, dtype=torch.float16)
+    class_logits[0, 0, 0] = 30.0
+    mask_logits = torch.full((4, 600), -10.0, dtype=torch.float16)
+    mask_logits[0] = 1.0
+    output: SPFormerOutput = {
+        "class_logits": class_logits,
+        "scores": torch.ones(1, 4, dtype=torch.float16),
+        "mask_logits": mask_logits,
+        "superpoint_index": torch.arange(600),
+        "superpoint_batch": torch.zeros(600, dtype=torch.long),
+        "aux_outputs": [],
+    }
+    instances = model.decode(output)
+    assert instances["labels"].tolist() == [0]
+    assert instances["mask_index"].shape == (2, 600)
+    assert instances["scores"].item() == pytest.approx(torch.tensor(1.0).sigmoid().item(), abs=5e-5)
+
+
+@_REQUIRES_SPCONV
 def test_reset_classifier_rebuilds_the_class_head_only() -> None:
     model = _model()
     mask_proj = model.head.mask_proj

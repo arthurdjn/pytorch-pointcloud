@@ -389,7 +389,9 @@ class SPFormerInstanceSegmentation(InstanceSegmentationModel):
         # Row s holds the mask logits of the pairs kept in the scene of superpoint s.
         mask_logits = output["mask_logits"].t().gather(1, query[superpoint_batch])  # (S, K)
         mask = mask_logits > 0
-        mask_score = scatter(mask_logits.sigmoid() * mask, superpoint_batch, dim=0, dim_size=num_scenes, reduce="sum")
+        # Summed over a scene in half precision, the mean mask probability is wrong from its third decimal.
+        mask_prob = mask_logits.to(torch.promote_types(mask_logits.dtype, torch.float32)).sigmoid() * mask
+        mask_score = scatter(mask_prob, superpoint_batch, dim=0, dim_size=num_scenes, reduce="sum")
         mask_size = scatter(mask.long(), superpoint_batch, dim=0, dim_size=num_scenes, reduce="sum")
         column, kept = mask.nonzero(as_tuple=True)
         instance = superpoint_batch[column] * num_kept + kept
