@@ -114,6 +114,7 @@ def _brute_force_matches(
     record["pred_scores"] = pred_scores.tolist()
     record["gt_labels"] = gt_labels
     record["gt_counts"] = [len(points[key]) for key in keys]
+    record["gt_batch"] = [scene for scene, _ in keys]
     return record
 
 
@@ -413,16 +414,89 @@ def test_instance_precision_and_recall_leave_out_an_iou_equal_to_the_threshold()
     assert instance_f1_score(matches, iou_threshold=0.75) == 0.0
 
 
-def test_instance_recall_counts_each_instance_once() -> None:
-    """Three copies of one of two trees: every copy is a true positive, the tree is matched once."""
+def test_instance_precision_counts_a_duplicated_prediction_once() -> None:
+    """Three copies of one of two trees: one true positive, two false positives, one tree missed."""
     gt_instance = torch.tensor([0, 0, 0, 0, 1, 1, 1, 1])
     masks = torch.stack([_mask(8, [0, 1, 2, 3])] * 3)
     match = instance_matches(
         _preds(masks, torch.zeros(3, dtype=torch.long), torch.ones(3)), gt_instance, torch.zeros(8)
     )
-    assert instance_precision([match]) == 1.0
+    assert instance_precision([match]) == pytest.approx(1 / 3)
     assert instance_recall([match]) == 0.5
-    assert instance_f1_score([match]) == pytest.approx(2 / 3)
+    assert instance_f1_score([match]) == pytest.approx(0.4)
+
+
+def test_instance_precision_matches_a_prediction_to_one_instance() -> None:
+    """One prediction over two trees passes a threshold of 0.25 with both and matches the larger overlap only."""
+    gt_instance = torch.tensor([0, 0, 0, 1, 1, 1, 1, 2, 2, 2])
+    masks = torch.stack([_mask(10, [0, 1, 2, 3, 4, 5, 6]), _mask(10, [7, 8]), _mask(10, [9])])
+    match = instance_matches(
+        _preds(masks, torch.zeros(3, dtype=torch.long), torch.ones(3)), gt_instance, torch.zeros(10)
+    )
+    # matches: the wide prediction with tree 1 (IoU 4/7) and the two-point prediction with tree 2 (IoU 2/3)
+    assert instance_precision([match], iou_threshold=0.25) == pytest.approx(2 / 3)
+    assert instance_recall([match], iou_threshold=0.25) == pytest.approx(2 / 3)
+    assert instance_f1_score([match], iou_threshold=0.25) == pytest.approx(2 / 3)
+
+
+def _two_class_scene() -> InstanceMatches:
+    """Class 0 has two instances, one found and one found twice; class 1 has one instance and no prediction; class
+    2 has one prediction and no instance."""
+    gt_instance = torch.tensor([0, 0, 1, 1, 2, 2, -1, -1])
+    gt_label = torch.tensor([0, 0, 0, 0, 1, 1, 0, 0])
+    masks = torch.stack([_mask(8, [0, 1]), _mask(8, [2, 3]), _mask(8, [2, 3]), _mask(8, [6, 7])])
+    return instance_matches(_preds(masks, torch.tensor([0, 0, 0, 2]), torch.ones(4)), gt_instance, gt_label)
+
+
+def test_instance_precision_recall_and_f1_average_over_the_classes() -> None:
+    matches = [_two_class_scene()]
+    # per class: 2 matches of 3 predictions and 2 instances; 0 of 0 and 1; 0 of 1 and 0
+    assert instance_precision(matches) == 0.5
+    assert instance_recall(matches) == pytest.approx(2 / 3)
+    assert instance_f1_score(matches) == pytest.approx(4 / 7)
+    assert instance_precision(matches, average="macro") == pytest.approx((2 / 3 + 0.0) / 2)
+    assert instance_recall(matches, average="macro") == 0.5
+    assert instance_f1_score(matches, average="macro") == pytest.approx((4 / 5 + 0.0 + 0.0) / 3)
+    assert instance_precision(matches, average="none").tolist() == pytest.approx([2 / 3, 0.0, 0.0])
+    assert instance_recall(matches, average="none", zero_division=1.0).tolist() == pytest.approx([1.0, 0.0, 1.0])
+    names = ["tree", "shrub", "pole"]
+    assert instance_f1_score(matches, average="none", class_names=names) == pytest.approx(
+        {"tree": 0.8, "shrub": 0.0, "pole": 0.0}
+    )
+    assert instance_recall(matches, average="none", num_classes=4).shape == (4,)
+    with pytest.raises(ValueError, match="class_names"):
+        instance_precision(matches, num_classes=2, class_names=names)
+
+
+def test_instance_coverage_averages_over_the_classes() -> None:
+    matches = [_two_class_scene()]
+    assert instance_coverage(matches) == pytest.approx(2 / 3)
+    assert instance_coverage(matches, average="macro") == 0.5
+    assert instance_coverage(matches, average="none").tolist() == pytest.approx([1.0, 0.0, 0.0])
+    assert instance_coverage(matches, average="none", class_names=["tree", "shrub", "pole"], zero_division=1.0) == {
+        "tree": 1.0,
+        "shrub": 0.0,
+        "pole": 1.0,
+    }
+
+
+@pytest.mark.parametrize("weighted", [pytest.param(False, id="unweighted"), pytest.param(True, id="weighted")])
+def test_instance_metrics_do_not_depend_on_the_batching(weighted: bool) -> None:
+    """Two scenes scored as one record each and as one packed batch."""
+    gt_instance = torch.tensor([0, 0, 0, 0, 1, 1, 0, 0, 0, 1, 1, 2])
+    batch = torch.tensor([0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1])
+    masks = torch.stack([_mask(12, [0, 1, 2]), _mask(12, [6, 7, 8, 9])])
+    labels, scores, pred_batch = torch.zeros(2, dtype=torch.long), torch.ones(2), torch.tensor([0, 1])
+    packed = [instance_matches(_preds(masks, labels, scores, pred_batch), gt_instance, torch.zeros(12), batch=batch)]
+    scenes = [
+        instance_matches(_preds(masks[:1, :6], labels[:1], scores[:1]), gt_instance[:6], torch.zeros(6)),
+        instance_matches(_preds(masks[1:, 6:], labels[1:], scores[1:]), gt_instance[6:], torch.zeros(6)),
+    ]
+    assert packed[0]["gt_batch"].tolist() == [0, 0, 1, 1, 1]
+    assert instance_coverage(packed, weighted=weighted) == pytest.approx(instance_coverage(scenes, weighted=weighted))
+    assert instance_coverage(packed) == pytest.approx(((3 / 4 + 0.0) / 2 + (3 / 4 + 1 / 5 + 0.0) / 3) / 2)
+    for metric in (instance_precision, instance_recall, instance_f1_score):
+        assert metric(packed) == metric(scenes)
 
 
 def test_instance_coverage_averages_the_best_iou_per_scene() -> None:
