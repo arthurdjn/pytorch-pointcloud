@@ -8,8 +8,8 @@ from torch_geometric.transforms import GridSampling
 
 import torch_pointcloud.transforms as T
 import torch_pointcloud.transforms.functional as F
-from torch_pointcloud.transforms.voxelization import VoxelOrigin, VoxelPosReduce
-from torch_pointcloud.utils.imports import _PYG_LIB_AVAILABLE, _SPCONV_AVAILABLE
+from torch_pointcloud.transforms.voxelization import VoxelMethod, VoxelOrigin, VoxelPosReduce
+from torch_pointcloud.utils.imports import _CUDA_AVAILABLE, _PYG_LIB_AVAILABLE, _SPCONV_AVAILABLE
 
 
 @pytest.mark.skipif(
@@ -499,6 +499,68 @@ def test_voxelize_grid_origin_starts_at_or_below_the_minimum() -> None:
     pos = torch.tensor([[0.9, 0.0, 0.0], [0.95, 0.0, 0.0], [1.05, 0.0, 0.0], [0.92, 0.31, 0.0]])
     voxels, inverse = F.voxelize(pos, size=0.1, reduce="grid", return_inverse=True)
     assert voxels[inverse].tolist() == [[0, 0, 0], [1, 0, 0], [2, 0, 0], [1, 3, 0]]
+
+
+@pytest.mark.parametrize(
+    "device",
+    ["cpu", pytest.param("cuda", marks=pytest.mark.skipif(not _CUDA_AVAILABLE, reason="CUDA is not available"))],
+)
+@pytest.mark.parametrize("origin", ["grid", "min"])
+@pytest.mark.parametrize("method", ["grid", "fnv"])
+def test_voxelize_gives_each_voxel_the_cell_of_its_points(
+    device: str, origin: VoxelOrigin, method: VoxelMethod
+) -> None:
+    """Points on the boundaries of 0.02 cells and between them, on a line and in space, with the minimum at zero."""
+    k = torch.arange(100, dtype=torch.float32)
+    x = torch.cat([k, k + 0.5]) * 0.02
+    line = torch.stack([x, torch.zeros_like(x), torch.zeros_like(x)], dim=1)
+    pos = torch.cat([line, torch.stack([x, x.flip(0), x.roll(7)], dim=1)])
+    cells = torch.floor(pos / 0.02).long()
+
+    voxels, inverse = F.voxelize(
+        pos.to(device),
+        size=0.02,
+        reduce="grid",
+        origin=origin,
+        method=method,
+        return_inverse=True,
+    )
+    assert len(torch.unique(voxels, dim=0)) == len(voxels)
+    assert torch.equal(voxels[inverse].cpu(), cells)
+
+    transform = T.Voxelize(
+        pos_key="pos",
+        pos_reduce="first",
+        size=0.02,
+        origin=origin,
+        method=method,
+        dst_inverse_key="inverse",
+        dst_pos_grid_key="pos_grid",
+    )
+    data = transform({"pos": pos.to(device)})
+    assert len(torch.unique(data["pos_grid"], dim=0)) == len(data["pos_grid"])
+    assert torch.equal(data["pos_grid"][data["inverse"]].cpu(), cells)
+
+
+@pytest.mark.skipif(not _CUDA_AVAILABLE, reason="CUDA is not available")
+@pytest.mark.parametrize("origin", ["grid", "min"])
+@pytest.mark.parametrize("method", ["grid", "fnv"])
+def test_voxelize_is_the_same_on_cuda_and_cpu(origin: VoxelOrigin, method: VoxelMethod) -> None:
+    """A lattice of 0.3 cells away from the origin: both devices put every point in the same voxel."""
+    k = torch.arange(100, dtype=torch.float32)
+    x = torch.cat([k, k + 0.5]) * 0.3
+    pos = torch.stack([x + 0.9, x.flip(0) + 3.3, x.roll(7) - 1.5], dim=1)
+    voxels, inverse = F.voxelize(pos, size=0.3, reduce="grid", origin=origin, method=method, return_inverse=True)
+    voxels_cuda, inverse_cuda = F.voxelize(
+        pos.cuda(),
+        size=0.3,
+        reduce="grid",
+        origin=origin,
+        method=method,
+        return_inverse=True,
+    )
+    assert torch.equal(voxels_cuda.cpu(), voxels)
+    assert torch.equal(inverse_cuda.cpu(), inverse)
 
 
 @pytest.mark.skipif(
