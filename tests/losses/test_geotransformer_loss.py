@@ -72,3 +72,11 @@ def test_geotransformer_coarse_loss_reads_source_then_reference_correspondences(
     output["gt_node_corr_indices"] = torch.tensor([[0, 0], [1, 1]])
     swapped = criterion.coarse_loss(output)  # type: ignore[arg-type]
     assert matched < swapped
+
+
+def test_geotransformer_coarse_loss_has_a_finite_gradient_for_identical_features() -> None:
+    output = _output()
+    output["ref_feats_c"].requires_grad_(True)
+    GeoTransformerLoss(positive_radius=0.05).coarse_loss(output).backward()  # type: ignore[arg-type]
+    grad = output["ref_feats_c"].grad
+    assert grad is not None and torch.isfinite(grad).all()

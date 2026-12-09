@@ -42,6 +42,23 @@ class GeoTransformerLoss(nn.Module):
         positive_overlap: Minimum ground-truth patch overlap of a positive superpoint pair.
         weight_coarse: Weight of the coarse matching loss.
         weight_fine: Weight of the fine matching loss.
+
+    Example:
+        ```python
+        import torch
+        from torch_pointcloud.losses import GeoTransformerLoss
+        from torch_pointcloud.models import create_model
+        from torch_pointcloud.utils.data import DataKeys
+
+        model = create_model("geotransformer.3dmatch.zheng-qin", task="registration").train()
+        criterion = GeoTransformerLoss(positive_radius=0.05)
+        pos = torch.rand(5000, 3)
+        batch = torch.zeros(5000, dtype=torch.long)
+        data = {DataKeys.TRANSFORM: torch.eye(4).unsqueeze(0)}
+        output = model(None, pos, batch, None, pos, batch, transform=data[DataKeys.TRANSFORM])
+        losses = criterion(output, data)
+        losses["loss"].backward()
+        ```
     """
 
     def __init__(
@@ -77,7 +94,8 @@ class GeoTransformerLoss(nn.Module):
             gt_indices = output["gt_node_corr_indices"][gt_batch == b]
             gt_overlaps = output["gt_node_corr_overlaps"][gt_batch == b]
 
-            distances = torch.sqrt(pairwise_squared_distance(ref_feats, src_feats, normalized=True))
+            squared_distances = pairwise_squared_distance(ref_feats, src_feats, normalized=True)
+            distances = torch.sqrt(squared_distances.clamp(min=1e-12))  # the square root has no gradient at 0
             overlaps = torch.zeros_like(distances)
             overlaps[gt_indices[:, 1], gt_indices[:, 0]] = gt_overlaps
             positive_mask = overlaps > self.positive_overlap
