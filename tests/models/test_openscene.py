@@ -1,4 +1,4 @@
-from typing import Any, Dict
+from typing import Any, Callable, Dict
 
 import pytest
 import torch
@@ -7,9 +7,8 @@ from torch import Tensor, nn
 from torch_pointcloud.models import model_info
 from torch_pointcloud.models.openscene import OpenSceneOpenVocabularySegmentation
 from torch_pointcloud.utils.data import DataKeys
-from torch_pointcloud.utils.imports import _CUDA_AVAILABLE, _PYG_LIB_AVAILABLE, _SPCONV_AVAILABLE
+from torch_pointcloud.utils.imports import _PYG_LIB_AVAILABLE, _SPCONV_AVAILABLE
 
-_REQUIRES_CUDA = pytest.mark.skipif(not _CUDA_AVAILABLE, reason="CUDA is not available")
 _REQUIRES_SPCONV = pytest.mark.skipif(not _SPCONV_AVAILABLE, reason="spconv is not installed")
 _REQUIRES_PYG_LIB = pytest.mark.skipif(not _PYG_LIB_AVAILABLE, reason="pyg-lib is not installed")
 
@@ -28,16 +27,12 @@ def data() -> Dict[str, Tensor]:
     pos_grid = torch.stack([flat // 64**2, (flat // 64) % 64, flat % 64], dim=1)
     x = torch.randn(int(lengths.sum()), 3)
     batch = torch.repeat_interleave(torch.arange(len(lengths)), lengths)
-    return dict(
-        x=x.cuda(),
-        pos_grid=pos_grid.cuda(),
-        batch=batch.cuda(),
-    )
+    return dict(x=x, pos_grid=pos_grid, batch=batch)
 
 
 @pytest.fixture
-def model() -> OpenSceneOpenVocabularySegmentation:
-    return OpenSceneOpenVocabularySegmentation(
+def model(spconv_to_device: Callable[[nn.Module, str], None]) -> OpenSceneOpenVocabularySegmentation:
+    model = OpenSceneOpenVocabularySegmentation(
         in_channels=3,
         embed_dim=32,
         stem_channels=8,
@@ -49,27 +44,25 @@ def model() -> OpenSceneOpenVocabularySegmentation:
         kernel_size=3,
         spatial_padding=64,
     )
+    spconv_to_device(model, "cpu")
+    return model
 
 
-@_REQUIRES_CUDA
 @_REQUIRES_SPCONV
 def test_openscene_forward_returns_unit_embeddings(
     model: OpenSceneOpenVocabularySegmentation, data: Dict[str, Tensor]
 ) -> None:
-    model.cuda()
     embeddings = model(data["x"], data["pos_grid"], data["batch"])
     assert embeddings.shape == (data["pos_grid"].shape[0], model.embed_dim)
-    assert torch.allclose(embeddings.norm(dim=1), torch.ones(embeddings.shape[0], device="cuda"), atol=1e-5)
+    assert torch.allclose(embeddings.norm(dim=1), torch.ones(embeddings.shape[0]), atol=1e-5)
 
 
-@_REQUIRES_CUDA
 @_REQUIRES_SPCONV
 def test_openscene_forward_without_features_feeds_ones(
     model: OpenSceneOpenVocabularySegmentation, data: Dict[str, Tensor]
 ) -> None:
-    model.cuda()
     model.eval()
-    ones = torch.ones(data["pos_grid"].shape[0], model.in_channels, device="cuda")
+    ones = torch.ones(data["pos_grid"].shape[0], model.in_channels)
     with torch.no_grad():
         from_none = model(None, data["pos_grid"], data["batch"])
         from_ones = model(ones, data["pos_grid"], data["batch"])
@@ -85,12 +78,10 @@ def test_openscene_stride_two_convolutions_keep_the_stage_width(model: OpenScene
         assert state[f"encoder.enc.{s}.block0.conv1.weight"].shape == (channels, 3, 3, 3, width)
 
 
-@_REQUIRES_CUDA
 @_REQUIRES_SPCONV
 def test_openscene_forward_features_decoder_head(
     model: OpenSceneOpenVocabularySegmentation, data: Dict[str, Tensor]
 ) -> None:
-    model.cuda()
     sparse_x, skips = model.forward_features(data["x"], data["pos_grid"], data["batch"], return_intermediates=True)
     assert len(skips) == 4
     assert [skip["x"].shape[1] for skip in skips] == [8, 8, 16, 32]
@@ -99,10 +90,8 @@ def test_openscene_forward_features_decoder_head(
     assert embeddings.shape == (data["pos_grid"].shape[0], model.embed_dim)
 
 
-@_REQUIRES_CUDA
 @_REQUIRES_SPCONV
 def test_openscene_forward_head_pre_logits(model: OpenSceneOpenVocabularySegmentation, data: Dict[str, Tensor]) -> None:
-    model.cuda()
     sparse_x, skips = model.forward_features(data["x"], data["pos_grid"], data["batch"], return_intermediates=True)
     sparse_x = model.forward_decoder(sparse_x, skips)
     feats = model.forward_head(sparse_x, pre_logits=True)
