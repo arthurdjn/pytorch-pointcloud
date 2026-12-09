@@ -59,11 +59,12 @@ class WeightsDict(TypedDict):
             (e.g. `{"OA": 88.20}`, `{"mIoU": 0.7604}`).
         classes: Label names in prediction-channel order, so `classes[i]` names class $i$ of the head.
         text_model: Hub id of the text encoder the embeddings of an open-vocabulary checkpoint are aligned with
-            (e.g. `openai/clip-vit-large-patch14-336`, read by `layers.CLIPTextEncoder`).
-        text_revision: Commit sha of `text_model` the checkpoint was scored with, passed as the `revision` of
-            `layers.CLIPTextEncoder`.
+            (e.g. `openai/clip-vit-large-patch14-336`, read by `layers.CLIPTextEncoder`, or
+            `google/siglip-base-patch16-224`, read by `layers.SigLIPTextEncoder`).
+        text_revision: Commit sha of `text_model` the checkpoint was scored with, passed as the `revision` of the
+            text encoder.
         prompt_template: Prompt an open-vocabulary checkpoint was scored with, `{}` standing for the class name
-            (e.g. `a {} in a scene`).
+            (e.g. `a {} in a scene`); a part segmentation checkpoint takes the part, then the object (`{} of a {}`).
         author: Tag identifying who trained the original checkpoint (e.g. `openpcdet`, `fair`).
         license: License of the weight file (e.g. `CC-BY-NC-4.0`), when the source repository declares one.
     """

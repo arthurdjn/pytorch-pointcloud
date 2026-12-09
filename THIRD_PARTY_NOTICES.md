@@ -30,6 +30,7 @@ neither are marked as such.
 | HuguesTHOMAS/KPConv-PyTorch                     | `hugues-thomas`  | MIT          | 4     | Copyright (c) 2019 HuguesTHOMAS                                                                                            |
 | ma-xu/pointMLP-pytorch                          | `xu-ma`          | Apache-2.0   | 4     | not stated upstream                                                                                                        |
 | Pointcept/Pointcept                             | `pointcept`      | MIT          | 5     | Copyright (c) 2023 Pointcept                                                                                               |
+| CVMI-Lab/PLA (branch `regionplc`)               | `cvmi-lab`       | Apache-2.0   | 4     | not stated upstream                                                                                                        |
 | octree-nn/octformer                             | `octree-nn`      | MIT          | 3     | Copyright (c) 2023 Peng-Shuai Wang                                                                                         |
 | yanx27/Pointnet_Pointnet2_pytorch               | `xu-yan`         | MIT          | 4     | Copyright (c) 2019 benny                                                                                                   |
 | facebookresearch/3detr                          | `fair`           | Apache-2.0   | 4     | Copyright (c) Facebook, Inc. and its affiliates                                                                            |
@@ -52,6 +53,7 @@ neither are marked as such.
 | aHapBean/PCP-MAE                                | `xiangdong-zhang` | MIT          | 5     | Copyright (c) 2024 Xiangdong Zhang                                                                                         |
 | karimknaebel/point2vec                          | `karim-knaebel`  | MIT          | 4     | Copyright (c) 2023 Karim Knaebel                                                                                           |
 | jiawei-ren/ModelNet-C                           | `jiawei-ren`     | Apache-2.0   | 1     | not stated upstream                                                                                                        |
+| ziqi-ma/Find3D                                  | `ziqi-ma`        | MIT          | 1     | Copyright (c) 2024 Ziqi Ma                                                                                                 |
 
 ## Training data
 
@@ -64,7 +66,7 @@ Licenses of the datasets the checkpoints were trained on.
 | ModelNet40                                      | academic research only                                    | 23          |
 | SemanticKITTI                                   | CC BY-NC-SA 4.0                                           | 23          |
 | ShapeNet, ShapeNetPart                          | non-commercial research and educational use               | 14          |
-| ScanNet                                         | terms of use, non-commercial research and educational use | 27          |
+| ScanNet                                         | terms of use, non-commercial research and educational use | 31          |
 | nuScenes                                        | CC BY-NC-SA 4.0                                           | 8           |
 | ScanNet++, ARKitScenes (joint training)         | non-commercial                                            | 4           |
 | Structured3D                                    | terms of use, non-commercial research and educational use | 3           |
@@ -73,6 +75,7 @@ Licenses of the datasets the checkpoints were trained on.
 | DALES                                           | CC BY 3.0, non-commercial                                 | 1           |
 | FRACTAL (IGN LiDAR HD)                          | Licence Ouverte 2.0 (Etalab-2.0)                          | 1           |
 | GridNet-HD                                      | CC BY 4.0                                                 | 1           |
+| Objaverse (Find3D data engine labels)           | ODC-By 1.0, per-object Creative Commons licenses          | 1           |
 | HM3D, ArkitScenes (self-supervised pretraining) | non-commercial                                            | 6           |
 
 ## Source code

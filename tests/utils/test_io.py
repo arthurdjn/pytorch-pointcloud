@@ -5,7 +5,15 @@ import pytest
 import torch
 from safetensors.torch import save_file
 
-from torch_pointcloud.utils.io import load_json, load_off, load_ply, load_safetensors, save_ply, save_safetensors
+from torch_pointcloud.utils.io import (
+    load_json,
+    load_off,
+    load_pcd,
+    load_ply,
+    load_safetensors,
+    save_ply,
+    save_safetensors,
+)
 
 OFF_CONTENT = """OFF
 # a full-line comment
@@ -181,3 +189,81 @@ def test_save_ply_rejects_whitespace_in_names(tmp_path: Path) -> None:
     vertex = np.array([(1.5,)], dtype=[("my field", "f4")])
     with pytest.raises(ValueError, match="whitespace"):
         save_ply(tmp_path / "cloud.ply", {"vertex": vertex})
+
+
+def _pcd_header(fields: str, size: str, kind: str, count: str, points: int, data: str) -> bytes:
+    lines = [
+        "# .PCD v0.7 - Point Cloud Data file format",
+        "VERSION 0.7",
+        f"FIELDS {fields}",
+        f"SIZE {size}",
+        f"TYPE {kind}",
+        f"COUNT {count}",
+        f"WIDTH {points}",
+        "HEIGHT 1",
+        "VIEWPOINT 0 0 0 1 0 0 0",
+        f"POINTS {points}",
+        f"DATA {data}",
+    ]
+    return ("\n".join(lines) + "\n").encode("ascii")
+
+
+def test_load_pcd_binary_with_packed_rgb(tmp_path: Path) -> None:
+    xyz = np.random.default_rng(0).standard_normal((5, 3)).astype(np.float32)
+    rgb = np.array([0x0000FF, 0x00FF00, 0xFF0000, 0x102030, 0], dtype=np.uint32)
+    body = np.concatenate([xyz, rgb.view(np.float32)[:, None]], axis=1).astype("<f4").tobytes()
+    path = tmp_path / "cloud.pcd"
+    path.write_bytes(_pcd_header("x y z rgb", "4 4 4 4", "F F F F", "1 1 1 1", 5, "binary") + body)
+    points = load_pcd(path)
+    assert points.dtype.names == ("x", "y", "z", "rgb")
+    assert np.array_equal(np.stack([points["x"], points["y"], points["z"]], axis=1), xyz)
+    packed = points["rgb"].view(np.uint32)
+    assert np.array_equal(packed, rgb)
+    assert np.array_equal((packed >> 16) & 255, [0, 0, 255, 16, 0])
+
+
+def test_load_pcd_ascii_with_mixed_types_and_counts(tmp_path: Path) -> None:
+    header = _pcd_header("x y z label feature", "4 4 4 4 8", "F F F U F", "1 1 1 1 2", 2, "ascii")
+    path = tmp_path / "cloud.pcd"
+    path.write_bytes(header + b"0.5 1.0 -2.0 7 0.25 0.75\n1.5 2.0 3.0 1 -1.0 2.0\n")
+    points = load_pcd(path)
+    assert points["label"].dtype == np.uint32 and points["feature"].dtype == np.float64
+    assert np.array_equal(points["label"], [7, 1])
+    assert np.array_equal(points["feature"], [[0.25, 0.75], [-1.0, 2.0]])
+    assert np.allclose(points["z"], [-2.0, 3.0])
+
+
+def test_load_pcd_skips_the_padding_fields_of_a_binary_layout(tmp_path: Path) -> None:
+    """PCL names every padding run of a point layout `_`; the fields between them keep their offsets."""
+    layout = np.dtype(
+        [("x", "<f4"), ("y", "<f4"), ("z", "<f4"), ("a", "u1", (4,)), ("intensity", "<f4"), ("b", "u1", (12,))]
+    )
+    rows = np.zeros(3, dtype=layout)
+    rows["x"], rows["z"], rows["intensity"] = [1.0, 2.0, 3.0], [-1.0, -2.0, -3.0], [0.5, 0.25, 0.125]
+    rows["a"], rows["b"] = 255, 7
+    path = tmp_path / "cloud.pcd"
+    path.write_bytes(
+        _pcd_header("x y z _ intensity _", "4 4 4 1 4 1", "F F F U F U", "1 1 1 4 1 12", 3, "binary") + rows.tobytes()
+    )
+    points = load_pcd(path)
+    assert points.dtype.names == ("x", "y", "z", "intensity")
+    assert points.dtype.itemsize == 16
+    assert np.array_equal(points["x"], rows["x"]) and np.array_equal(points["z"], rows["z"])
+    assert np.array_equal(points["intensity"], rows["intensity"])
+
+
+def test_load_pcd_binary_compressed_raises(tmp_path: Path) -> None:
+    path = tmp_path / "cloud.pcd"
+    path.write_bytes(_pcd_header("x y z", "4 4 4", "F F F", "1 1 1", 1, "binary_compressed") + b"\x00" * 12)
+    with pytest.raises(ValueError, match="Unsupported PCD encoding"):
+        load_pcd(path)
+
+
+def test_load_pcd_truncated_raises(tmp_path: Path) -> None:
+    path = tmp_path / "cloud.pcd"
+    path.write_bytes(_pcd_header("x y z", "4 4 4", "F F F", "1 1 1", 4, "binary") + b"\x00" * 12)
+    with pytest.raises(ValueError, match="Truncated PCD file"):
+        load_pcd(path)
+    path.write_bytes(b"VERSION 0.7\nFIELDS x\n")
+    with pytest.raises(ValueError, match="no 'DATA' line"):
+        load_pcd(path)

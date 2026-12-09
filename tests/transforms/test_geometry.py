@@ -400,3 +400,43 @@ def test_rotate_vectors_promotes_integer_input() -> None:
     out = F.rotate_vectors(x, rotation)
     assert out.is_floating_point()
     assert torch.allclose(out, F.rotate_vectors(x.float(), rotation))
+
+
+def test_rotate_quarter_turn_about_z() -> None:
+    data = T.Rotate(keys="pos", angle=90.0, axis=2)({"pos": torch.tensor([[1.0, 0.0, 0.5], [0.0, 2.0, 0.0]])})
+    expected = torch.tensor([[0.0, 1.0, 0.5], [-2.0, 0.0, 0.0]])
+    assert torch.allclose(data["pos"], expected, atol=1e-6)
+
+
+def test_rotate_y_up_to_z_up() -> None:
+    """A quarter turn about x then a half turn about z maps $(x, y, z)$ to $(-x, z, y)$."""
+    pos = torch.randn(64, 3)
+    transform = T.Compose([T.Rotate(keys="pos", angle=90.0, axis=0), T.Rotate(keys="pos", angle=180.0, axis=2)])
+    rotated = transform({"pos": pos})["pos"]
+    assert torch.allclose(rotated, torch.stack([-pos[:, 0], pos[:, 2], pos[:, 1]], dim=1), atol=1e-6)
+
+
+def test_rotate_matches_functional_rotation() -> None:
+    pos = torch.randn(32, 3)
+    rotated = T.Rotate(keys="pos", angle=30.0, axis=1)({"pos": pos})["pos"]
+    assert torch.allclose(rotated, F.rotate_vectors(pos, F.rotation_matrix(math.radians(30.0), axis=1)))
+
+
+def test_rotate_dst_keys_and_missing_keys() -> None:
+    pos = torch.randn(8, 3)
+    data = T.Rotate(keys=["pos", "normal"], angle=45.0, dst_keys=["pos_rot", "normal_rot"], allow_missing_keys=True)(
+        {"pos": pos}
+    )
+    assert torch.equal(data["pos"], pos)
+    assert data["pos_rot"].shape == pos.shape
+    assert "normal_rot" not in data
+    with pytest.raises(KeyError):
+        T.Rotate(keys="normal", angle=45.0)({"pos": pos})
+
+
+def test_rotate_keeps_dtype_and_packed_fields() -> None:
+    offsets = torch.randn(4, 6, dtype=torch.float64)  # two packed 3D vectors per row
+    rotated = T.Rotate(keys="offset", angle=90.0, axis=2)({"offset": offsets})["offset"]
+    assert rotated.dtype == torch.float64
+    assert torch.allclose(rotated[:, :3], F.rotate_vectors(offsets[:, :3], F.rotation_matrix(math.pi / 2)))
+    assert torch.allclose(rotated[:, 3:], F.rotate_vectors(offsets[:, 3:], F.rotation_matrix(math.pi / 2)))

@@ -164,6 +164,10 @@ PRETRAINED_MODELS: List[Tuple[str, str, str]] = [
     ("spunet-v1m1.scannet20.pointcept", "semantic-segmentation", "scannet20"),
     ("openscene-openseg.scannet20.songyou-peng", "open-vocabulary-segmentation", "scannet20"),
     ("openscene-lseg.scannet20.songyou-peng", "open-vocabulary-segmentation", "scannet20"),
+    ("regionplc-sparseunet16.scannet20.cvmi-lab", "open-vocabulary-segmentation", "scannet20"),
+    ("regionplc-sparseunet32.scannet20.cvmi-lab", "open-vocabulary-segmentation", "scannet20"),
+    ("regionplc-sparseunet16-openscene.scannet20.cvmi-lab", "open-vocabulary-segmentation", "scannet20"),
+    ("regionplc-sparseunet32-openscene.scannet20.cvmi-lab", "open-vocabulary-segmentation", "scannet20"),
     # Self-supervised pretraining
     ("point-mae-base.pretrain.yatian-pang", "pretraining", "modelnet_resampled"),
     ("point-m2ae-base.pretrain.renrui-zhang", "pretraining", "modelnet_resampled"),
@@ -219,6 +223,8 @@ PRETRAINED_MODELS: List[Tuple[str, str, str]] = [
     ("cylinder3d-0p5x.nuscenes.yuenan-hou", "semantic-segmentation", "nuscenes_lidarseg"),
     ("litept-small.nuscenes.prs-eth", "semantic-segmentation", "nuscenes_lidarseg"),
     ("litept-large.nuscenes.prs-eth", "semantic-segmentation", "nuscenes_lidarseg"),
+    # Objaverse-General based models
+    ("find3d.objaverse.ziqi-ma", "open-vocabulary-segmentation", "objaverse_general"),
     # GridNet-HD based models
     ("ptv3.gridnet-hd.heig-vd-geo", "semantic-segmentation", "gridnethd"),
     # Volt (all four datasets)
@@ -239,16 +245,34 @@ def _skip_if_deps_missing(model_name: str) -> None:
         pytest.skip("mamba_ssm is not installed")
     if model_name.startswith("octformer") and not _DWCONV_AVAILABLE:
         pytest.skip("dwconv is not installed")
-    if model_name.startswith(("sonata", "concerto", "utonia", "litept", "volt")) and not _FLASH_ATTN_AVAILABLE:
+    if (
+        model_name.startswith(("sonata", "concerto", "utonia", "litept", "volt", "find3d"))
+        and not _FLASH_ATTN_AVAILABLE
+    ):
         pytest.skip("flash_attn is not installed")
     if model_name.startswith("spvcnn") and not _TORCHSPARSE_AVAILABLE:
         pytest.skip("torchsparse is not installed")
-    if model_name.startswith(("spunet", "minkunet", "cylinder3d", "openscene")) and not _SPCONV_AVAILABLE:
+    if (
+        model_name.startswith(("spunet", "minkunet", "cylinder3d", "openscene", "regionplc", "find3d"))
+        and not _SPCONV_AVAILABLE
+    ):
         pytest.skip("spconv is not installed")
     if model_name.startswith("pointgpt") and not _PYG_LIB_AVAILABLE:
         pytest.skip("pyg-lib is not installed")
     if (
-        model_name.startswith(("point-mamba", "spvcnn", "spunet", "minkunet", "volt", "cylinder3d", "openscene"))
+        model_name.startswith(
+            (
+                "point-mamba",
+                "spvcnn",
+                "spunet",
+                "minkunet",
+                "volt",
+                "cylinder3d",
+                "openscene",
+                "regionplc",
+                "find3d",
+            )
+        )
         and not torch.cuda.is_available()
     ):
         pytest.skip(f"{model_name} requires CUDA, none available")
@@ -556,16 +580,23 @@ def test_pretrained_openscene_nuscenes(
         "openscene-openseg.scannet20.songyou-peng",
         "openscene-lseg.scannet20.songyou-peng",
         "openscene-openseg.nuscenes.songyou-peng",
+        "regionplc-sparseunet16.scannet20.cvmi-lab",
+        "regionplc-sparseunet32.scannet20.cvmi-lab",
+        "regionplc-sparseunet16-openscene.scannet20.cvmi-lab",
+        "regionplc-sparseunet32-openscene.scannet20.cvmi-lab",
+        "find3d.objaverse.ziqi-ma",
     ],
 )
 def test_pretrained_open_vocabulary_text_model_matches_embed_dim(model_name: str) -> None:
-    """The registered text encoder projects prompts into the width of the point embeddings."""
+    """The registered text encoder embeds prompts in the width of the point embeddings."""
     transformers = pytest.importorskip("transformers")
     info = model_info(model_name, task="open-vocabulary-segmentation")
     weights = info["weights"]
     assert weights is not None
-    config = transformers.CLIPTextConfig.from_pretrained(weights["text_model"], revision=weights["text_revision"])
-    assert config.projection_dim == info["hparams"]["embed_dim"]
+    config = transformers.AutoConfig.from_pretrained(weights["text_model"], revision=weights["text_revision"])
+    # CLIP projects its text tower to `projection_dim`; SigLIP embeds prompts at the width of its text tower.
+    embed_dim = config.projection_dim if config.model_type == "clip" else config.text_config.hidden_size
+    assert embed_dim == info["hparams"]["embed_dim"]
 
 
 @pytest.mark.pretrained

@@ -141,5 +141,5 @@ def test_clip_text_encoder_truncates_long_prompts(text_encoder: CLIPTextEncoder)
 def test_clip_text_encoder_rejects_a_checkpoint_without_the_projection(tmp_path: Path) -> None:
     vocab_size = _write_tokenizer(tmp_path)
     transformers.CLIPTextModel(transformers.CLIPTextConfig(**_text_config(vocab_size))).save_pretrained(tmp_path)
-    with pytest.raises(ValueError, match="is not a CLIP checkpoint"):
+    with pytest.raises(ValueError, match="is not a checkpoint of `CLIPTextModelWithProjection`"):
         CLIPTextEncoder(str(tmp_path))
