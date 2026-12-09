@@ -320,7 +320,8 @@ def model_table(context: jinja2.runtime.Context, task: str) -> str:
     def rank(row: Dict[str, str]) -> Tuple[float, float, float, str]:
         """Best measured score first; unscored rows follow, smallest model first."""
         sign = 1.0 if row["metric"] in LOWER_IS_BETTER else -1.0
-        score, reference = sign * float(row["score"] or "inf"), sign * float(row["reference"] or "inf")
+        score = sign * float(row["score"]) if row["score"] else float("inf")
+        reference = sign * float(row["reference"]) if row["reference"] else float("inf")
         return (score, reference, float(row["params"] or "inf"), row["checkpoint"])
 
     head = "".join(f'<th class="tp-num">{c}</th>' if c in numeric else f"<th>{c}</th>" for c in columns)
