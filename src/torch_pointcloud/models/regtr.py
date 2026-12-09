@@ -301,7 +301,7 @@ class RegTRRegistration(RegistrationModel):
     weights=WeightsDict(
         url="hf://torch-pointcloud/regtr.3dmatch.zi-jian-yew/resolve/0000000000000000000000000000000000000000/model.safetensors",
         dataset="3dmatch",
-        metrics={"RR": 92.16, "3DLoMatch/RR": 64.72},
+        metrics={"RR": 92.08, "3DLoMatch/RR": 64.63},
         author="zi-jian-yew",
         license="MIT",
     ),
@@ -335,7 +335,7 @@ def regtr_3dmatch(**hparams: Any) -> RegTRRegistration:
             "RRE": 1.484,
             "RTE": 0.014,
             "RMSE": 0.013,
-            "ModelLoNet/RRE": 3.931,
+            "ModelLoNet/RRE": 3.932,
             "ModelLoNet/RTE": 0.087,
             "ModelLoNet/RMSE": 0.082,
         },

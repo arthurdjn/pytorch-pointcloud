@@ -271,10 +271,10 @@ voxelnext.nuscenes.openpcdet,voxelnext,detection,nuscenes,true,Apache-2.0,7.98,m
 geotransformer.3dmatch.zheng-qin,geotransformer,registration,3dmatch,true,MIT,9.83,RR,92.5,92.48,RR 92.48 · FMR 98.14 · IR 70.93 · 3DLoMatch/RR 74.44 · 3DLoMatch/FMR 87.07 · 3DLoMatch/IR 43.54
 geotransformer.kitti.zheng-qin,geotransformer,registration,kitti,true,MIT,25.50,RR,99.8,99.82,RR 99.82 · RRE 0.24 · RTE 6.33
 geotransformer.modelnet40.zheng-qin,geotransformer,registration,modelnet40,true,MIT,5.21,RRE,1.577,1.597,RRE 1.60 · RTE 0.02 · RMSE 0.02
-predator.3dmatch.prs-eth,predator,registration,3dmatch,true,MIT,7.42,RR,89.0,88.40,RR 88.40 · FMR 96.65 · IR 58.03 · 3DLoMatch/RR 59.20 · 3DLoMatch/FMR 78.93 · 3DLoMatch/IR 26.68
-predator.kitti.prs-eth,predator,registration,kitti,true,MIT,22.77,RR,99.8,99.82,RR 99.82 · RRE 0.28 · RTE 6.76
-predator.modelnet40.prs-eth,predator,registration,modelnet40,true,MIT,22.57,RRE,1.739,1.752,RRE 1.75 · RTE 0.02 · RMSE 0.02 · ModelLoNet/RRE 4.99 · ModelLoNet/RTE 0.13 · ModelLoNet/RMSE 0.13
-regtr.3dmatch.zi-jian-yew,regtr,registration,3dmatch,true,MIT,11.71,RR,92.0,92.16,RR 92.16 · 3DLoMatch/RR 64.72
+predator.3dmatch.prs-eth,predator,registration,3dmatch,true,MIT,7.42,RR,89.0,88.81,RR 88.81 · FMR 96.45 · IR 58.08 · 3DLoMatch/RR 61.01 · 3DLoMatch/FMR 78.77 · 3DLoMatch/IR 26.71
+predator.kitti.prs-eth,predator,registration,kitti,true,MIT,22.77,RR,99.8,99.82,RR 99.82 · RRE 0.28 · RTE 6.79
+predator.modelnet40.prs-eth,predator,registration,modelnet40,true,MIT,22.57,RRE,1.739,1.752,RRE 1.75 · RTE 0.02 · RMSE 0.02 · ModelLoNet/RRE 4.98 · ModelLoNet/RTE 0.13 · ModelLoNet/RMSE 0.13
+regtr.3dmatch.zi-jian-yew,regtr,registration,3dmatch,true,MIT,11.71,RR,92.0,92.08,RR 92.08 · 3DLoMatch/RR 64.63
 regtr.modelnet40.zi-jian-yew,regtr,registration,modelnet40,true,MIT,11.36,RRE,1.473,1.484,RRE 1.48 · RTE 0.01 · RMSE 0.01 · ModelLoNet/RRE 3.93 · ModelLoNet/RTE 0.09 · ModelLoNet/RMSE 0.08
 act.dvae.runpei-dong,act,pretraining,shapenet55,true,MIT,116.19,,,,
 act.pretrain.runpei-dong,act,pretraining,shapenet55,true,MIT,141.76,,,,
