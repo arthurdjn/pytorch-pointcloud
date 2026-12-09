@@ -307,8 +307,9 @@ class ForAINetInstanceSegmentation(InstanceSegmentationModel):
 
     `forward` takes the voxel features `x`, their positions `pos` (the units of the offsets and of
     `cluster_radius`), their integer grid coordinates `pos_grid`, non-negative, and the voxel `batch`. It predicts
-    over the voxels, so `decode` returns masks over the voxels; `ops.superpoint.point_mask_index(mask_index, inverse)`
-    maps them to the points.
+    over the voxels, so `decode` returns masks over the voxels; the voxelization's `inverse`, packed over the batch,
+    maps them to the points (`ops.superpoint.point_mask_index(mask_index, offset_index(inverse, batch_inverse,
+    batch))`).
 
     Args:
         in_channels: Number of input voxel feature channels.
