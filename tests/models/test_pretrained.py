@@ -160,6 +160,10 @@ PRETRAINED_MODELS: List[Tuple[str, str, str]] = [
     ("spunet-v1m1.scannet20.pointcept", "semantic-segmentation", "scannet20"),
     ("openscene-openseg.scannet20.songyou-peng", "open-vocabulary-segmentation", "scannet20"),
     ("openscene-lseg.scannet20.songyou-peng", "open-vocabulary-segmentation", "scannet20"),
+    ("regionplc-sparseunet16.scannet20.cvmi-lab", "open-vocabulary-segmentation", "scannet20"),
+    ("regionplc-sparseunet32.scannet20.cvmi-lab", "open-vocabulary-segmentation", "scannet20"),
+    ("regionplc-sparseunet16-openscene.scannet20.cvmi-lab", "open-vocabulary-segmentation", "scannet20"),
+    ("regionplc-sparseunet32-openscene.scannet20.cvmi-lab", "open-vocabulary-segmentation", "scannet20"),
     # Self-supervised pretraining
     ("point-mae-base.pretrain.yatian-pang", "pretraining", "modelnet_resampled"),
     ("point-m2ae-base.pretrain.renrui-zhang", "pretraining", "modelnet_resampled"),
@@ -228,12 +232,12 @@ def _skip_if_deps_missing(model_name: str) -> None:
         pytest.skip("flash_attn is not installed")
     if model_name.startswith("spvcnn") and not _TORCHSPARSE_AVAILABLE:
         pytest.skip("torchsparse is not installed")
-    if model_name.startswith(("spunet", "openscene")) and not _SPCONV_AVAILABLE:
+    if model_name.startswith(("spunet", "openscene", "regionplc", "find3d")) and not _SPCONV_AVAILABLE:
         pytest.skip("spconv is not installed")
     if model_name.startswith("pointgpt") and not _PYG_LIB_AVAILABLE:
         pytest.skip("pyg-lib is not installed")
     if (
-        model_name.startswith(("point-mamba", "spvcnn", "spunet", "openscene", "volt"))
+        model_name.startswith(("point-mamba", "spvcnn", "spunet", "openscene", "regionplc", "find3d", "volt"))
         and not torch.cuda.is_available()
     ):
         pytest.skip(f"{model_name} requires CUDA, none available")
@@ -490,6 +494,10 @@ def test_pretrained_openscene_nuscenes(
         "openscene-openseg.scannet20.songyou-peng",
         "openscene-lseg.scannet20.songyou-peng",
         "openscene-openseg.nuscenes.songyou-peng",
+        "regionplc-sparseunet16.scannet20.cvmi-lab",
+        "regionplc-sparseunet32.scannet20.cvmi-lab",
+        "regionplc-sparseunet16-openscene.scannet20.cvmi-lab",
+        "regionplc-sparseunet32-openscene.scannet20.cvmi-lab",
         "find3d.objaverse.ziqi-ma",
     ],
 )

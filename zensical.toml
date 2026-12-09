@@ -279,6 +279,7 @@ nav = [
             { "pvcnn2" = "api/models/pvcnn2.md" },
             { "randlanet" = "api/models/randlanet.md" },
             { "recon" = "api/models/recon.md" },
+            { "regionplc" = "api/models/regionplc.md" },
             { "second" = "api/models/second.md" },
             { "sonata" = "api/models/sonata.md" },
             { "spformer_unet" = "api/models/spformer_unet.md" },

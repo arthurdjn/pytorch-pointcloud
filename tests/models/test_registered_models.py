@@ -254,6 +254,10 @@ OPEN_VOCABULARY_SEGMENTATION_MODELS = [
     "openscene-openseg.scannet20.songyou-peng",
     "openscene-lseg.scannet20.songyou-peng",
     "openscene-openseg.nuscenes.songyou-peng",
+    "regionplc-sparseunet16.scannet20.cvmi-lab",
+    "regionplc-sparseunet32.scannet20.cvmi-lab",
+    "regionplc-sparseunet16-openscene.scannet20.cvmi-lab",
+    "regionplc-sparseunet32-openscene.scannet20.cvmi-lab",
     "find3d.objaverse.ziqi-ma",
 ]
 
@@ -344,7 +348,7 @@ def _skip_if_model_deps_missing(model_name: str) -> None:
         pytest.skip("flash_attn is not installed")
     if model_name.startswith("spvcnn") and not _TORCHSPARSE_AVAILABLE:
         pytest.skip("torchsparse is not installed")
-    if model_name.startswith(("spunet", "spformer", "openscene")) and not _SPCONV_AVAILABLE:
+    if model_name.startswith(("spunet", "spformer", "openscene", "regionplc", "find3d")) and not _SPCONV_AVAILABLE:
         pytest.skip("spconv is not installed")
     if (
         model_name.startswith(
@@ -377,7 +381,18 @@ def _skip_if_model_not_runnable(model_name: str) -> None:
     _skip_if_model_deps_missing(model_name)
     if (
         model_name.startswith(
-            ("point-mamba", "spvcnn", "spformer", "spunet", "openscene", "octformer", "ptv3", "litept")
+            (
+                "point-mamba",
+                "spvcnn",
+                "spformer",
+                "spunet",
+                "openscene",
+                "regionplc",
+                "octformer",
+                "ptv3",
+                "litept",
+                "find3d",
+            )
         )
         and not torch.cuda.is_available()
     ):

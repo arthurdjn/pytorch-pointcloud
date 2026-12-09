@@ -76,6 +76,13 @@ BENCHMARKS = [
         ("--split", "mini", "--limit", "1", "--simple"),
         marks=(*_GPU_SPCONV, _REQUIRES_TRANSFORMERS),
         id="openscene/nuscenes-simple",
+    ),
+    pytest.param(
+        "regionplc/open_vocabulary_segmentation_scannet_benchmark.py",
+        ("--limit", "1"),
+        marks=(*_GPU_SPCONV, _REQUIRES_TRANSFORMERS),
+        id="regionplc/scannet",
+    ),
     pytest.param(
         "find3d/open_vocabulary_segmentation_objaverse_benchmark.py",
         ("--limit", "1"),

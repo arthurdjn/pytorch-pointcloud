@@ -13,6 +13,7 @@ All notable changes to this project are documented in this file. The format is b
 - Added the `down_channels` option of `SparseUNetEncoder`.
 - Added the `transform`, `pos_key`, `batch_key` and `inverse_key` options of `SimpleInferer`.
 - Added `Find3DOpenVocabularySegmentation` (MIT) with the `find3d.objaverse.ziqi-ma` pretrained weights, and its Objaverse part segmentation benchmark.
+- Added `RegionPLCOpenVocabularySegmentation` (Apache-2.0) with four annotation-free ScanNet checkpoints, `regionplc-sparseunet{16,32}[-openscene].scannet20.cvmi-lab`, and their benchmark.
 - Added `layers.SigLIPTextEncoder`, the `ObjaverseGeneral` dataset, the `Rotate` transform and `utils.io.load_pcd`.
 
 ## 0.0.20 (2026-11-10)

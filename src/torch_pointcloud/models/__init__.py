@@ -54,6 +54,7 @@ from .pvcnn import PVCNNClassification, PVCNNPartSegmentation, PVCNNSegmentation
 from .pvcnn2 import PVCNN2Classification, PVCNN2Segmentation
 from .randlanet import RandLANetClassification, RandLANetSegmentation
 from .recon import ReConClassification, ReConPartSegmentation, ReConPretraining
+from .regionplc import RegionPLCOpenVocabularySegmentation
 from .second import SECONDDetection, SECONDIoUDetection, SECONDMultiHeadDetection
 from .sonata import SonataSegmentation
 from .spformer_unet import SPFormerUNetSegmentation
@@ -155,6 +156,7 @@ __all__ = [
     "PVCNN2Segmentation",
     "RandLANetClassification",
     "RandLANetSegmentation",
+    "RegionPLCOpenVocabularySegmentation",
     "SECONDDetection",
     "SECONDIoUDetection",
     "SECONDMultiHeadDetection",

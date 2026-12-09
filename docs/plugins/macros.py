@@ -65,6 +65,7 @@ MODEL_LABELS = {
     "pvcnn2": "PVCNN++",
     "randlanet": "RandLA-Net",
     "recon": "ReCon",
+    "regionplc": "RegionPLC",
     "second": "SECOND",
     "sonata": "Sonata",
     "spformer_unet": "SPFormer-UNet",

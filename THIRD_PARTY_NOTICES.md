@@ -29,6 +29,7 @@ neither are marked as such.
 | mit-han-lab/pvcnn, mit-han-lab/spvnas           | `mit-han-lab`    | MIT          | 4     | Copyright (c) 2018 Zhijian Liu, Haotian Tang, Yujun Lin; Copyright (c) 2020 Zhijian Liu, Haotian Tang, Yujun Lin, Song Han |
 | ma-xu/pointMLP-pytorch                          | `xu-ma`          | Apache-2.0   | 4     | not stated upstream                                                                                                        |
 | Pointcept/Pointcept                             | `pointcept`      | MIT          | 4     | Copyright (c) 2023 Pointcept                                                                                               |
+| CVMI-Lab/PLA (branch `regionplc`)               | `cvmi-lab`       | Apache-2.0   | 4     | not stated upstream                                                                                                        |
 | octree-nn/octformer                             | `octree-nn`      | MIT          | 3     | Copyright (c) 2023 Peng-Shuai Wang                                                                                         |
 | yanx27/Pointnet_Pointnet2_pytorch               | `xu-yan`         | MIT          | 3     | Copyright (c) 2019 benny                                                                                                   |
 | facebookresearch/3detr                          | `fair`           | Apache-2.0   | 3     | Copyright (c) Facebook, Inc. and its affiliates                                                                            |
@@ -54,7 +55,7 @@ Licenses of the datasets the checkpoints were trained on.
 | ScanObjectNN                                    | terms of use, research only                               | 24          |
 | ModelNet40                                      | academic research only                                    | 23          |
 | ShapeNet, ShapeNetPart                          | non-commercial research and educational use               | 14          |
-| ScanNet                                         | terms of use, non-commercial research and educational use | 19          |
+| ScanNet                                         | terms of use, non-commercial research and educational use | 23          |
 | nuScenes                                        | CC BY-NC-SA 4.0                                           | 7           |
 | SemanticKITTI                                   | CC BY-NC-SA 4.0                                           | 5           |
 | ScanNet++, ARKitScenes (joint training)         | non-commercial                                            | 4           |

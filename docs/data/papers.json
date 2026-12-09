@@ -204,6 +204,11 @@
     "date": "March 2023",
     "title": "Point2Vec for Self-Supervised Representation Learning on Point Clouds"
   },
+  "2304.00962": {
+    "crop": 0.47,
+    "date": "April 2023",
+    "title": "RegionPLC: Regional Point-Language Contrastive Learning for Open-World 3D Scene Understanding"
+  },
   "2305.03045": {
     "crop": 0.47,
     "date": "May 2023",
