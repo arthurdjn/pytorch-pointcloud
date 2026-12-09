@@ -240,7 +240,7 @@ def _scannet_transforms() -> T.Compose:
     task="open-vocabulary-segmentation",
     input_keys=("x", "pos_grid", "batch"),
     weights=WeightsDict(
-        url="hf://torch-pointcloud/regionplc-sparseunet16.scannet20.cvmi-lab/resolve/0000000000000000000000000000000000000000/model.safetensors",
+        url="hf://torch-pointcloud/regionplc-sparseunet16.scannet20.cvmi-lab/resolve/5a9263d991299b918d5a7b671055d2785886d74c/model.safetensors",
         dataset="scannet20",
         metrics={"mIoU": 57.03, "mAcc": 75.66, "OA": 76.26},
         text_model="openai/clip-vit-base-patch16",
@@ -270,7 +270,7 @@ def regionplc_sparseunet16_scannet20(**hparams: Any) -> RegionPLCOpenVocabularyS
     task="open-vocabulary-segmentation",
     input_keys=("x", "pos_grid", "batch"),
     weights=WeightsDict(
-        url="hf://torch-pointcloud/regionplc-sparseunet32.scannet20.cvmi-lab/resolve/0000000000000000000000000000000000000000/model.safetensors",
+        url="hf://torch-pointcloud/regionplc-sparseunet32.scannet20.cvmi-lab/resolve/1fec34c63dcd4035db684139dcf5b4b6765a4c42/model.safetensors",
         dataset="scannet20",
         metrics={"mIoU": 59.65, "mAcc": 77.55, "OA": 78.36},
         text_model="openai/clip-vit-base-patch16",
@@ -300,7 +300,7 @@ def regionplc_sparseunet32_scannet20(**hparams: Any) -> RegionPLCOpenVocabularyS
     task="open-vocabulary-segmentation",
     input_keys=("x", "pos_grid", "batch"),
     weights=WeightsDict(
-        url="hf://torch-pointcloud/regionplc-sparseunet16-openscene.scannet20.cvmi-lab/resolve/0000000000000000000000000000000000000000/model.safetensors",
+        url="hf://torch-pointcloud/regionplc-sparseunet16-openscene.scannet20.cvmi-lab/resolve/e76a3108da425f14150732028ba94c81c4a37979/model.safetensors",
         dataset="scannet20",
         metrics={"mIoU": 60.37, "mAcc": 74.67, "OA": 79.93},
         text_model="openai/clip-vit-base-patch32",
@@ -330,7 +330,7 @@ def regionplc_sparseunet16_openscene_scannet20(**hparams: Any) -> RegionPLCOpenV
     task="open-vocabulary-segmentation",
     input_keys=("x", "pos_grid", "batch"),
     weights=WeightsDict(
-        url="hf://torch-pointcloud/regionplc-sparseunet32-openscene.scannet20.cvmi-lab/resolve/0000000000000000000000000000000000000000/model.safetensors",
+        url="hf://torch-pointcloud/regionplc-sparseunet32-openscene.scannet20.cvmi-lab/resolve/99a340fb52e2c29f26bb9172ed1a5d90de3a3926/model.safetensors",
         dataset="scannet20",
         metrics={"mIoU": 63.64, "mAcc": 80.21, "OA": 80.02},
         text_model="openai/clip-vit-base-patch32",
