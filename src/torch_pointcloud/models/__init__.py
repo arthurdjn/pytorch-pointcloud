@@ -5,6 +5,7 @@ from ._base import (
     DetectionModel,
     PartSegmentationModel,
     PretrainingModel,
+    RegistrationModel,
     SemanticSegmentationModel,
 )
 from ._registry import (
@@ -26,6 +27,7 @@ from .curvenet import CurveNetClassification, CurveNetPartSegmentation
 from .cylinder3d import Cylinder3DSegmentation
 from .dgcnn import DGCNNClassification, DGCNNPartSegmentation, DGCNNSegmentation
 from .fcaf3d import FCAF3DDetection
+from .geotransformer import GeoTransformerRegistration
 from .groupfree3d import GroupFree3DDetection
 from .kpconv import KPFCNNClassification, KPFCNNSegmentation
 from .lion import LIONDetection
@@ -79,6 +81,7 @@ __all__ = [
     "PartA2Detection",
     "PartSegmentationModel",
     "PretrainingModel",
+    "RegistrationModel",
     "SemanticSegmentationModel",
     "DeprecatedModelDict",
     "ModelDict",
@@ -100,6 +103,7 @@ __all__ = [
     "DGCNNPartSegmentation",
     "DGCNNSegmentation",
     "FCAF3DDetection",
+    "GeoTransformerRegistration",
     "GroupFree3DDetection",
     "KPFCNNClassification",
     "KPFCNNSegmentation",

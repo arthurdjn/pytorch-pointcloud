@@ -1,8 +1,10 @@
 import math
 from typing import Literal, Tuple, Union
 
+import numpy as np
 import pytest
 import torch
+from scipy.spatial.transform import Rotation
 from torch import Tensor
 
 from torch_pointcloud.ops.geometry import (
@@ -11,9 +13,16 @@ from torch_pointcloud.ops.geometry import (
     cross_product_matrix,
     random_spherical_points,
     rodrigues_rotation_matrix,
+    rotation_matrix_to_quaternion,
     spherical_points_gradient,
     spherical_points_lloyd,
+    transform_points,
 )
+
+
+def _unit_axes(n: int) -> np.ndarray:
+    axes = np.random.default_rng(0).normal(size=(n, 3))
+    return axes / np.linalg.norm(axes, axis=1, keepdims=True)
 
 
 @pytest.mark.parametrize(
@@ -409,6 +418,23 @@ def test_spherical_points_gradient_honors_radius() -> None:
 
 
 @pytest.mark.parametrize(
+    "rotvecs",
+    [
+        pytest.param(Rotation.random(200, random_state=0).as_rotvec(), id="random"),
+        pytest.param(np.eye(3) * np.pi, id="half-turn-about-each-axis"),
+        pytest.param(_unit_axes(50) * np.pi, id="half-turn"),
+        pytest.param(_unit_axes(50) * np.deg2rad(179.99), id="near-half-turn"),
+        pytest.param(np.zeros((1, 3)), id="identity"),
+    ],
+)
+def test_rotation_matrix_to_quaternion_matches_scipy(rotvecs: np.ndarray) -> None:
+    rotations = Rotation.from_rotvec(rotvecs)
+    quaternion = rotation_matrix_to_quaternion(torch.tensor(rotations.as_matrix(), dtype=torch.float64))
+    expected = rotations.as_quat(canonical=True)[:, [3, 0, 1, 2]]
+    assert np.allclose(quaternion.numpy(), expected, atol=1e-12)
+
+
+@pytest.mark.parametrize(
     "pos, expected",
     [
         pytest.param(torch.tensor([[1.0, 0.0, 2.0]]), torch.tensor([[1.0, 0.0, 2.0]]), id="positive-x-axis"),
@@ -434,3 +460,24 @@ def test_cartesian_to_cylindrical_round_trip() -> None:
     restored = torch.stack([rho * torch.cos(phi), rho * torch.sin(phi), z], dim=1)
     assert torch.allclose(restored, pos, atol=1e-5)
     assert (phi >= -math.pi).all() and (phi <= math.pi).all()
+
+
+def test_transform_points_broadcasts_one_transform_over_patches() -> None:
+    torch.manual_seed(0)
+    points = torch.rand(4, 5, 3)
+    transform = torch.eye(4)
+    transform[:3, :3] = torch.linalg.qr(torch.randn(3, 3)).Q
+    transform[:3, 3] = torch.tensor([0.5, -0.2, 0.1])
+    moved = transform_points(points, transform)
+    assert moved.shape == (4, 5, 3)
+    assert torch.allclose(moved, points @ transform[:3, :3].T + transform[:3, 3], atol=1e-6)
+
+
+def test_transform_points_applies_a_batch_of_transforms() -> None:
+    torch.manual_seed(0)
+    points = torch.rand(2, 6, 3)
+    offsets = torch.tensor([[1.0, 0.0, 0.0], [0.0, 2.0, 0.0]])
+    transforms = torch.eye(4).repeat(2, 1, 1)
+    transforms[:, :3, 3] = offsets
+    moved = transform_points(points, transforms)
+    assert torch.allclose(moved, points + offsets.unsqueeze(1))
