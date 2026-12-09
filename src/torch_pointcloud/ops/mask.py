@@ -1,9 +1,12 @@
-r"""Operations on sparse instance masks: pairwise IoU, non-maximum suppression and per-row instance ids.
+r"""Operations on sparse instance masks: pairwise IoU, non-maximum suppression and the per-row instance ids they
+convert to and from.
 
 Masks are given by the (mask, row) pairs they cover, `mask_index` $(2, M)$ with each pair once, over the rows of a
 scene or of a packed batch (points or voxels), as a model's `decode` returns them in `InstanceSegmentation3D`. Masks
 of different scenes of a batch never share a row, so they never overlap.
 """
+
+from typing import Tuple
 
 import torch
 from torch import Tensor
@@ -15,7 +18,7 @@ def mask_iou(mask_index: Tensor, num_masks: int) -> Tensor:
     The intersections are counted from the pairs of masks covering each row: a row covered by $c$ masks gives $c^2$
     pairs, so the cost is $\sum_r c_r^2$. That is a few times $M$ for masks that rarely overlap, such as the
     proposals of disjoint objects, and up to $K^2 N$ when most masks cover most rows, where the dense product of the
-    $(K, N)$ masks is faster.
+    $(K, N)$ masks is faster. The result is dense whatever the overlap: $K^2$ entries.
 
     Args:
         mask_index: Mask and row index of every covered row, shape $(2, M)$, each pair once.
@@ -60,9 +63,10 @@ def mask_iou(mask_index: Tensor, num_masks: int) -> Tensor:
 def mask_nms(mask_index: Tensor, scores: Tensor, iou_threshold: float) -> Tensor:
     r"""Greedy non-maximum suppression of sparse masks.
 
-    Masks are visited by decreasing score; each kept mask removes the remaining ones whose IoU with it exceeds
-    `iou_threshold`. Masks of different scenes of a packed batch never overlap, so one call suppresses every scene
-    independently. The pairwise IoU comes from `mask_iou`, cheap when few masks share a row.
+    Masks are visited by decreasing score, equal scores by increasing index; each kept mask removes the remaining
+    ones whose IoU with it exceeds `iou_threshold`. Masks of different scenes of a packed batch never overlap, so one
+    call suppresses every scene independently. The pairwise IoU comes from `mask_iou`, cheap when few masks share a
+    row.
 
     Args:
         mask_index: Mask and row index of every covered row, shape $(2, M)$, each pair once.
@@ -90,7 +94,7 @@ def mask_nms(mask_index: Tensor, scores: Tensor, iou_threshold: float) -> Tensor
     if scores.numel() == 0:
         return torch.empty(0, dtype=torch.long, device=scores.device)
 
-    order = torch.argsort(scores, descending=True).cpu()
+    order = torch.argsort(scores, descending=True, stable=True).cpu()
     overlap = (mask_iou(mask_index, scores.numel()) > iou_threshold).cpu()
     suppressed = torch.zeros(scores.numel(), dtype=torch.bool)
     keep = []
@@ -99,6 +103,40 @@ def mask_nms(mask_index: Tensor, scores: Tensor, iou_threshold: float) -> Tensor
             keep.append(i)
             suppressed |= overlap[i]
     return torch.tensor(keep, dtype=torch.long, device=scores.device)
+
+
+def instance_to_mask(instance: Tensor) -> Tuple[Tensor, Tensor]:
+    r"""Sparse masks of per-row instance ids, the inverse of `mask_to_instance`.
+
+    Every distinct non-negative id becomes one mask, numbered by increasing id, covering the rows that carry it.
+
+    Args:
+        instance: Instance id of every row, shape $(N,)$ long; negative for the rows in no instance.
+
+    Returns:
+        A tuple `(mask_index, ids)`: the (mask, row) pairs sorted by row, shape $(2, M)$ long, and the instance id of
+        every mask, shape $(K,)$ long, in increasing order.
+
+    Shape:
+        - instance: $(N,)$
+        - mask_index: $(2, M)$
+        - ids: $(K,)$
+
+    Example:
+        ```pycon
+        >>> import torch
+        >>> from torch_pointcloud.ops.mask import instance_to_mask
+        >>> mask_index, ids = instance_to_mask(torch.tensor([7, -1, 4, 7]))
+        >>> mask_index.tolist()
+        [[1, 0, 1], [0, 2, 3]]
+        >>> ids.tolist()
+        [4, 7]
+
+        ```
+    """
+    rows = (instance >= 0).nonzero().squeeze(1)
+    ids, mask = torch.unique(instance[rows], return_inverse=True)
+    return torch.stack([mask, rows]), ids
 
 
 def mask_to_instance(mask_index: Tensor, scores: Tensor, num_rows: int) -> Tensor:
