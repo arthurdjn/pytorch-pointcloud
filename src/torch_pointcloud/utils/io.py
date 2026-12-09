@@ -96,9 +96,13 @@ def load_obj(file_path: PathLike) -> Tuple[np.ndarray, np.ndarray]:
 
     Example:
         ```python
+        from pathlib import Path
+
         from torch_pointcloud.utils.io import load_obj
 
-        vertices, faces = load_obj("mesh.obj")
+        Path("triangle.obj").write_text("v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n")
+        vertices, faces = load_obj("triangle.obj")
+        faces  # array([[0, 1, 2]])
         ```
     """
     vertices: List[List[str]] = []
