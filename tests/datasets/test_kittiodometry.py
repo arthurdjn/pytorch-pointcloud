@@ -1,6 +1,6 @@
-import json
 from pathlib import Path
-from typing import Callable
+from typing import Any, Callable
+from unittest.mock import Mock
 
 import pytest
 import torch
@@ -73,17 +73,65 @@ def test_kittiodometry_voxelize_transform(datasets_dir_factory: Callable[..., Pa
     assert torch.equal(voxelized[0][DataKeys.TRANSFORM], raw[0][DataKeys.TRANSFORM])
 
 
-def test_kittiodometry_processed_cache_is_reused(datasets_dir_factory: Callable[..., Path]) -> None:
+def test_kittiodometry_writes_no_cache(datasets_dir_factory: Callable[..., Path]) -> None:
     datasets_dir = datasets_dir_factory("KITTIOdometry/**/*")
-    first = KITTIOdometry(root=datasets_dir, split="test", show_progress=False)
-    pairs_file = Path(first.processed_dir, "pairs", "test.json")
-    meta_file = Path(first.processed_dir, "pairs", "test.meta.json")
-    assert pairs_file.exists()
-    assert json.loads(meta_file.read_text()) == first.cache_meta
-    stamp = pairs_file.stat().st_mtime_ns
-    second = KITTIOdometry(root=datasets_dir, split="test", show_progress=False)
-    assert pairs_file.stat().st_mtime_ns == stamp
-    assert len(second) == len(first)
+    dataset = KITTIOdometry(root=datasets_dir, split="test", show_progress=False, force_process=True)
+    assert len(dataset) == 3
+    assert not Path(dataset.processed_dir).exists()
+
+
+def test_kittiodometry_missing_scan(datasets_dir_factory: Callable[..., Path]) -> None:
+    datasets_dir = datasets_dir_factory("KITTIOdometry/**/*")
+    Path(datasets_dir, "KITTIOdometry", "raw", "sequences", "08", "velodyne", "000001.bin").unlink()
+    with pytest.raises(RuntimeError, match="Missing scans of sequence\\(s\\) 08"):
+        KITTIOdometry(root=datasets_dir, split="test", show_progress=False)
+
+
+def test_kittiodometry_download_fetches_the_missing_pair_list(
+    datasets_dir_factory: Callable[..., Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from torch_pointcloud.datasets import kittiodometry
+
+    datasets_dir = datasets_dir_factory("KITTIOdometry/**/*")
+    metadata_dir = Path(datasets_dir, "KITTIOdometry", "raw", "metadata")
+    released = {path.name: path.read_bytes() for path in metadata_dir.glob("*.pkl")}
+    Path(metadata_dir, "val.pkl").unlink()
+
+    def fake_download(url: str, path: Path, **kwargs: Any) -> None:
+        Path(path).write_bytes(b"")
+
+    def fake_extract(archive: Path, out_dir: Path, **kwargs: Any) -> None:
+        Path(out_dir).mkdir()
+        for name, content in released.items():
+            Path(out_dir, name).write_bytes(content)
+
+    download, extract = Mock(side_effect=fake_download), Mock(side_effect=fake_extract)
+    monkeypatch.setattr(kittiodometry, "download_url", download)
+    monkeypatch.setattr(kittiodometry, "extract_zip", extract)
+
+    dataset = KITTIOdometry(root=datasets_dir, split="val", download=True, show_progress=False)
+    assert len(dataset) == 1
+    assert [call.args[0] for call in download.call_args_list] == [KITTIOdometry.metadata_url]
+    assert extract.call_args.kwargs["prefix"] == KITTIOdometry.metadata_prefix
+    assert not any(Path(dataset.raw_dir).glob("*.zip"))
+
+    KITTIOdometry(root=datasets_dir, split="test", download=True, show_progress=False)
+    download.assert_called_once()
+
+
+def test_kittiodometry_download_without_scans(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from torch_pointcloud.datasets import kittiodometry
+
+    def fake_extract(archive: Path, out_dir: Path, **kwargs: Any) -> None:
+        Path(out_dir).mkdir()
+        Path(out_dir, "test.pkl").write_bytes(b"")
+
+    monkeypatch.setattr(
+        kittiodometry, "download_url", Mock(side_effect=lambda url, path, **kwargs: path.write_bytes(b""))
+    )
+    monkeypatch.setattr(kittiodometry, "extract_zip", Mock(side_effect=fake_extract))
+    with pytest.raises(RuntimeError, match="Velodyne scans of sequences 08, 09, 10 not found"):
+        KITTIOdometry(root=tmp_path, split="test", download=True, show_progress=False)
 
 
 def test_kittiodometry_collate(datasets_dir_factory: Callable[..., Path]) -> None:
