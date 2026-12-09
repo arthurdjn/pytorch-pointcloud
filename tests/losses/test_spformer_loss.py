@@ -1,5 +1,6 @@
 from typing import Any, Dict
 
+import pytest
 import torch
 import torch.nn.functional as F
 
@@ -60,12 +61,120 @@ def test_spformer_loss_perfect_prediction() -> None:
     torch.testing.assert_close(losses["score_loss"], torch.tensor(0.5))
 
 
-def test_spformer_loss_int32_labels() -> None:
+def test_spformer_loss_equals_the_explicit_terms_with_custom_weights() -> None:
+    """Scene 0's assignment needs the mask terms of the cost and scene 1's its class term; every weight differs.
+
+    Both scenes hold 3 superpoints and one instance on the first two, of class 1 in scene 0 and class 0 in scene 1.
+    The two decoder layers predict the same, so the total doubles every term but the dice one, summed over the scenes
+    in the last layer and averaged over them in the other.
+    """
+    mask_logits = torch.tensor(
+        [
+            [-2.0, -2.0, 2.0, 3.0, 3.0, -3.0],
+            [3.0, 3.0, -3.0, 2.0, -2.0, 2.0],
+            [0.5, -0.5, 0.5, -3.0, 2.9, -1.0],
+        ]
+    )
+    class_logits = torch.tensor(
+        [
+            [[0.0, 2.0, 0.0], [0.0, 1.0, 0.5], [0.0, 0.0, 2.0]],
+            [[0.0, 1.0, 1.0], [0.0, 0.0, 2.0], [3.0, 0.0, 0.0]],
+        ]
+    )
+    scores = torch.tensor([[0.2, 0.6, 0.1], [0.3, 0.5, 0.8]])
+    prediction = {"class_logits": class_logits, "scores": scores, "mask_logits": mask_logits}
+    output = {
+        **prediction,
+        "superpoint_index": torch.arange(6),
+        "superpoint_batch": torch.tensor([0, 0, 0, 1, 1, 1]),
+        "aux_outputs": [prediction],
+    }
+    data = {
+        DataKeys.INSTANCE: torch.tensor([4, 4, -1, 0, 0, -1]),
+        DataKeys.SEGMENT: torch.tensor([1, 1, -1, 0, 0, -1]),
+    }
+    criterion = SPFormerLoss(
+        num_classes=2,
+        class_weight=0.7,
+        mask_weight=1.3,
+        dice_weight=1.7,
+        score_weight=0.9,
+        class_cost=5.0,
+        mask_cost=2.0,
+        dice_cost=0.6,
+        no_object_weight=0.2,
+        score_iou_threshold=0.6,
+    )
+    losses = criterion(output, data)
+
+    mask = torch.tensor([1.0, 1.0, 0.0])
+    class_target = torch.full((2, 3), 2)
+    matched, class_only, mask_only = [], [], []
+    mask_loss, dice, score_loss = torch.zeros(()), torch.zeros(()), torch.zeros(())
+    for scene, label in enumerate([1, 0]):
+        logits = mask_logits[:, 3 * scene : 3 * scene + 3]
+        prob = logits.sigmoid()
+        class_term = -class_logits[scene].softmax(dim=-1)[:, label]
+        bce = F.binary_cross_entropy_with_logits(logits, mask.expand(3, 3), reduction="none").mean(dim=1)
+        dice_term = 1 - (2 * (prob * mask).sum(dim=1) + 1) / (prob.sum(dim=1) + mask.sum() + 1)
+        query = int((5.0 * class_term + 2.0 * bce + 0.6 * dice_term).argmin())
+        matched.append(query)
+        class_only.append(int(class_term.argmin()))
+        mask_only.append(int((2.0 * bce + 0.6 * dice_term).argmin()))
+
+        class_target[scene, query] = label
+        mask_loss = mask_loss + bce[query]
+        dice = dice + dice_term[query]
+        binary = (prob[query] >= 0.5).float()
+        intersection = (binary * mask).sum()
+        iou = intersection / (binary.sum() + mask.sum() - intersection + 1e-6)
+        if iou > 0.6:
+            score_loss = score_loss + (scores[scene, query] - iou) ** 2
+    assert (matched, class_only, mask_only) == ([1, 2], [0, 2], [1, 0])
+
+    class_weights = torch.tensor([1.0, 1.0, 0.2])[class_target]
+    log_prob = class_logits.log_softmax(dim=-1).gather(2, class_target[..., None]).squeeze(-1)
+    class_loss = -(class_weights * log_prob).sum() / class_weights.sum()
+    torch.testing.assert_close(losses["class_loss"], 0.7 * class_loss)
+    torch.testing.assert_close(losses["mask_loss"], 1.3 * mask_loss / 2)
+    torch.testing.assert_close(losses["dice_loss"], 1.7 * dice)
+    torch.testing.assert_close(losses["score_loss"], 0.9 * score_loss / 2)
+    assert losses["score_loss"] > 0
+    layer = 0.7 * class_loss + 1.3 * mask_loss / 2 + 0.9 * score_loss / 2
+    torch.testing.assert_close(losses["loss"], 2 * layer + 1.7 * dice * 1.5)
+
+
+@pytest.mark.parametrize("dtype", [torch.int32, torch.int16, torch.uint8])
+def test_spformer_loss_integer_label_dtypes(dtype: torch.dtype) -> None:
     torch.manual_seed(0)
     output = _output(torch.randn(3, 5), torch.randn(2, 3, 3))
-    data = {key: value.int() for key, value in _data().items()}
-    expected = SPFormerLoss(num_classes=2)(output, _data())
-    torch.testing.assert_close(SPFormerLoss(num_classes=2)(output, data), expected)
+    data = {DataKeys.INSTANCE: torch.tensor([4, 4, -1, -1, 0]), DataKeys.SEGMENT: torch.tensor([1, 1, 2, 0, 0])}
+    criterion = SPFormerLoss(num_classes=2, ignore_index=2)
+    expected = criterion(output, data)
+    cast = {DataKeys.INSTANCE: data[DataKeys.INSTANCE].int(), DataKeys.SEGMENT: data[DataKeys.SEGMENT].to(dtype)}
+    torch.testing.assert_close(criterion(output, cast), expected)
+
+
+def test_spformer_loss_runs_in_the_precision_of_the_criterion() -> None:
+    torch.manual_seed(0)
+    mask_logits, class_logits = torch.randn(3, 5), torch.randn(2, 3, 3)
+    expected = SPFormerLoss(num_classes=2)(_output(mask_logits, class_logits), _data())
+    losses = SPFormerLoss(num_classes=2).double()(_output(mask_logits.double(), class_logits.double()), _data())
+    assert losses["loss"].dtype == torch.float64
+    torch.testing.assert_close(losses["loss"].float(), expected["loss"])
+
+
+def test_spformer_loss_half_precision_predictions() -> None:
+    """The predictions of an autocast forward are scored in single precision."""
+    torch.manual_seed(0)
+    mask_logits, class_logits, scores = torch.randn(3, 5).half(), torch.randn(2, 3, 3).half(), torch.rand(2, 3).half()
+    output = _output(mask_logits, class_logits)
+    output["scores"] = output["aux_outputs"][0]["scores"] = scores
+    single = _output(mask_logits.float(), class_logits.float())
+    single["scores"] = single["aux_outputs"][0]["scores"] = scores.float()
+    losses = SPFormerLoss(num_classes=2)(output, _data())
+    assert losses["loss"].dtype == torch.float32
+    torch.testing.assert_close(losses, SPFormerLoss(num_classes=2)(single, _data()))
 
 
 def test_spformer_loss_scene_without_instance_supervises_its_classes_only() -> None:

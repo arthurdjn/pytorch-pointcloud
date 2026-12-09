@@ -62,6 +62,35 @@ def test_mask_matching_cost_sums_the_weighted_terms() -> None:
     torch.testing.assert_close(cost, expected)
 
 
+def test_pairwise_losses_accept_boolean_targets() -> None:
+    torch.manual_seed(0)
+    class_prob = torch.rand(5, 4).softmax(dim=-1)
+    logits = torch.randn(5, 30)
+    targets = torch.rand(3, 30) > 0.5
+    labels = torch.tensor([2, 0, 2])
+    torch.testing.assert_close(pairwise_dice_loss(logits, targets), pairwise_dice_loss(logits, targets.float()))
+    torch.testing.assert_close(
+        pairwise_binary_cross_entropy_with_logits(logits, targets),
+        pairwise_binary_cross_entropy_with_logits(logits, targets.float()),
+    )
+    torch.testing.assert_close(
+        mask_matching_cost(class_prob, logits, targets, labels),
+        mask_matching_cost(class_prob, logits, targets.float(), labels),
+    )
+
+
+@pytest.mark.parametrize("dtype", [torch.uint8, torch.int16, torch.int32])
+def test_mask_matching_cost_reads_integer_labels_as_classes(dtype: torch.dtype) -> None:
+    """Three `uint8` labels over three classes must index the classes, not mask them."""
+    torch.manual_seed(0)
+    class_prob = torch.rand(5, 3).softmax(dim=-1)
+    logits = torch.randn(5, 30)
+    targets = (torch.rand(3, 30) > 0.5).float()
+    labels = torch.tensor([1, 2, 1])
+    expected = mask_matching_cost(class_prob, logits, targets, labels)
+    torch.testing.assert_close(mask_matching_cost(class_prob, logits, targets, labels.to(dtype)), expected)
+
+
 def test_mask_score_loss_supervises_the_well_matched_masks_only() -> None:
     """Mask 0 (IoU 2/3) supervises its score; mask 1 (IoU 0) and the empty mask 2 do not."""
     logits = torch.tensor([[10.0, 10.0, -10.0, -10.0], [10.0, -10.0, -10.0, -10.0], [-10.0, -10.0, -10.0, -10.0]])
