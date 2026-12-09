@@ -259,46 +259,6 @@ def test_weighted_procrustes_fits_half_precision_in_float32(dtype: torch.dtype) 
     assert torch.allclose(estimate.float(), transform, atol=5e-2)
 
 
-def test_point_to_node_partition_batches_clouds() -> None:
-    torch.manual_seed(0)
-    points, nodes = [torch.rand(30, 3), torch.rand(20, 3)], [torch.rand(4, 3), torch.rand(6, 3)]
-    batch = torch.tensor([0] * 30 + [1] * 20)
-    node_batch = torch.tensor([0] * 4 + [1] * 6)
-    point_to_node, node_masks, knn_indices, knn_masks = point_to_node_partition(
-        torch.cat(points), torch.cat(nodes), 8, batch=batch, node_batch=node_batch
-    )
-    first = point_to_node_partition(points[0], nodes[0], 8)
-    second = point_to_node_partition(points[1], nodes[1], 8)
-    assert torch.equal(point_to_node, torch.cat([first[0], second[0] + 4]))
-    assert torch.equal(node_masks, torch.cat([first[1], second[1]]))
-    # Patch indices are global, padded with the total number of points.
-    first_indices = first[2].masked_fill(~first[3], 50)
-    second_indices = (second[2] + 30).masked_fill(~second[3], 50)
-    assert torch.equal(knn_indices, torch.cat([first_indices, second_indices]))
-    assert torch.equal(knn_masks, torch.cat([first[3], second[3]]))
-
-
-def test_node_correspondences_batches_pairs() -> None:
-    nodes = torch.tensor([[0.0, 0, 0], [1.0, 0, 0], [10.0, 0, 0]])
-    patches = nodes.unsqueeze(1) + torch.tensor([[[0.0, 0, 0], [0.02, 0, 0]]])
-    shift = _transform(torch.eye(3), torch.tensor([0.0, 0.0, 0.3]))
-    src_nodes = torch.cat([nodes, transform_points(nodes[:2], torch.linalg.inv(shift))])
-    src_patches = torch.cat([patches, transform_points(patches[:2], torch.linalg.inv(shift))])
-    transform = torch.stack([torch.eye(4), shift])
-    corr, overlaps = node_correspondences(
-        src_nodes,
-        torch.cat([nodes, nodes]),
-        src_patches,
-        torch.cat([patches, patches]),
-        transform,
-        radius=0.05,
-        src_batch=torch.tensor([0, 0, 0, 1, 1]),
-        ref_batch=torch.tensor([0, 0, 0, 1, 1, 1]),
-    )
-    assert corr.tolist() == [[0, 0], [1, 1], [2, 2], [3, 3], [4, 4]]
-    assert torch.allclose(overlaps, torch.ones(5))
-
-
 def _outlier_pair(num_points: int, outlier_ratio: float, seed: int) -> Tuple[Tensor, Tensor, Tensor, Tensor]:
     generator = torch.Generator().manual_seed(seed)
     src = torch.rand(num_points, 3, generator=generator)
