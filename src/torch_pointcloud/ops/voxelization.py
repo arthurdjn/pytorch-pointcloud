@@ -4,7 +4,6 @@ voxel, voxel patches and devoxelization."""
 import functools
 from typing import TYPE_CHECKING, Literal, Optional, Sequence, Tuple, Union, overload
 
-import numpy as np
 import torch
 from torch import IntTensor, Tensor
 from torch_geometric.nn.pool import voxel_grid
@@ -493,6 +492,39 @@ def dynamic_voxelize(
     return voxels, voxel_indices, counts.int()
 
 
+def fnv_hash(coordinates: Tensor) -> Tensor:
+    r"""FNV-1a 64-bit hash of each row of integer coordinates.
+
+    The hash starts at the FNV offset basis and takes the coordinates of a row in turn: it is multiplied by the FNV
+    prime modulo $2^{64}$, then XORed with the coordinate. Equal rows get equal hashes, on every device.
+
+    Args:
+        coordinates: Integer coordinates, $(N, D)$.
+
+    Returns:
+        The hash of every row as a long tensor $(N,)$, the unsigned 64-bit hash read as a signed integer.
+
+    Shape:
+        - coordinates: $(N, D)$
+        - output: $(N,)$
+
+    Example:
+        ```pycon
+        >>> import torch
+        >>> from torch_pointcloud.ops.voxelization import fnv_hash
+        >>> fnv_hash(torch.tensor([[0, 0, 0], [1, 2, 3], [0, 0, 0]]))
+        tensor([-2788552698171019337, -2789511472310630101, -2788552698171019337])
+
+        ```
+    """
+    # The offset basis read as a signed integer: signed products wrap modulo 2^64 with the bits of unsigned ones.
+    offset_basis = 14695981039346656037 - 2**64
+    hashed = torch.full((coordinates.shape[0],), offset_basis, dtype=torch.long, device=coordinates.device)
+    for column in coordinates.unbind(dim=1):
+        hashed.mul_(1099511628211).bitwise_xor_(column)
+    return hashed
+
+
 @overload
 def voxel_grid_fnv(
     pos: Tensor,
@@ -567,14 +599,7 @@ def voxel_grid_fnv(
         pos_grid = torch.floor(pos / size).int()
     pos_grid -= pos_grid.min(0).values
 
-    # FNV-1a 64-bit hash (numpy uint64 for correct overflow semantics)
-    arr = pos_grid.cpu().numpy().astype(np.uint64)
-    hashed = np.full(arr.shape[0], 14695981039346656037, dtype=np.uint64)
-    for j in range(arr.shape[1]):
-        hashed *= np.uint64(1099511628211)
-        hashed = np.bitwise_xor(hashed, arr[:, j])
-
-    hashed_tensor = torch.from_numpy(hashed.view(np.int64)).to(pos.device)
+    hashed_tensor = fnv_hash(pos_grid)
     if not return_inverse and not return_counts:
         return hashed_tensor
 

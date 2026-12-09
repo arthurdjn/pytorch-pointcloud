@@ -8,6 +8,7 @@ from torch_pointcloud.ops.voxelization import (
     dense_voxelize,
     dynamic_voxelize,
     first_permutation,
+    fnv_hash,
     hard_voxelize,
     lookup_coordinates,
     majority_label,
@@ -258,6 +259,28 @@ def _two_voxel_cloud() -> torch.Tensor:
             [1.2, 0.2, 0.2],
         ]
     )
+
+
+@pytest.mark.parametrize(
+    "device",
+    ["cpu", pytest.param("cuda", marks=pytest.mark.skipif(not _CUDA_AVAILABLE, reason="CUDA is not available"))],
+)
+def test_fnv_hash_matches_the_recurrence_on_python_integers(device: str) -> None:
+    """Products that wrap modulo 2^64, a negative coordinate, equal rows and 32-bit input."""
+    coordinates = torch.tensor([[0, 0, 0], [1, 2, 3], [-1, 5, 2**40], [1, 2, 3]], device=device)
+    expected = []
+    for row in coordinates.tolist():
+        hashed = 14695981039346656037
+        for coordinate in row:
+            hashed = (hashed * 1099511628211) % 2**64 ^ (coordinate % 2**64)
+        expected.append(hashed - 2**64 if hashed >= 2**63 else hashed)
+    assert fnv_hash(coordinates).tolist() == expected
+    assert fnv_hash(coordinates[:2].int()).tolist() == expected[:2]
+
+
+def test_voxel_grid_fnv_hashes_the_cells_counted_from_the_lowest() -> None:
+    hashed = voxel_grid_fnv(_two_voxel_cloud() + 3.0, size=1.0)
+    assert torch.equal(hashed, fnv_hash(torch.tensor([[0, 0, 0]] * 4 + [[1, 0, 0]] * 2)))
 
 
 def test_voxel_grid_fnv_default_returns_only_hashed() -> None:
