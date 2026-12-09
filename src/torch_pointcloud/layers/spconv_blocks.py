@@ -540,70 +540,24 @@ class SparseBasicStage(SparseSequential):
         super().__init__(blocks)
 
 
-class SparseResNetBlock(SparseModule):
-    r"""Residual block of two submanifold sparse convolutions, each followed by normalization and activation.
+class SparseResNetBlock(SparseBasicBlock):
+    r"""`SparseBasicBlock` with the second activation before the sum: conv, norm, act, conv, norm, act, add the input.
 
-    The branch is $\text{conv} \to \text{norm} \to \text{act} \to \text{conv} \to \text{norm} \to \text{act}$ and the
-    input is added after it: as it is when the channel counts match, else through a pointwise convolution and a
-    normalization. Nothing follows the sum, where `SparseBasicBlock` activates it; `SparseResidualBlock` normalizes
-    and activates before each convolution instead, and `SubMConv3dResidualBlock` has a single convolution.
+    Nothing follows the sum, where `SparseBasicBlock` activates it; `SparseResidualBlock` normalizes and activates
+    before each convolution instead, and `SubMConv3dResidualBlock` has a single convolution.
 
     Args:
         in_channels: Number of input channels.
         out_channels: Number of output channels.
-        kernel_size: Kernel size of the two submanifold convolutions.
-        bias: Whether the two submanifold convolutions carry a bias.
-        indice_key: spconv index key shared by the two submanifold convolutions.
+        kernel_size: Kernel size of the two convolutions.
+        bias: Whether the two convolutions carry a bias.
+        indice_key: spconv index key shared by the submanifold convolutions.
         act: Activation passed to `create_act`.
         act_kwargs: Extra keyword arguments for the activation.
         norm: Normalization passed to `create_norm`.
         norm_kwargs: Extra keyword arguments for the normalization.
+        stride: Stride of the first convolution and the skip projection.
     """
-
-    def __init__(
-        self,
-        in_channels: int,
-        out_channels: int,
-        kernel_size: int = 3,
-        bias: bool = False,
-        indice_key: Optional[str] = None,
-        act: Union[str, Callable, None] = "relu",
-        act_kwargs: Optional[Dict[str, Any]] = None,
-        norm: Union[str, Callable, None] = "batch_norm",
-        norm_kwargs: Optional[Dict[str, Any]] = None,
-    ) -> None:
-        super().__init__()
-        act_kwargs = act_kwargs or {}
-        norm_kwargs = norm_kwargs or {}
-        padding = kernel_size // 2
-
-        if in_channels == out_channels:
-            self.proj: nn.Module = spconv.SparseSequential(nn.Identity())
-        else:
-            self.proj = spconv.SparseSequential(
-                spconv.SubMConv3d(in_channels, out_channels, kernel_size=1, bias=False),
-                create_norm(norm, out_channels, **norm_kwargs) or nn.Identity(),
-            )
-
-        self.conv1 = spconv.SubMConv3d(
-            in_channels,
-            out_channels,
-            kernel_size=kernel_size,
-            padding=padding,
-            bias=bias,
-            indice_key=indice_key,
-        )
-        self.norm1 = create_norm(norm, out_channels, **norm_kwargs) or nn.Identity()
-        self.conv2 = spconv.SubMConv3d(
-            out_channels,
-            out_channels,
-            kernel_size=kernel_size,
-            padding=padding,
-            bias=bias,
-            indice_key=indice_key,
-        )
-        self.norm2 = create_norm(norm, out_channels, **norm_kwargs) or nn.Identity()
-        self.act = create_act(act, **act_kwargs) or nn.Identity()
 
     def forward(self, x: "spconv.SparseConvTensor") -> "spconv.SparseConvTensor":
         out = self.conv1(x)
