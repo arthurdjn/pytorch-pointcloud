@@ -500,15 +500,17 @@ class DynamicVoxelize(DictTransform):
 
 def _grid_cells(pos: Tensor, size: float, origin: VoxelOrigin) -> Tensor:
     """Return the integer grid cell of every point, counted from the lowest occupied cell of each axis."""
+    # Half-precision positions would round points into the neighbouring cell.
+    pos = pos.to(torch.promote_types(pos.dtype, torch.float32))
     # Dividing by a tensor gives the same cells on every device: by a Python number, CUDA multiplies by the inverse.
-    step = torch.as_tensor(size, dtype=torch.result_type(pos, size), device=pos.device)
+    step = torch.as_tensor(size, dtype=pos.dtype, device=pos.device)
     lowest = pos.min(dim=0).values
-    start = lowest
-    if origin == "grid":
-        grid_start = torch.floor(lowest / step) * step
-        # Rounded in float, the start can land above the minimum, which then lies in the cell below.
-        start = torch.where(grid_start > lowest, grid_start - step, grid_start)
+    if origin == "min":
+        return torch.floor((pos - lowest) / step).long()
 
+    grid_start = torch.floor(lowest / step) * step
+    # Rounded in float, the start can land above the minimum, which then lies in the cell below.
+    start = torch.where(grid_start > lowest, grid_start - step, grid_start)
     cells = torch.floor((pos - start) / step).long()
     # A cell index never decreases with the position: the cell of the minimum is the lowest occupied one.
     cells -= torch.floor((lowest - start) / step).long()
@@ -517,8 +519,10 @@ def _grid_cells(pos: Tensor, size: float, origin: VoxelOrigin) -> Tensor:
 
 def _voxel_cluster(cells: Tensor, method: VoxelMethod) -> Tensor:
     """Return the consecutive voxel index of every point: the points of one grid cell share a voxel."""
+    # Positions without an axis dimension have one coordinate per point.
+    cells = cells.reshape(cells.shape[0], -1)
     if method == "fnv":
-        # FNV-1a hashing reproduces the voxel order of hash-based reference pipelines.
+        # FNV hashing reproduces the voxel order of hash-based reference pipelines.
         key = fnv_hash(cells)
     else:
         # Linear index of the cell, the first axis varying fastest.
@@ -599,10 +603,10 @@ def voxelize(
         >>> import torch
         >>> import torch_pointcloud.transforms.functional as F
         >>> pos = torch.tensor([[0.1], [0.2], [0.3]])
-        >>> F.voxelize(pos, size=0.25, return_inverse=True)  # doctest: +SKIP
+        >>> F.voxelize(pos, size=0.25, return_inverse=True)
         (tensor([[0.1500],
                 [0.3000]]), tensor([0, 0, 1]))
-        >>> F.voxelize(pos, size=0.25, origin="min", return_inverse=True)  # doctest: +SKIP
+        >>> F.voxelize(pos, size=0.25, origin="min", return_inverse=True)
         (tensor([[0.2000]]), tensor([0, 0, 0]))
 
         ```
