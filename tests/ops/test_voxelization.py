@@ -266,8 +266,8 @@ def _two_voxel_cloud() -> torch.Tensor:
     ["cpu", pytest.param("cuda", marks=pytest.mark.skipif(not _CUDA_AVAILABLE, reason="CUDA is not available"))],
 )
 def test_fnv_hash_matches_the_recurrence_on_python_integers(device: str) -> None:
-    """Products that wrap modulo 2^64, a negative coordinate, equal rows and 32-bit input."""
-    coordinates = torch.tensor([[0, 0, 0], [1, 2, 3], [-1, 5, 2**40], [1, 2, 3]], device=device)
+    """Products that wrap modulo $2^{64}$, negative coordinates, equal rows and 32-bit input."""
+    coordinates = torch.tensor([[0, 0, 0], [1, 2, 3], [-4, 7, -1], [-1, 5, 2**40], [1, 2, 3]], device=device)
     expected = []
     for row in coordinates.tolist():
         hashed = 14695981039346656037
@@ -275,7 +275,7 @@ def test_fnv_hash_matches_the_recurrence_on_python_integers(device: str) -> None
             hashed = (hashed * 1099511628211) % 2**64 ^ (coordinate % 2**64)
         expected.append(hashed - 2**64 if hashed >= 2**63 else hashed)
     assert fnv_hash(coordinates).tolist() == expected
-    assert fnv_hash(coordinates[:2].int()).tolist() == expected[:2]
+    assert fnv_hash(coordinates[:3].int()).tolist() == expected[:3]
 
 
 def test_voxel_grid_fnv_hashes_the_cells_counted_from_the_lowest() -> None:
