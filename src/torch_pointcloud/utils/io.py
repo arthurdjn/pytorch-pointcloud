@@ -377,7 +377,7 @@ def load_pcd(file_path: PathLike) -> np.ndarray:
     Reads the `ascii` and `binary` encodings; `binary_compressed` raises. Each field of the header is a field of the
     array, of the declared type and size, with a sub-array shape $(k,)$ when its `COUNT` is $k > 1$. The packed `rgb`
     and `rgba` fields of PCL keep their stored type: `array["rgb"].view(np.uint32)` holds the channels as
-    `0x00RRGGBB`.
+    `0x00RRGGBB`. The `_` fields PCL pads a binary point layout with are skipped.
 
     Args:
         file_path: Path to the PCD file.
@@ -404,7 +404,9 @@ def load_pcd(file_path: PathLike) -> np.ndarray:
             if tokens and not tokens[0].startswith("#"):
                 header[tokens[0].upper()] = tokens[1:]
 
-        names = header["FIELDS"]
+        # Every padding run is named `_`: number them, a structured dtype needs unique names.
+        names = [f"_{i}" if name == "_" else name for i, name in enumerate(header["FIELDS"])]
+        fields = [name for name, field in zip(names, header["FIELDS"]) if field != "_"]
         counts = [int(count) for count in header.get("COUNT", ["1"] * len(names))]
         dtype = np.dtype(
             [
@@ -418,11 +420,13 @@ def load_pcd(file_path: PathLike) -> np.ndarray:
             data = f.read(num_points * dtype.itemsize)
             if len(data) != num_points * dtype.itemsize:
                 raise ValueError("Truncated PCD file: fewer bytes than the header declares.")
-            return np.frombuffer(data, dtype=dtype).copy()
-        if encoding == "ascii":
+            points = np.frombuffer(data, dtype=dtype).copy()
+        elif encoding == "ascii":
             values = np.loadtxt(f, dtype=np.float64, ndmin=2).reshape(num_points, sum(counts))
-            return unstructured_to_structured(values, dtype=dtype)
-    raise ValueError(f"Unsupported PCD encoding {encoding!r}: only 'ascii' and 'binary' are read.")
+            points = unstructured_to_structured(values, dtype=dtype)
+        else:
+            raise ValueError(f"Unsupported PCD encoding {encoding!r}: only 'ascii' and 'binary' are read.")
+    return repack_fields(points[fields])
 
 
 def save_safetensors(file_path: PathLike, data: Mapping[str, Any]) -> None:

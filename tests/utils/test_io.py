@@ -233,6 +233,25 @@ def test_load_pcd_ascii_with_mixed_types_and_counts(tmp_path: Path) -> None:
     assert np.allclose(points["z"], [-2.0, 3.0])
 
 
+def test_load_pcd_skips_the_padding_fields_of_a_binary_layout(tmp_path: Path) -> None:
+    """PCL names every padding run of a point layout `_`; the fields between them keep their offsets."""
+    layout = np.dtype(
+        [("x", "<f4"), ("y", "<f4"), ("z", "<f4"), ("a", "u1", (4,)), ("intensity", "<f4"), ("b", "u1", (12,))]
+    )
+    rows = np.zeros(3, dtype=layout)
+    rows["x"], rows["z"], rows["intensity"] = [1.0, 2.0, 3.0], [-1.0, -2.0, -3.0], [0.5, 0.25, 0.125]
+    rows["a"], rows["b"] = 255, 7
+    path = tmp_path / "cloud.pcd"
+    path.write_bytes(
+        _pcd_header("x y z _ intensity _", "4 4 4 1 4 1", "F F F U F U", "1 1 1 4 1 12", 3, "binary") + rows.tobytes()
+    )
+    points = load_pcd(path)
+    assert points.dtype.names == ("x", "y", "z", "intensity")
+    assert points.dtype.itemsize == 16
+    assert np.array_equal(points["x"], rows["x"]) and np.array_equal(points["z"], rows["z"])
+    assert np.array_equal(points["intensity"], rows["intensity"])
+
+
 def test_load_pcd_binary_compressed_raises(tmp_path: Path) -> None:
     path = tmp_path / "cloud.pcd"
     path.write_bytes(_pcd_header("x y z", "4 4 4", "F F F", "1 1 1", 1, "binary_compressed") + b"\x00" * 12)
