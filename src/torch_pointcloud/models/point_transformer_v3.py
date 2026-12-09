@@ -1745,7 +1745,7 @@ def segmentation_checkpoint_filter_fn(state_dict: Dict[str, Any], model: nn.Modu
         for source, target in _DECODER_STAGE_CHECKPOINT_MAPPING.items():
             mapping[f"backbone.dec.dec{i}.{source}"] = f"decoder.blocks.{num_stages - 1 - i}.{target}"
     mapping["seg_head.{param}"] = "head.{param}"
-    if getattr(model, "norm", None) == "batch_norm":
+    if model.norm == "batch_norm":
         mapping = {
             source: target.replace(".norm.{param}", ".norm.module.{param}").replace(
                 ".norm_skip.{param}", ".norm_skip.module.{param}"
