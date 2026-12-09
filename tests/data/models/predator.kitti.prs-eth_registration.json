@@ -1,0 +1,300 @@
+{
+  "num_params": 22766148,
+  "state_dict": {
+    "log_temperature": [],
+    "encoder.stages.0.0.conv.weight": [
+      15,
+      1,
+      128
+    ],
+    "encoder.stages.0.0.conv.kernel": [
+      15,
+      3
+    ],
+    "encoder.stages.0.1.unary1.lins.0.weight": [
+      64,
+      128
+    ],
+    "encoder.stages.0.1.conv.conv.weight": [
+      15,
+      64,
+      64
+    ],
+    "encoder.stages.0.1.conv.conv.kernel": [
+      15,
+      3
+    ],
+    "encoder.stages.0.1.unary2.lins.0.weight": [
+      256,
+      64
+    ],
+    "encoder.stages.0.1.shortcut.lins.0.weight": [
+      256,
+      128
+    ],
+    "encoder.stages.1.0.unary1.lins.0.weight": [
+      64,
+      256
+    ],
+    "encoder.stages.1.0.conv.conv.weight": [
+      15,
+      64,
+      64
+    ],
+    "encoder.stages.1.0.conv.conv.kernel": [
+      15,
+      3
+    ],
+    "encoder.stages.1.0.unary2.lins.0.weight": [
+      256,
+      64
+    ],
+    "encoder.stages.1.1.unary1.lins.0.weight": [
+      128,
+      256
+    ],
+    "encoder.stages.1.1.conv.conv.weight": [
+      15,
+      128,
+      128
+    ],
+    "encoder.stages.1.1.conv.conv.kernel": [
+      15,
+      3
+    ],
+    "encoder.stages.1.1.unary2.lins.0.weight": [
+      512,
+      128
+    ],
+    "encoder.stages.1.1.shortcut.lins.0.weight": [
+      512,
+      256
+    ],
+    "encoder.stages.1.2.unary1.lins.0.weight": [
+      128,
+      512
+    ],
+    "encoder.stages.1.2.conv.conv.weight": [
+      15,
+      128,
+      128
+    ],
+    "encoder.stages.1.2.conv.conv.kernel": [
+      15,
+      3
+    ],
+    "encoder.stages.1.2.unary2.lins.0.weight": [
+      512,
+      128
+    ],
+    "encoder.stages.2.0.unary1.lins.0.weight": [
+      128,
+      512
+    ],
+    "encoder.stages.2.0.conv.conv.weight": [
+      15,
+      128,
+      128
+    ],
+    "encoder.stages.2.0.conv.conv.kernel": [
+      15,
+      3
+    ],
+    "encoder.stages.2.0.unary2.lins.0.weight": [
+      512,
+      128
+    ],
+    "encoder.stages.2.1.unary1.lins.0.weight": [
+      256,
+      512
+    ],
+    "encoder.stages.2.1.conv.conv.weight": [
+      15,
+      256,
+      256
+    ],
+    "encoder.stages.2.1.conv.conv.kernel": [
+      15,
+      3
+    ],
+    "encoder.stages.2.1.unary2.lins.0.weight": [
+      1024,
+      256
+    ],
+    "encoder.stages.2.1.shortcut.lins.0.weight": [
+      1024,
+      512
+    ],
+    "encoder.stages.2.2.unary1.lins.0.weight": [
+      256,
+      1024
+    ],
+    "encoder.stages.2.2.conv.conv.weight": [
+      15,
+      256,
+      256
+    ],
+    "encoder.stages.2.2.conv.conv.kernel": [
+      15,
+      3
+    ],
+    "encoder.stages.2.2.unary2.lins.0.weight": [
+      1024,
+      256
+    ],
+    "encoder.stages.3.0.unary1.lins.0.weight": [
+      256,
+      1024
+    ],
+    "encoder.stages.3.0.conv.conv.weight": [
+      15,
+      256,
+      256
+    ],
+    "encoder.stages.3.0.conv.conv.kernel": [
+      15,
+      3
+    ],
+    "encoder.stages.3.0.unary2.lins.0.weight": [
+      1024,
+      256
+    ],
+    "encoder.stages.3.1.unary1.lins.0.weight": [
+      512,
+      1024
+    ],
+    "encoder.stages.3.1.conv.conv.weight": [
+      15,
+      512,
+      512
+    ],
+    "encoder.stages.3.1.conv.conv.kernel": [
+      15,
+      3
+    ],
+    "encoder.stages.3.1.unary2.lins.0.weight": [
+      2048,
+      512
+    ],
+    "encoder.stages.3.1.shortcut.lins.0.weight": [
+      2048,
+      1024
+    ],
+    "encoder.stages.3.2.unary1.lins.0.weight": [
+      512,
+      2048
+    ],
+    "encoder.stages.3.2.conv.conv.weight": [
+      15,
+      512,
+      512
+    ],
+    "encoder.stages.3.2.conv.conv.kernel": [
+      15,
+      3
+    ],
+    "encoder.stages.3.2.unary2.lins.0.weight": [
+      2048,
+      512
+    ],
+    "bottleneck.weight": [
+      256,
+      2048
+    ],
+    "bottleneck.bias": [
+      256
+    ],
+    "overlap_attention.layers.0.lin1.weight": [
+      256,
+      512
+    ],
+    "overlap_attention.layers.0.lin2.weight": [
+      512,
+      512
+    ],
+    "overlap_attention.layers.0.lin3.weight": [
+      256,
+      1024
+    ],
+    "overlap_attention.layers.1.attention.proj_q.weight": [
+      256,
+      256
+    ],
+    "overlap_attention.layers.1.attention.proj_q.bias": [
+      256
+    ],
+    "overlap_attention.layers.1.attention.proj_k.weight": [
+      256,
+      256
+    ],
+    "overlap_attention.layers.1.attention.proj_k.bias": [
+      256
+    ],
+    "overlap_attention.layers.1.attention.proj_v.weight": [
+      256,
+      256
+    ],
+    "overlap_attention.layers.1.attention.proj_v.bias": [
+      256
+    ],
+    "overlap_attention.layers.1.proj.weight": [
+      256,
+      256
+    ],
+    "overlap_attention.layers.1.proj.bias": [
+      256
+    ],
+    "overlap_attention.layers.1.mlp.lins.0.weight": [
+      512,
+      512
+    ],
+    "overlap_attention.layers.1.mlp.lins.0.bias": [
+      512
+    ],
+    "overlap_attention.layers.1.mlp.lins.1.weight": [
+      256,
+      512
+    ],
+    "overlap_attention.layers.1.mlp.lins.1.bias": [
+      256
+    ],
+    "overlap_attention.layers.2.lin1.weight": [
+      256,
+      512
+    ],
+    "overlap_attention.layers.2.lin2.weight": [
+      512,
+      512
+    ],
+    "overlap_attention.layers.2.lin3.weight": [
+      256,
+      1024
+    ],
+    "proj_feats.weight": [
+      256,
+      256
+    ],
+    "proj_feats.bias": [
+      256
+    ],
+    "proj_score.weight": [
+      1,
+      256
+    ],
+    "proj_score.bias": [
+      1
+    ],
+    "decoder.stages.0.lins.0.weight": [
+      129,
+      1282
+    ],
+    "decoder.stages.1.lins.0.weight": [
+      64,
+      641
+    ],
+    "decoder.stages.2.lins.0.weight": [
+      34,
+      320
+    ]
+  }
+}

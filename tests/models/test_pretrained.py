@@ -15,7 +15,7 @@ uv run --no-sync pytest tests/models/test_pretrained.py --run-pretrained --force
 """
 
 from pathlib import Path
-from typing import Callable, List, Tuple
+from typing import Any, Callable, List, Tuple
 
 import pytest
 import torch
@@ -25,7 +25,9 @@ from torch.utils.data import DataLoader, Dataset
 
 from torch_pointcloud.models import create_model
 from torch_pointcloud.models.parta2 import PartA2Detection
+from torch_pointcloud.models.predator import PredatorRegistration
 from torch_pointcloud.models.pv_rcnn import PVRCNNDetection
+from torch_pointcloud.models.regtr import RegTRRegistration
 from torch_pointcloud.models.second import SECONDIoUDetection
 from torch_pointcloud.models.voxel_rcnn import VoxelRCNNDetection
 from torch_pointcloud.ops.voxelization import dynamic_voxelize, hard_voxelize
@@ -926,6 +928,77 @@ def test_pretrained_geotransformer_3dmatch(
 
     reduced = torch.cat([out["ref_feats_c"].reshape(-1), registration["transform"].reshape(-1)])
     _check_output(reduced, model_name, force_regen, models_dir)
+
+
+@pytest.mark.pretrained
+@pytest.mark.parametrize(
+    "model_name, scale, num_points",
+    [
+        pytest.param("predator.kitti.prs-eth", 60.0, 6000, id="predator-kitti"),
+        pytest.param("predator.modelnet40.prs-eth", 1.0, 700, id="predator-modelnet40"),
+        pytest.param("regtr.modelnet40.zi-jian-yew", 1.0, 700, id="regtr-modelnet40"),
+    ],
+)
+def test_pretrained_registration_synthetic(
+    model_name: str,
+    scale: float,
+    num_points: int,
+    force_regen: bool,
+    models_dir_factory: Callable[..., Path],
+) -> None:
+    """The KITTI and ModelNet checkpoints of Predator and RegTR on a seeded synthetic pair at their training scale."""
+    if not _PYG_LIB_AVAILABLE:
+        pytest.skip("pyg-lib is not installed")
+
+    models_dir = models_dir_factory("*.safetensors")
+    model = create_model(model_name, task="registration", pretrained=True).to(DEVICE).eval()
+    torch.manual_seed(0)
+    ref_pos = (torch.rand(num_points, 3) * torch.tensor([scale, scale, scale / 50])).to(DEVICE)
+    pos = (ref_pos + torch.tensor([0.1, -0.2, 0.01], device=DEVICE) * scale)[: num_points - num_points // 10]
+    zeros = torch.zeros(ref_pos.size(0), dtype=torch.long, device=DEVICE)
+    with torch.no_grad():
+        out = model(None, pos, zeros[: pos.size(0)], None, ref_pos, zeros)
+    _check_output(_registration_snapshot(model, out), model_name, force_regen, models_dir)
+
+
+@pytest.mark.pretrained
+@pytest.mark.parametrize(
+    "model_name",
+    [
+        pytest.param("predator.3dmatch.prs-eth", id="predator"),
+        pytest.param("regtr.3dmatch.zi-jian-yew", id="regtr"),
+    ],
+)
+def test_pretrained_registration_3dmatch(
+    model_name: str,
+    dataset_factory: Callable[..., Dataset],
+    force_regen: bool,
+    models_dir_factory: Callable[..., Path],
+) -> None:
+    """Predator and RegTR on the first fixture pair: a strided sample of the point outputs of the reference cloud.
+
+    Predator's `decode` draws its sample points and RANSAC hypotheses at random, so its snapshot stops at `forward`;
+    RegTR's weighted Procrustes is deterministic and its transform is part of the snapshot.
+    """
+    if not _PYG_LIB_AVAILABLE:
+        pytest.skip("pyg-lib is not installed")
+
+    models_dir = models_dir_factory("*.safetensors")
+    model = create_model(model_name, task="registration", pretrained=True).to(DEVICE).eval()
+    dataset = dataset_factory("threedmatch")
+    data = collate([dataset[0]], cat_keys=["ref_pos"], stack_keys=["transform"])
+    data = {k: v.to(DEVICE) if hasattr(v, "to") else v for k, v in data.items()}
+    with torch.no_grad():
+        out = model(None, data["pos"], data["batch"], None, data["ref_pos"], data["batch_ref_pos"])
+    _check_output(_registration_snapshot(model, out), model_name, force_regen, models_dir)
+
+
+def _registration_snapshot(model: torch.nn.Module, out: Any) -> Tensor:
+    if isinstance(model, PredatorRegistration):
+        return torch.cat([out["ref_feats"][::17].reshape(-1), out["ref_overlap"][::17], out["ref_saliency"][::17]])
+    assert isinstance(model, RegTRRegistration)
+    transform = model.decode(out)["transform"]
+    return torch.cat([out["ref_corr"].reshape(-1), out["ref_overlap"], transform.reshape(-1)])
 
 
 @pytest.mark.pretrained

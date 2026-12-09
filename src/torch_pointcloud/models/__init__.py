@@ -53,11 +53,13 @@ from .pointnet2 import PointNet2Classification, PointNet2PartSegmentation, Point
 from .pointnext import PointNeXtClassification, PointNeXtPartSegmentation, PointNeXtSegmentation
 from .pointpillars import PointPillarsDetection, PointPillarsFPNDetection, PointPillarsMultiHeadDetection
 from .pointrcnn import PointRCNNDetection
+from .predator import PredatorRegistration
 from .pv_rcnn import PVRCNNDetection
 from .pvcnn import PVCNNClassification, PVCNNPartSegmentation, PVCNNSegmentation
 from .pvcnn2 import PVCNN2Classification, PVCNN2Segmentation
 from .randlanet import RandLANetClassification, RandLANetSegmentation
 from .recon import ReConClassification, ReConPartSegmentation, ReConPretraining
+from .regtr import RegTRRegistration
 from .second import SECONDDetection, SECONDIoUDetection, SECONDMultiHeadDetection
 from .sonata import SonataSegmentation
 from .spformer_unet import SPFormerUNetSegmentation
@@ -130,6 +132,7 @@ __all__ = [
     "ReConClassification",
     "ReConPartSegmentation",
     "ReConPretraining",
+    "RegTRRegistration",
     "PointMambaClassification",
     "PointMambaPretraining",
     "PointTransformerClassification",
@@ -158,6 +161,7 @@ __all__ = [
     "PointPillarsFPNDetection",
     "PointPillarsMultiHeadDetection",
     "PointRCNNDetection",
+    "PredatorRegistration",
     "PVRCNNDetection",
     "PVCNNClassification",
     "PVCNNPartSegmentation",
