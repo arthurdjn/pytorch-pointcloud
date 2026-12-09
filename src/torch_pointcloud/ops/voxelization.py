@@ -493,10 +493,11 @@ def dynamic_voxelize(
 
 
 def fnv_hash(coordinates: Tensor) -> Tensor:
-    r"""FNV-1a 64-bit hash of each row of integer coordinates.
+    r"""FNV 64-bit hash of each row of integer coordinates.
 
     The hash starts at the FNV offset basis and takes the coordinates of a row in turn: it is multiplied by the FNV
-    prime modulo $2^{64}$, then XORed with the coordinate. Equal rows get equal hashes, on every device.
+    prime modulo $2^{64}$, then XORed with the coordinate. Equal rows get equal hashes on every device, and distinct
+    rows can share one.
 
     Args:
         coordinates: Integer coordinates, $(N, D)$.
