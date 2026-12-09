@@ -991,20 +991,10 @@ def checkpoint_filter_fn(state_dict: Dict[str, Any], model: nn.Module) -> Dict[s
     return transform_state_dict(state_dict, _UNARY_CHECKPOINT_MAPPING)
 
 
-_REGISTRATION_INPUT_KEYS = (
-    DataKeys.X,
-    DataKeys.POS,
-    DataKeys.BATCH,
-    DataKeys.REF_X,
-    DataKeys.REF_POS,
-    DataKeys.BATCH_REF_POS,
-)
-
-
 @register_model(
     "geotransformer.3dmatch.zheng-qin",
     task="registration",
-    input_keys=_REGISTRATION_INPUT_KEYS,
+    input_keys=("x", "pos", "batch", "ref_x", "ref_pos", "batch_ref_pos"),
     weights=WeightsDict(
         url="hf://torch-pointcloud/geotransformer.3dmatch.zheng-qin/resolve/1f4ff32be914a2b6cc5a7cff38306e18092bc194/model.safetensors",
         dataset="3dmatch",
@@ -1045,7 +1035,7 @@ def geotransformer_3dmatch(**hparams: Any) -> GeoTransformerRegistration:
 @register_model(
     "geotransformer.kitti.zheng-qin",
     task="registration",
-    input_keys=_REGISTRATION_INPUT_KEYS,
+    input_keys=("x", "pos", "batch", "ref_x", "ref_pos", "batch_ref_pos"),
     transform=T.Compose(
         [
             T.Voxelize(pos_key=DataKeys.POS, pos_reduce="mean", size=0.3, origin="min"),
@@ -1085,7 +1075,7 @@ def geotransformer_kitti(**hparams: Any) -> GeoTransformerRegistration:
 @register_model(
     "geotransformer.modelnet40.zheng-qin",
     task="registration",
-    input_keys=_REGISTRATION_INPUT_KEYS,
+    input_keys=("x", "pos", "batch", "ref_x", "ref_pos", "batch_ref_pos"),
     weights=WeightsDict(
         url="hf://torch-pointcloud/geotransformer.modelnet40.zheng-qin/resolve/dc8b40eeeae1b3b642a6e22a1eea9165d40f3177/model.safetensors",
         dataset="modelnet40",

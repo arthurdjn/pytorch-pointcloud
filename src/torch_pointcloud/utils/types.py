@@ -72,6 +72,9 @@ class Detection3D(Boxes3D):
 class Registration3D(TypedDict):
     r"""Packed rigid registration results of a batch of point cloud pairs (a registration model's `decode` output).
 
+    The correspondence fields are set by the models that match points; a model that regresses the transform
+    returns `transform` alone.
+
     Attributes:
         transform: Estimated transform of each source onto its reference, shape $(B, 4, 4)$.
         src_points: Source point of each correspondence, shape $(K, 3)$.
@@ -81,10 +84,10 @@ class Registration3D(TypedDict):
     """
 
     transform: Tensor
-    src_points: Tensor
-    ref_points: Tensor
-    scores: Tensor
-    batch: Tensor
+    src_points: NotRequired[Tensor]
+    ref_points: NotRequired[Tensor]
+    scores: NotRequired[Tensor]
+    batch: NotRequired[Tensor]
 
 
 class FeaturesDict(TypedDict):
