@@ -195,6 +195,7 @@ nav = [
             { "rope" = "api/layers/rope.md" },
             { "serialized_attention" = "api/layers/serialized_attention.md" },
             { "serialized_pool" = "api/layers/serialized_pool.md" },
+            { "siglip_text_encoder" = "api/layers/siglip_text_encoder.md" },
             { "spconv_blocks" = "api/layers/spconv_blocks.md" },
             { "tnet" = "api/layers/tnet.md" },
             { "torchsparse_blocks" = "api/layers/torchsparse_blocks.md" },

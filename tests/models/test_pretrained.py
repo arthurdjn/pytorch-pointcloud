@@ -493,8 +493,10 @@ def test_pretrained_open_vocabulary_text_model_matches_embed_dim(model_name: str
     info = model_info(model_name, task="open-vocabulary-segmentation")
     weights = info["weights"]
     assert weights is not None
-    config = transformers.CLIPTextConfig.from_pretrained(weights["text_model"], revision=weights["text_revision"])
-    assert config.projection_dim == info["hparams"]["embed_dim"]
+    config = transformers.AutoConfig.from_pretrained(weights["text_model"], revision=weights["text_revision"])
+    # CLIP projects its text tower to `projection_dim`; SigLIP embeds prompts at the width of its text tower.
+    embed_dim = config.projection_dim if config.model_type == "clip" else config.text_config.hidden_size
+    assert embed_dim == info["hparams"]["embed_dim"]
 
 
 @pytest.mark.pretrained
