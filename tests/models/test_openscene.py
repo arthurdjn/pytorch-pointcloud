@@ -1,4 +1,5 @@
 from typing import Any, Callable, Dict
+from unittest.mock import Mock
 
 import pytest
 import torch
@@ -59,14 +60,17 @@ def test_openscene_forward_returns_unit_embeddings(
 
 @_REQUIRES_SPCONV
 def test_openscene_forward_without_features_feeds_ones(
-    model: OpenSceneOpenVocabularySegmentation, data: Dict[str, Tensor]
+    model: OpenSceneOpenVocabularySegmentation,
+    data: Dict[str, Tensor],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    model.eval()
-    ones = torch.ones(data["pos_grid"].shape[0], model.in_channels)
-    with torch.no_grad():
-        from_none = model(None, data["pos_grid"], data["batch"])
-        from_ones = model(ones, data["pos_grid"], data["batch"])
-    assert torch.equal(from_none, from_ones)
+    encoder_forward = Mock()
+    monkeypatch.setattr(model.encoder, "forward", encoder_forward)
+    model.forward_features(None, data["pos_grid"], data["batch"])
+    x, pos_grid, batch = encoder_forward.call_args.args
+    assert torch.equal(x, torch.ones(data["pos_grid"].shape[0], model.in_channels))
+    assert pos_grid is data["pos_grid"]
+    assert batch is data["batch"]
 
 
 @_REQUIRES_SPCONV
