@@ -373,7 +373,7 @@ def test_geotransformer_training_loss_of_a_batch_is_the_mean_of_pair_losses() ->
 
 
 def test_geotransformer_training_uses_ground_truth_targets() -> None:
-    model = _create_model().train()
+    model = _create_model(num_targets=4).train()
     data = _pair()
     with pytest.raises(ValueError, match="transform"):
         model(
@@ -390,7 +390,7 @@ def test_geotransformer_training_uses_ground_truth_targets() -> None:
         transform=data[DataKeys.TRANSFORM],
     )
     assert output["gt_node_corr_indices"].shape[1] == 2
-    assert output["node_corr_batch"].numel() <= 16
+    assert output["node_corr_batch"].numel() == 4
     losses = GeoTransformerLoss(positive_radius=0.05)(output, data)
     losses["loss"].backward()
     assert torch.isfinite(losses["loss"])

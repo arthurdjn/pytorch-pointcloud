@@ -53,7 +53,8 @@ class GeoTransformerOutput(TypedDict):
         ref_feats_c: Unit-norm reference superpoint features, shape $(M_r, C)$.
         ref_node_corr_indices: Reference superpoint of every superpoint correspondence, shape $(P,)$.
         src_node_corr_indices: Source superpoint of every superpoint correspondence, shape $(P,)$.
-        node_corr_scores: Matching score of every superpoint correspondence, shape $(P,)$.
+        node_corr_scores: Matching score of every superpoint correspondence, shape $(P,)$; at training, the
+            overlap ratio of the sampled ground-truth correspondence.
         node_corr_batch: Pair index of every superpoint correspondence, shape $(P,)$.
         ref_patch_points: Points of the reference patch of every correspondence, shape $(P, K, 3)$.
         src_patch_points: Points of the source patch of every correspondence, shape $(P, K, 3)$.
@@ -811,9 +812,6 @@ class GeoTransformerRegistration(RegistrationModel):
             src_feats_c = F.normalize(src_feats_c.squeeze(0), p=2, dim=1)
 
             with torch.no_grad():
-                src_node_corr_indices, ref_node_corr_indices, node_corr_scores = self.superpoint_matching(
-                    src_feats_c, ref_feats_c, src_node_masks, ref_node_masks
-                )
                 if self.training:
                     assert transform is not None
                     keep = gt_node_corr_overlaps > self.overlap_threshold
@@ -822,6 +820,10 @@ class GeoTransformerRegistration(RegistrationModel):
                         sel = torch.randperm(targets.size(0), device=targets.device)[: self.num_targets]
                         targets, node_corr_scores = targets[sel], node_corr_scores[sel]
                     src_node_corr_indices, ref_node_corr_indices = targets.unbind(dim=1)
+                else:
+                    src_node_corr_indices, ref_node_corr_indices, node_corr_scores = self.superpoint_matching(
+                        src_feats_c, ref_feats_c, src_node_masks, ref_node_masks
+                    )
 
             ref_node_corr_knn_indices = ref_node_knn_indices[ref_node_corr_indices]  # (P, K)
             src_node_corr_knn_indices = src_node_knn_indices[src_node_corr_indices]  # (P, K)
