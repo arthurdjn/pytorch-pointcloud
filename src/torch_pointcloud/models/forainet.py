@@ -608,7 +608,7 @@ def _forainet_transform(learning_map: Dict[int, int], height: T.DictTransform) -
     weights=WeightsDict(
         url="hf://torch-pointcloud/segment-any-tree.for-instance.nibio/resolve/0000000000000000000000000000000000000000/model.safetensors",
         dataset="for-instance",
-        metrics={"F1": 71.89, "precision": 65.56, "recall": 79.57, "MUCov": 78.17, "mIoU": 99.43},
+        metrics={"F1": 78.51, "precision": 75.79, "recall": 81.42, "MUCov": 78.54, "mIoU": 99.44},
         classes=("non_tree", "tree"),
         author="nibio",
         license="MIT",
@@ -636,7 +636,7 @@ def segment_any_tree_for_instance(**hparams: Any) -> ForAINetInstanceSegmentatio
     weights=WeightsDict(
         url="hf://torch-pointcloud/forainet.for-instance.prs-eth/resolve/0000000000000000000000000000000000000000/model.safetensors",
         dataset="for-instance",
-        metrics={"F1": 79.64, "precision": 78.21, "recall": 81.11, "MUCov": 78.23, "mIoU": 74.42},
+        metrics={"F1": 82.64, "precision": 85.95, "recall": 79.57, "MUCov": 77.64, "mIoU": 74.52},
         classes=("low_vegetation", "terrain", "stem", "live_branches", "woody_branches"),
         author="prs-eth",
         license="BSD-3-Clause",
