@@ -96,6 +96,7 @@ PRETRAINED_MODELS: List[Tuple[str, str, str]] = [
     ("pvcnn2.s3dis-area5.mit-han-lab", "semantic-segmentation", "s3dis_hdf5"),
     ("pvcnn2-c0p5.s3dis-area5.mit-han-lab", "semantic-segmentation", "s3dis_hdf5"),
     ("ptv3-base.s3dis-area5.pointcept", "semantic-segmentation", "s3dis"),
+    ("ptv3-ppt.s3dis-area5.pointcept", "semantic-segmentation", "s3dis"),
     # ShapenetPart based models
     ("pointnext-sm.shapenetpart.openpoints", "part-segmentation", "shapenetpart"),
     ("pointnext-sm-c64.shapenetpart.openpoints", "part-segmentation", "shapenetpart"),
@@ -154,6 +155,9 @@ PRETRAINED_MODELS: List[Tuple[str, str, str]] = [
     ("utonia-base-lp.scannet20.pointcept", "semantic-segmentation", "scannet20"),
     ("ptv3-base.scannet20.pointcept", "semantic-segmentation", "scannet20"),
     ("ptv3-base.scannet200.pointcept", "semantic-segmentation", "scannet20"),
+    ("ptv3-ppt.scannet20.pointcept", "semantic-segmentation", "scannet20"),
+    ("ptv3-ppt.scannet20.labelmaker", "semantic-segmentation", "scannet20"),
+    ("ptv3-ppt.scannet200.labelmaker", "semantic-segmentation", "scannet20"),
     ("litept-small.scannet20.prs-eth", "semantic-segmentation", "scannet20"),
     ("litept-small.structured3d.prs-eth", "semantic-segmentation", "scannet20"),
     ("litept-base.structured3d.prs-eth", "semantic-segmentation", "scannet20"),
@@ -290,6 +294,29 @@ def _torchsparse_kmap_mode() -> None:
     config = spF.conv_config.get_default_conv_config()
     config.kmap_mode = "hashmap"
     spF.conv_config.set_global_conv_config(config)
+
+
+@pytest.fixture(autouse=True)
+def _spconv_untuned_kernels(monkeypatch: pytest.MonkeyPatch) -> None:
+    """spconv times its kernels on the first input of each (dtype, channels) pair and keeps the fastest for the
+    process, so a model runs with kernels tuned on the inputs of the models before it. Two kernels differ in the last
+    float bits, which half-precision flash attention amplifies past the tolerance. Every test starts untuned, as a
+    model run alone does."""
+    if not _SPCONV_AVAILABLE:
+        return
+
+    import spconv.pytorch.ops as ops
+
+    if ops.CONV_CPP is None or ops.GEMM_CPP is None:
+        return
+
+    from spconv import algo, algocore
+    from spconv.core import ALL_IMPGEMM_PARAMS, ALL_NATIVE_PARAMS
+
+    conv_tuner = algo.ConvTunerSimple([algocore.get_conv_algo_desp_from_param(param) for param in ALL_IMPGEMM_PARAMS])
+    gemm_tuner = algo.GemmTunerSimple([algocore.get_gemm_algo_desp_from_param(param) for param in ALL_NATIVE_PARAMS])
+    monkeypatch.setattr(ops, "CONV_CPP", conv_tuner)
+    monkeypatch.setattr(ops, "GEMM_CPP", gemm_tuner)
 
 
 @pytest.mark.pretrained

@@ -22,6 +22,7 @@ neither are marked as such.
 | KadirYilmaz/Volt (Hugging Face)                 | `kadir-yilmaz`   | MIT          | 8     | Copyright (c) 2026 Kadir Yilmaz                                                                                            |
 | Pang-Yatian/Point-MAE                           | `yatian-pang`    | MIT          | 7     | Copyright (c) 2022 PANG-Yatian, YUAN-Li                                                                                    |
 | open-mmlab/OpenPCDet                            | `openpcdet`      | Apache-2.0   | 10    | not stated upstream                                                                                                        |
+| Pointcept/Pointcept                             | `pointcept`      | MIT          | 7     | Copyright (c) 2023 Pointcept                                                                                               |
 | prs-eth/LitePT                                  | `prs-eth`        | MIT          | 6     | Copyright (c) 2025 Photogrammetry and Remote Sensing Lab                                                                   |
 | Pointcept/Concerto                              | `pointcept`      | CC BY-NC 4.0 | 8     | not stated upstream                                                                                                        |
 | ZrrSkywalker/Point-M2AE                         | `renrui-zhang`   | MIT          | 5     | Copyright (c) 2022 Renrui Zhang                                                                                            |
@@ -29,13 +30,13 @@ neither are marked as such.
 | zeliu98/Group-Free-3D                           | `ze-liu`         | MIT          | 5     | Copyright (c) 2021 Ze Liu                                                                                                  |
 | HuguesTHOMAS/KPConv-PyTorch                     | `hugues-thomas`  | MIT          | 4     | Copyright (c) 2019 HuguesTHOMAS                                                                                            |
 | ma-xu/pointMLP-pytorch                          | `xu-ma`          | Apache-2.0   | 4     | not stated upstream                                                                                                        |
-| Pointcept/Pointcept                             | `pointcept`      | MIT          | 5     | Copyright (c) 2023 Pointcept                                                                                               |
 | octree-nn/octformer                             | `octree-nn`      | MIT          | 3     | Copyright (c) 2023 Peng-Shuai Wang                                                                                         |
 | yanx27/Pointnet_Pointnet2_pytorch               | `xu-yan`         | MIT          | 4     | Copyright (c) 2019 benny                                                                                                   |
 | facebookresearch/3detr                          | `fair`           | Apache-2.0   | 4     | Copyright (c) Facebook, Inc. and its affiliates                                                                            |
 | Pointcept/Utonia                                | `pointcept`      | CC BY-NC 4.0 | 4     | not stated upstream                                                                                                        |
 | facebookresearch/sonata                         | `fair`           | CC BY-NC 4.0 | 3     | Copyright (c) Meta Platforms, Inc. and affiliates                                                                          |
 | facebookresearch/votenet                        | `fair`           | MIT          | 2     | Copyright (c) Facebook, Inc. and its affiliates                                                                            |
+| labelmaker/PTv3-ARKit-LabelMaker (Hugging Face) | `labelmaker`     | MIT          | 2     | not stated upstream                                                                                                        |
 | tiangexiang/CurveNet                            | `tiange-xiang`   | MIT          | 2     | Copyright (c) 2022 Tiange Xiang                                                                                            |
 | DylanWusee/pointconv_pytorch                    | `wenxuan-wu`     | MIT          | 1     | Copyright (c) 2019 Wenxuan Wu                                                                                              |
 | tsunghan-wu/RandLA-Net-pytorch                  | `tsung-han-wu`   | MIT          | 1     | Copyright (c) 2020 Tsunghan Wu                                                                                             |
@@ -58,15 +59,15 @@ Licenses of the datasets the checkpoints were trained on.
 
 | dataset                                         | terms                                                     | checkpoints |
 | ----------------------------------------------- | --------------------------------------------------------- | ----------- |
-| S3DIS (Stanford 2D-3D-S)                        | academic research agreement                               | 42          |
+| S3DIS (Stanford 2D-3D-S)                        | academic research agreement                               | 43          |
+| ScanNet                                         | terms of use, non-commercial research and educational use | 30          |
 | ScanObjectNN                                    | terms of use, research only                               | 24          |
 | ModelNet40                                      | academic research only                                    | 23          |
 | SemanticKITTI                                   | CC BY-NC-SA 4.0                                           | 23          |
 | ShapeNet, ShapeNetPart                          | non-commercial research and educational use               | 14          |
-| ScanNet                                         | terms of use, non-commercial research and educational use | 27          |
 | nuScenes                                        | CC BY-NC-SA 4.0                                           | 8           |
-| ScanNet++, ARKitScenes (joint training)         | non-commercial                                            | 4           |
-| Structured3D                                    | terms of use, non-commercial research and educational use | 3           |
+| Structured3D                                    | terms of use, non-commercial research and educational use | 7           |
+| ScanNet++, ARKitScenes (joint training)         | non-commercial                                            | 6           |
 | KITTI                                           | CC BY-NC-SA 3.0                                           | 3           |
 | SUN RGB-D                                       | research use                                              | 3           |
 | DALES                                           | CC BY 3.0, non-commercial                                 | 1           |
@@ -85,7 +86,7 @@ Files adapted from other implementations, with the copyright notice each source 
 | facebookresearch/3detr            | Apache-2.0 | `models/threedetr.py`                                                                                                                                                      | Copyright (c) Facebook, Inc. and its affiliates                               |
 | facebookresearch/votenet          | MIT        | `models/votenet.py`, `lightning/callbacks.py`                                                                                                                              | Copyright (c) Facebook, Inc. and its affiliates                               |
 | zeliu98/Group-Free-3D             | MIT        | `models/groupfree3d.py`, `losses/groupfree3d.py`                                                                                                                           | Copyright (c) 2021 Ze Liu                                                     |
-| Pointcept/Pointcept               | MIT        | `models/point_transformer_v3.py`, `ops/hilbert.py`                                                                                                                         | Copyright (c) 2023 Pointcept                                                  |
+| Pointcept/Pointcept               | MIT        | `models/point_transformer_v3.py`, `layers/conditional_heads.py`, `ops/hilbert.py`                                                                                          | Copyright (c) 2023 Pointcept                                                  |
 | prs-eth/LitePT                    | MIT        | `models/litept.py`                                                                                                                                                         | Copyright (c) 2025 Photogrammetry and Remote Sensing Lab                      |
 | PrincetonLIPS/numpy-hilbert-curve | MIT        | `ops/hilbert.py`                                                                                                                                                           | Copyright (c) 2020 Princeton Laboratory for Intelligent Probabilistic Systems |
 | YilmazKadir/Volt                  | MIT        | `models/volt.py`, `layers/voxel_patch.py`, `layers/rope.py`, `layers/transformer.py`                                                                                       | Copyright (c) 2026 Kadir Yilmaz                                               |
