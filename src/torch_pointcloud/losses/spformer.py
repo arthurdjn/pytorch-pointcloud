@@ -46,7 +46,7 @@ class SPFormerLoss(nn.Module):
     The mask and score terms are averaged over the scenes of the batch, except the last layer's dice term, which is
     summed over them. `loss` sums the terms of every layer, while the returned `class_loss`, `mask_loss`, `dice_loss`
     and `score_loss` are the last layer's (detached). Ground truth is read from the batch at the resolution of
-    `output["superpoint"]`: the instance id and the class of every point (`ignore_index` for no instance class).
+    `output["superpoint_index"]`: the instance id and the class of every point (`ignore_index` for no instance class).
 
     Args:
         num_classes: Number of instance classes.
@@ -104,7 +104,7 @@ class SPFormerLoss(nn.Module):
         masks, labels, batch = superpoint_instance_masks(
             data[self.instance_key],
             data[self.label_key],
-            output["superpoint"],
+            output["superpoint_index"],
             output["superpoint_batch"],
             ignore_index=self.ignore_index,
         )

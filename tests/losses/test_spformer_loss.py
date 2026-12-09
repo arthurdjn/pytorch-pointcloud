@@ -16,7 +16,7 @@ def _output(mask_logits: torch.Tensor, class_logits: torch.Tensor) -> Dict[str, 
     }
     return {
         **prediction,
-        "superpoint": torch.arange(5),
+        "superpoint_index": torch.arange(5),
         "superpoint_batch": torch.tensor([0, 0, 0, 1, 1]),
         "aux_outputs": [prediction],
     }
@@ -82,7 +82,7 @@ def test_spformer_loss_scene_without_instance_supervises_its_classes_only() -> N
     assert class_logits.grad[1].abs().sum() > 0
 
     alone = _output(mask_logits.detach()[:, :3], class_logits.detach()[:1])
-    alone.update(superpoint=torch.arange(3), superpoint_batch=torch.zeros(3, dtype=torch.long))
+    alone.update(superpoint_index=torch.arange(3), superpoint_batch=torch.zeros(3, dtype=torch.long))
     alone["scores"] = alone["aux_outputs"][0]["scores"] = torch.zeros(1, 3)
     expected = SPFormerLoss(num_classes=2)(alone, {key: value[:3] for key, value in data.items()})
     torch.testing.assert_close(losses["mask_loss"], expected["mask_loss"] / 2)

@@ -21,8 +21,9 @@ def superpoint_pool(x: Tensor, superpoint: Tensor, batch: Tensor) -> Tuple[Tenso
         batch: Scene index of every point, shape $(N,)$.
 
     Returns:
-        A tuple `(features, index, superpoint_batch)`: the mean feature of every superpoint $(S, C)$, the packed
-        superpoint index of every point $(N,)$ in $[0, S)$, and the scene index of every superpoint $(S,)$, sorted.
+        A tuple `(features, superpoint_index, superpoint_batch)`: the mean feature of every superpoint $(S, C)$, the
+        packed superpoint index of every point $(N,)$ in $[0, S)$, and the scene index of every superpoint $(S,)$,
+        sorted.
 
     Shape:
         - x: $(N, C)$
@@ -33,8 +34,9 @@ def superpoint_pool(x: Tensor, superpoint: Tensor, batch: Tensor) -> Tuple[Tenso
     Example:
         ```pycon
         >>> x = torch.tensor([[1.0], [3.0], [5.0], [7.0]])
-        >>> features, index, superpoint_batch = superpoint_pool(x, torch.tensor([4, 4, 0, 0]), torch.tensor([0, 0, 0, 1]))
-        >>> features.flatten().tolist(), index.tolist(), superpoint_batch.tolist()
+        >>> superpoint, batch = torch.tensor([4, 4, 0, 0]), torch.tensor([0, 0, 0, 1])
+        >>> features, superpoint_index, superpoint_batch = superpoint_pool(x, superpoint, batch)
+        >>> features.flatten().tolist(), superpoint_index.tolist(), superpoint_batch.tolist()
         ([5.0, 2.0, 7.0], [1, 1, 0, 2], [0, 0, 1])
 
         ```
@@ -49,7 +51,7 @@ def superpoint_pool(x: Tensor, superpoint: Tensor, batch: Tensor) -> Tuple[Tenso
 def superpoint_instance_masks(
     instance: Tensor,
     label: Tensor,
-    superpoint: Tensor,
+    superpoint_index: Tensor,
     superpoint_batch: Tensor,
     *,
     ignore_index: int = -1,
@@ -60,12 +62,13 @@ def superpoint_instance_masks(
     Ground-truth instances are the (scene, `instance`) pairs among the points with a non-negative id and a label
     other than `ignore_index`, numbered scene by scene in ascending id order. A superpoint belongs to an instance when
     more than `threshold` of its points do; the fraction counts every point of the superpoint, ignored ones included.
-    Any packed point clustering works as `superpoint`, e.g. the voxels of a voxelized scene (its `inverse` map).
+    Any packed point clustering works as `superpoint_index`, e.g. the voxels of a voxelized scene (its `inverse` map).
 
     Args:
         instance: Instance id of every point within its scene, shape $(N,)$; negative marks no instance.
         label: Class of every point, shape $(N,)$; each instance must carry a single class.
-        superpoint: Packed superpoint index of every point, shape $(N,)$, in $[0, S)$ (see `superpoint_pool`).
+        superpoint_index: Packed superpoint index of every point, shape $(N,)$, in $[0, S)$: the second output of
+            `superpoint_pool`, not the per-scene superpoint ids.
         superpoint_batch: Scene index of every superpoint, shape $(S,)$.
         ignore_index: Label of the points that belong to no instance class.
         threshold: Fraction of a superpoint's points an instance must exceed to cover it.
@@ -77,7 +80,7 @@ def superpoint_instance_masks(
     Shape:
         - instance: $(N,)$
         - label: $(N,)$
-        - superpoint: $(N,)$
+        - superpoint_index: $(N,)$
         - superpoint_batch: $(S,)$
         - output: $(I, S)$, $(I,)$, $(I,)$
 
@@ -93,29 +96,31 @@ def superpoint_instance_masks(
 
         ```
     """
+    superpoint_index = superpoint_index.long()
     valid = (instance >= 0) & (label != ignore_index)
     ids = instance[valid]
-    key = superpoint_batch[superpoint[valid]] * ids.numel() + torch.unique(ids, return_inverse=True)[1]
+    key = superpoint_batch[superpoint_index[valid]] * ids.numel() + torch.unique(ids, return_inverse=True)[1]
     keys, index = torch.unique(key, return_inverse=True)
     num_instances, num_superpoints = keys.numel(), superpoint_batch.shape[0]
     labels = scatter(label[valid], index, dim=0, dim_size=num_instances, reduce="max")
     counts = torch.zeros(num_instances * num_superpoints, device=instance.device)
-    counts.index_add_(0, index * num_superpoints + superpoint[valid], torch.ones_like(index, dtype=counts.dtype))
-    sizes = torch.bincount(superpoint, minlength=num_superpoints)
+    counts.index_add_(0, index * num_superpoints + superpoint_index[valid], torch.ones_like(index, dtype=counts.dtype))
+    sizes = torch.bincount(superpoint_index, minlength=num_superpoints)
     masks = counts.view(num_instances, num_superpoints) / sizes.clamp(min=1) > threshold
     return masks, labels, keys // ids.numel()
 
 
-def point_mask_index(mask_index: Tensor, superpoint: Tensor) -> Tensor:
+def point_mask_index(mask_index: Tensor, superpoint_index: Tensor) -> Tensor:
     r"""Expand sparse instance masks over superpoints to the points of those superpoints.
 
     The masks are given by their (instance, superpoint) pairs, and every pair becomes one (instance, point) pair per
-    point of the superpoint. Any packed point clustering works as `superpoint`, e.g. the packed `inverse` map of a
-    voxelized batch, which takes masks over voxels to the points.
+    point of the superpoint. Any packed point clustering works as `superpoint_index`, e.g. the packed `inverse` map of
+    a voxelized batch (`offset_index(inverse, batch_inverse, batch)`), which takes masks over voxels to the points.
 
     Args:
         mask_index: Instance and superpoint index of every covered superpoint, shape $(2, M_s)$.
-        superpoint: Packed superpoint index of every point, shape $(N,)$.
+        superpoint_index: Packed superpoint index of every point, shape $(N,)$: the second output of
+            `superpoint_pool`, not the per-scene superpoint ids.
 
     Returns:
         The instance and point index of every covered point, shape $(2, M)$, in the order of the pairs of
@@ -123,7 +128,7 @@ def point_mask_index(mask_index: Tensor, superpoint: Tensor) -> Tensor:
 
     Shape:
         - mask_index: $(2, M_s)$
-        - superpoint: $(N,)$
+        - superpoint_index: $(N,)$
         - output: $(2, M)$
 
     Example:
@@ -135,7 +140,7 @@ def point_mask_index(mask_index: Tensor, superpoint: Tensor) -> Tensor:
         ```
     """
     instance, column = mask_index
-    sorted_superpoint, order = torch.sort(superpoint, stable=True)
+    sorted_superpoint, order = torch.sort(superpoint_index, stable=True)
     start = torch.searchsorted(sorted_superpoint, column)
     repeats = torch.searchsorted(sorted_superpoint, column, right=True) - start
     # Output entry t of pair j reads `order[start[j] + t - first[j]]`, with `first` the pair's first output entry.

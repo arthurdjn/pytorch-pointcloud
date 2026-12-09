@@ -9,6 +9,7 @@ import torch
 import torch.nn as nn
 from torch import Tensor
 from torch_geometric.nn import MLP
+from torch_geometric.utils import scatter
 
 import torch_pointcloud.transforms as T
 from torch_pointcloud.datasets.scannet import SCANNET20_CLASSES
@@ -44,12 +45,12 @@ class SPFormerOutput(SPFormerPrediction):
     r"""Raw SPFormer output: the last decoder layer's predictions, the earlier layers' and the superpoint layout.
 
     Attributes:
-        superpoint: Packed superpoint index of every input point, shape $(N,)$, in $[0, S)$.
+        superpoint_index: Packed superpoint index of every input point, shape $(N,)$, in $[0, S)$.
         superpoint_batch: Scene index of every superpoint, shape $(S,)$, sorted.
         aux_outputs: Predictions of the query embeddings and of every decoder layer but the last, in order.
     """
 
-    superpoint: Tensor
+    superpoint_index: Tensor
     superpoint_batch: Tensor
     aux_outputs: List[SPFormerPrediction]
 
@@ -290,6 +291,9 @@ class SPFormerInstanceSegmentation(InstanceSegmentationModel):
         return self.channels[0]
 
     def reset_classifier(self, num_classes: int) -> None:
+        if num_classes < 1:
+            raise ValueError(f"An instance segmentation model needs at least one class, got num_classes={num_classes}.")
+
         self.num_classes = num_classes
         self.head.reset_classifier(num_classes)
 
@@ -321,12 +325,12 @@ class SPFormerInstanceSegmentation(InstanceSegmentationModel):
         inverse = offset_index(inverse, batch_inverse, batch)
         return superpoint_pool(sparse_x.features[inverse], superpoint, batch_inverse)
 
-    def forward_head(self, x: Tensor, superpoint: Tensor, superpoint_batch: Tensor) -> SPFormerOutput:
+    def forward_head(self, x: Tensor, superpoint_index: Tensor, superpoint_batch: Tensor) -> SPFormerOutput:
         r"""Predict the instance candidates of every scene from its superpoint features.
 
         Args:
             x: Superpoint features, shape $(S, C)$.
-            superpoint: Packed superpoint index of every point, shape $(N,)$.
+            superpoint_index: Packed superpoint index of every point, shape $(N,)$.
             superpoint_batch: Scene index of every superpoint, shape $(S,)$, sorted.
 
         Returns:
@@ -337,7 +341,7 @@ class SPFormerInstanceSegmentation(InstanceSegmentationModel):
             "class_logits": last["class_logits"],
             "scores": last["scores"],
             "mask_logits": last["mask_logits"],
-            "superpoint": superpoint,
+            "superpoint_index": superpoint_index,
             "superpoint_batch": superpoint_batch,
             "aux_outputs": aux_outputs,
         }
@@ -351,7 +355,7 @@ class SPFormerInstanceSegmentation(InstanceSegmentationModel):
         inverse: Tensor,
         batch_inverse: Tensor,
     ) -> SPFormerOutput:
-        features, superpoint, superpoint_batch = self.forward_features(
+        features, superpoint_index, superpoint_batch = self.forward_features(
             x,
             pos_grid,
             batch,
@@ -359,7 +363,7 @@ class SPFormerInstanceSegmentation(InstanceSegmentationModel):
             inverse,
             batch_inverse,
         )
-        return self.forward_head(features, superpoint, superpoint_batch)
+        return self.forward_head(features, superpoint_index, superpoint_batch)
 
     @torch.no_grad()
     def decode(self, output: SPFormerOutput) -> InstanceSegmentation3D:
@@ -377,29 +381,25 @@ class SPFormerInstanceSegmentation(InstanceSegmentationModel):
             the batch, sorted by instance, then `labels`, `scores` and `batch` $(K,)$.
         """
         class_scores = output["class_logits"].softmax(dim=-1)[..., :-1] * output["scores"][..., None]
-        superpoint, superpoint_batch = output["superpoint"], output["superpoint_batch"]
-        sizes = torch.bincount(superpoint_batch).tolist()
-        instances, columns, labels, scores, batch = [], [], [], [], []
-        num_decoded, start = 0, 0
-        for index, (logits, size) in enumerate(zip(output["mask_logits"].split(sizes, dim=1), sizes)):
-            score, pair = class_scores[index].flatten().topk(min(self.num_instances, class_scores[index].numel()))
-            mask_logits = logits[pair // self.num_classes]
-            mask = mask_logits > 0
-            mask_score = (mask_logits.sigmoid() * mask).sum(dim=1) / (mask.sum(dim=1) + 1e-6)
-            instance, column = mask.nonzero(as_tuple=True)
-            instances.append(instance + num_decoded)
-            columns.append(column + start)
-            labels.append(pair % self.num_classes)
-            scores.append(score * mask_score)
-            batch.append(torch.full_like(pair, index))
-            num_decoded += pair.numel()
-            start += size
-        mask_index = torch.stack([torch.cat(instances), torch.cat(columns)])
+        superpoint_index, superpoint_batch = output["superpoint_index"], output["superpoint_batch"]
+        num_scenes, num_queries, num_classes = class_scores.shape
+        num_kept = min(self.num_instances, num_queries * num_classes)
+        score, pair = class_scores.flatten(1).topk(num_kept, dim=1)
+        query = pair // num_classes
+        # Row s holds the mask logits of the pairs kept in the scene of superpoint s.
+        mask_logits = output["mask_logits"].t().gather(1, query[superpoint_batch])  # (S, K)
+        mask = mask_logits > 0
+        mask_score = scatter(mask_logits.sigmoid() * mask, superpoint_batch, dim=0, dim_size=num_scenes, reduce="sum")
+        mask_size = scatter(mask.long(), superpoint_batch, dim=0, dim_size=num_scenes, reduce="sum")
+        column, kept = mask.nonzero(as_tuple=True)
+        instance = superpoint_batch[column] * num_kept + kept
+        order = torch.argsort(instance, stable=True)
+        mask_index = torch.stack([instance[order], column[order]])
         return {
-            "mask_index": point_mask_index(mask_index, superpoint),
-            "labels": torch.cat(labels),
-            "scores": torch.cat(scores),
-            "batch": torch.cat(batch),
+            "mask_index": point_mask_index(mask_index, superpoint_index),
+            "labels": (pair % num_classes).flatten(),
+            "scores": (score * mask_score / (mask_size + 1e-6)).flatten(),
+            "batch": torch.arange(num_scenes, device=pair.device).repeat_interleave(num_kept),
         }
 
 

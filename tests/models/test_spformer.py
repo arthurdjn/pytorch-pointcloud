@@ -77,6 +77,22 @@ def test_query_decoder_predicts_after_every_layer() -> None:
         assert prediction["mask_logits"].shape == (5, 11)
 
 
+def test_query_decoder_predicts_from_the_normalized_queries() -> None:
+    """Mask logits are the product of the normalized queries with the mask embeddings; negative logits block."""
+    decoder = _decoder()
+    queries = torch.randn(2, 5, decoder.embed_dim)
+    mask_features = [torch.randn(7, decoder.embed_dim), torch.randn(4, decoder.embed_dim)]
+    with torch.no_grad():
+        prediction, attn_masks = decoder.predict(queries, mask_features)
+        normalized = decoder.norm(queries)
+        mask_logits = [normalized[scene] @ mask_features[scene].T for scene in range(2)]
+        torch.testing.assert_close(prediction["mask_logits"], torch.cat(mask_logits, dim=1))
+        torch.testing.assert_close(prediction["class_logits"], decoder.class_head(normalized))
+        torch.testing.assert_close(prediction["scores"], decoder.score_head(normalized).squeeze(-1))
+    for attn_mask, logits in zip(attn_masks, mask_logits):
+        assert torch.equal(attn_mask, logits < 0)
+
+
 def test_query_decoder_reset_classifier() -> None:
     decoder = _decoder()
     score_head = decoder.score_head
@@ -146,12 +162,13 @@ def test_decode_keeps_the_best_pairs_of_every_scene() -> None:
     class_logits[1, 2, 2] = 10.0  # scene 1, query 2: class 2
     mask_logits = torch.full((4, 5), -10.0)
     mask_logits[0, :2] = 10.0  # scene 0, query 0 covers its superpoints 0 and 1
+    mask_logits[0, 2] = 0.0  # a zero logit is outside the mask
     mask_logits[2, 4] = 10.0  # scene 1, query 2 covers its superpoint 1 (packed index 4)
     output: SPFormerOutput = {
         "class_logits": class_logits,
         "scores": torch.full((2, 4), 0.5),
         "mask_logits": mask_logits,
-        "superpoint": torch.tensor([0, 0, 1, 2, 3, 4, 4]),
+        "superpoint_index": torch.tensor([0, 0, 1, 2, 3, 4, 4]),
         "superpoint_batch": torch.tensor([0, 0, 0, 1, 1]),
         "aux_outputs": [],
     }
@@ -167,7 +184,7 @@ def test_decode_keeps_the_best_pairs_of_every_scene() -> None:
 
 
 @_REQUIRES_SPCONV
-def test_decode_mask_index_equals_the_dense_superpoint_masks() -> None:
+def test_decode_equals_the_scene_by_scene_decoding() -> None:
     """The sparse masks are the positive-logit superpoints of every kept pair, expanded to their points."""
     model = _model(num_instances=6)
     torch.manual_seed(0)
@@ -178,7 +195,7 @@ def test_decode_mask_index_equals_the_dense_superpoint_masks() -> None:
         "class_logits": torch.randn(3, 4, 4),
         "scores": torch.rand(3, 4),
         "mask_logits": torch.randn(4, 12),
-        "superpoint": superpoint,
+        "superpoint_index": superpoint,
         "superpoint_batch": superpoint_batch,
         "aux_outputs": [],
     }
@@ -186,11 +203,18 @@ def test_decode_mask_index_equals_the_dense_superpoint_masks() -> None:
 
     class_scores = output["class_logits"].softmax(dim=-1)[..., :-1] * output["scores"][..., None]
     expected = torch.zeros(18, 12, dtype=torch.bool)
+    labels, scores = [], []
     for scene in range(3):
-        pair = class_scores[scene].flatten().topk(6).indices
+        score, pair = class_scores[scene].flatten().topk(6)
         columns = superpoint_batch == scene
-        expected[6 * scene : 6 * (scene + 1), columns] = output["mask_logits"][pair // 3][:, columns] > 0
+        mask_logits = output["mask_logits"][pair // 3][:, columns]
+        expected[6 * scene : 6 * (scene + 1), columns] = mask_logits > 0
+        mask_score = (mask_logits.sigmoid() * (mask_logits > 0)).sum(dim=1) / ((mask_logits > 0).sum(dim=1) + 1e-6)
+        labels.append(pair % 3)
+        scores.append(score * mask_score)
     assert torch.equal(_dense_masks(instances, superpoint.numel()), expected[:, superpoint])
+    assert torch.equal(instances["labels"], torch.cat(labels))
+    torch.testing.assert_close(instances["scores"], torch.cat(scores))
     assert instances["mask_index"].shape[1] == expected[:, superpoint].sum()
     assert (instances["mask_index"][0].diff() >= 0).all()
     assert torch.equal(instances["batch"], torch.arange(3).repeat_interleave(6))
@@ -205,6 +229,8 @@ def test_reset_classifier_rebuilds_the_class_head_only() -> None:
     prediction = model.head(torch.randn(3, model.num_features), torch.zeros(3, dtype=torch.long))[-1]
     assert prediction["class_logits"].shape == (1, 4, 8)
     assert model.head.mask_proj is mask_proj
+    with pytest.raises(ValueError, match="at least one class"):
+        model.reset_classifier(0)
 
 
 @_REQUIRES_SPCONV
@@ -219,7 +245,7 @@ def test_forward_and_decode() -> None:
     num_superpoints = output["superpoint_batch"].shape[0]
     assert output["class_logits"].shape == (2, 4, 4)
     assert output["mask_logits"].shape == (4, num_superpoints)
-    assert output["superpoint"].shape == (sum(points),)
+    assert output["superpoint_index"].shape == (sum(points),)
     assert len(output["aux_outputs"]) == 1
     masks = _dense_masks(instances, sum(points))
     assert not masks[instances["batch"] == 0, points[0] :].any()
