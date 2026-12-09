@@ -83,6 +83,12 @@ BENCHMARKS = [
         marks=_GPU_SPCONV,
         id="sgiformer/scannet",
     ),
+    pytest.param(
+        "softgroup/instance_segmentation_scannet_benchmark.py",
+        ("--limit", "1"),
+        marks=(*_GPU_SPCONV, _REQUIRES_PYG_LIB),
+        id="softgroup/scannet",
+    ),
     pytest.param("kpconv/segmentation_s3dis_benchmark.py", ("--limit", "1"), marks=_CLUSTER, id="kpconv/s3dis"),
     pytest.param(
         "kpconv/segmentation_semantickitti_benchmark.py",
