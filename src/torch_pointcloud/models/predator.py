@@ -629,7 +629,7 @@ class PredatorRegistration(RegistrationModel):
         ]
     ),
     weights=WeightsDict(
-        url="hf://torch-pointcloud/predator.3dmatch.prs-eth/resolve/0000000000000000000000000000000000000000/model.safetensors",
+        url="hf://torch-pointcloud/predator.3dmatch.prs-eth/resolve/d24e58cb5ad70e0c77821628fd7b8dc9326f5907/model.safetensors",
         dataset="3dmatch",
         metrics={
             "RR": 88.81,
@@ -672,7 +672,7 @@ def predator_3dmatch(**hparams: Any) -> PredatorRegistration:
         ]
     ),
     weights=WeightsDict(
-        url="hf://torch-pointcloud/predator.kitti.prs-eth/resolve/0000000000000000000000000000000000000000/model.safetensors",
+        url="hf://torch-pointcloud/predator.kitti.prs-eth/resolve/1cebc8ff488abdd7f5ada65ab4ac85e0a0dd1415/model.safetensors",
         dataset="kitti",
         metrics={"RR": 99.82, "RRE": 0.284, "RTE": 6.79},
         author="prs-eth",
@@ -702,7 +702,7 @@ def predator_kitti(**hparams: Any) -> PredatorRegistration:
     task="registration",
     input_keys=("x", "pos", "batch", "ref_x", "ref_pos", "batch_ref_pos"),
     weights=WeightsDict(
-        url="hf://torch-pointcloud/predator.modelnet40.prs-eth/resolve/0000000000000000000000000000000000000000/model.safetensors",
+        url="hf://torch-pointcloud/predator.modelnet40.prs-eth/resolve/101b597d889505e700485ef475b42d60065a231a/model.safetensors",
         dataset="modelnet40",
         metrics={
             "RRE": 1.752,

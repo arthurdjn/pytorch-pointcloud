@@ -299,7 +299,7 @@ class RegTRRegistration(RegistrationModel):
     task="registration",
     input_keys=("x", "pos", "batch", "ref_x", "ref_pos", "batch_ref_pos"),
     weights=WeightsDict(
-        url="hf://torch-pointcloud/regtr.3dmatch.zi-jian-yew/resolve/0000000000000000000000000000000000000000/model.safetensors",
+        url="hf://torch-pointcloud/regtr.3dmatch.zi-jian-yew/resolve/e1ded2d560c2b6301592d0a888ef6865071162af/model.safetensors",
         dataset="3dmatch",
         metrics={"RR": 92.08, "3DLoMatch/RR": 64.63},
         author="zi-jian-yew",
@@ -329,7 +329,7 @@ def regtr_3dmatch(**hparams: Any) -> RegTRRegistration:
     task="registration",
     input_keys=("x", "pos", "batch", "ref_x", "ref_pos", "batch_ref_pos"),
     weights=WeightsDict(
-        url="hf://torch-pointcloud/regtr.modelnet40.zi-jian-yew/resolve/0000000000000000000000000000000000000000/model.safetensors",
+        url="hf://torch-pointcloud/regtr.modelnet40.zi-jian-yew/resolve/c86bb2d818c95a3850cd8a2297db220f835d0af8/model.safetensors",
         dataset="modelnet40",
         metrics={
             "RRE": 1.484,
