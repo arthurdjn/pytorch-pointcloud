@@ -39,7 +39,7 @@ and a few are restricted to non-commercial use: see
 
 -   :material-text-search: __[Open vocabulary](open-vocabulary.md)__
 
-    Per-point CLIP embeddings: label a scene with any prompt, no class list.
+    Per-point text embeddings: label a scene or the parts of an object with any prompt, no class list.
 
 -   :material-palette-swatch: __[Feature maps](features.md)__
 
@@ -76,8 +76,8 @@ Best for **object parts** (ShapeNetPart). Inputs are single objects and their ca
 
 ### Open-vocabulary segmentation
 
-Label **any word** (ScanNet, nuScenes): per-point embeddings in CLIP's text space, compared with the prompts of the
-user's choice.
+Label **any word** (ScanNet, nuScenes) or **any part of an object** (Objaverse): per-point embeddings in the text space
+of CLIP or SigLIP, compared with the prompts of the user's choice.
 
 {{ architecture_table("open-vocabulary-segmentation") }}
 
