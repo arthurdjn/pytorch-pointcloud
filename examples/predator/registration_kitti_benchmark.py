@@ -101,11 +101,7 @@ def configure_model(args: Namespace) -> PredatorRegistration:
 
 @torch.no_grad()
 def evaluate(model: PredatorRegistration, dataloader: DataLoader, device: str) -> Dict[str, float]:
-    """Registration recall and the errors of the registered pairs.
-
-    A pair is registered when its rotation error is under 5 degrees and its translation error under 2 m; RRE and
-    RTE average over those pairs, as the KITTI evaluation does.
-    """
+    """Registration recall, and the rotation and translation errors of the registered pairs."""
     model.to(device).eval()
     rotation_errors: List[torch.Tensor] = []
     translation_errors: List[torch.Tensor] = []

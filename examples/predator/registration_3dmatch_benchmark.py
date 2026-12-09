@@ -114,11 +114,7 @@ def configure_model(args: Namespace) -> PredatorRegistration:
 
 @torch.no_grad()
 def evaluate(model: PredatorRegistration, dataloader: DataLoader, device: str) -> Dict[str, float]:
-    """Inlier ratio, feature matching recall, registration recall and the errors of the registered pairs.
-
-    Every number is first averaged within a scene, then over the 8 scenes; the registration recall counts the
-    non-consecutive fragment pairs of the benchmark log files, as the 3DMatch evaluation does.
-    """
+    """Scene-averaged inlier ratio, matching recall, registration recall and errors of the registered pairs."""
     model.to(device).eval()
     scene_inlier_ratios: Dict[str, List[Tensor]] = defaultdict(list)
     scene_rmse: Dict[str, List[Tensor]] = defaultdict(list)
@@ -158,7 +154,8 @@ def evaluate(model: PredatorRegistration, dataloader: DataLoader, device: str) -
                 scene_rte[scene].append(translation_error(transform, target))
 
     def scene_mean(values: Dict[str, List[Tensor]], reduce: Callable[[Tensor], Union[Tensor, float]]) -> float:
-        return sum(float(reduce(torch.cat(v))) for v in values.values() if v) / max(len(values), 1)
+        scenes = [float(reduce(torch.cat(v))) for v in values.values()]
+        return torch.tensor(scenes, dtype=torch.float64).mean().item()
 
     matching_recall = partial(feature_matching_recall, threshold=INLIER_RATIO_THRESHOLD)
     recall = partial(registration_recall, threshold=RMSE_THRESHOLD)

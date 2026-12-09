@@ -99,11 +99,7 @@ def configure_model(args: Namespace) -> RegTRRegistration:
 
 @torch.no_grad()
 def evaluate(model: RegTRRegistration, dataloader: DataLoader, device: str) -> Dict[str, float]:
-    """Registration recall and the errors of the registered pairs.
-
-    Every number is first averaged within a scene, then over the 8 scenes; the registration recall counts the
-    non-consecutive fragment pairs of the benchmark log files, as the 3DMatch evaluation does.
-    """
+    """Scene-averaged registration recall and errors of the registered pairs."""
     model.to(device).eval()
     scene_rmse: Dict[str, List[Tensor]] = defaultdict(list)
     scene_rre: Dict[str, List[Tensor]] = defaultdict(list)
@@ -131,7 +127,8 @@ def evaluate(model: RegTRRegistration, dataloader: DataLoader, device: str) -> D
                 scene_rte[scene].append(translation_error(transform, target))
 
     def scene_mean(values: Dict[str, List[Tensor]], reduce: Callable[[Tensor], Union[Tensor, float]]) -> float:
-        return sum(float(reduce(torch.cat(v))) for v in values.values() if v) / max(len(values), 1)
+        scenes = [float(reduce(torch.cat(v))) for v in values.values()]
+        return torch.tensor(scenes, dtype=torch.float64).mean().item()
 
     recall = partial(registration_recall, threshold=RMSE_THRESHOLD)
     return {
