@@ -348,6 +348,8 @@ def test_reset_classifier_rebuilds_the_class_heads_only() -> None:
         predictions, voxel_class_logits, _ = model.head(*_decoder_inputs([(12, 20, 5)]))
     assert predictions[-1]["class_logits"].shape == (1, 5, 8)
     assert voxel_class_logits.shape == (12, 8)
+    with pytest.raises(ValueError, match="at least one class"):
+        model.reset_classifier(0)
 
 
 @_REQUIRES_SPCONV

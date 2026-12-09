@@ -393,6 +393,9 @@ class SGIFormerInstanceSegmentation(InstanceSegmentationModel):
         return self.channels[0]
 
     def reset_classifier(self, num_classes: int) -> None:
+        if num_classes < 1:
+            raise ValueError(f"An instance segmentation model needs at least one class, got num_classes={num_classes}.")
+
         self.num_classes = num_classes
         self.head.reset_classifier(num_classes)
 

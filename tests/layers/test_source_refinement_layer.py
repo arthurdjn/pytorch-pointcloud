@@ -1,3 +1,4 @@
+import pytest
 import torch
 
 from torch_pointcloud.layers import SourceRefinementLayer
@@ -20,6 +21,12 @@ def test_source_refinement_layer_scenes_of_different_sizes_are_independent() -> 
 
     assert [source.shape for source in together] == [(7, 16), (3, 16)]
     torch.testing.assert_close(together[1], alone[0])
+
+
+def test_source_refinement_layer_rejects_a_scene_without_sources() -> None:
+    layer = _layer()
+    with pytest.raises(ValueError, match="shorter"):
+        layer([torch.randn(7, 16)], [torch.randn(7, 16)], torch.randn(2, 5, 16))
 
 
 def test_source_refinement_layer_matches_the_two_attention_residuals() -> None:

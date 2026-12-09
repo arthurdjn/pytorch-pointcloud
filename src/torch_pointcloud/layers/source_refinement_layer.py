@@ -16,7 +16,7 @@ class SourceRefinementLayer(nn.Module):
     Args:
         embed_dim: Source and query embedding dimension.
         num_heads: Number of attention heads.
-        dropout: Dropout probability.
+        dropout: Dropout probability of the attention weights and of every residual.
 
     Shape:
         - Input: the sources $(S_b, D)$ and their position embeddings $(S_b, D)$ of each scene, and the queries
@@ -45,7 +45,7 @@ class SourceRefinementLayer(nn.Module):
 
     def forward(self, sources: Sequence[Tensor], pos: Sequence[Tensor], queries: Tensor) -> List[Tensor]:
         refined = []
-        for source, pos_embed, query in zip(sources, pos, queries):
+        for query, source, pos_embed in zip(queries, sources, pos, strict=True):
             target = (source + pos_embed)[None]
             out = self.cross_attn(target, query[None], query[None], need_weights=False)[0]
             source = self.norm0(self.dropout(out[0]) + source)

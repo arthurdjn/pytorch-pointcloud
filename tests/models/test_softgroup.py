@@ -145,6 +145,8 @@ def test_reset_classifier_rebuilds_the_proposal_heads() -> None:
     assert model.offset_head is offset_head
     x = torch.randn(3, model.num_features)
     assert model.head(x).shape == model.iou_head(x).shape == model.mask_head(x).shape == (3, 8)
+    with pytest.raises(ValueError, match="at least one class"):
+        model.reset_classifier(0)
 
 
 @_REQUIRES_SPCONV

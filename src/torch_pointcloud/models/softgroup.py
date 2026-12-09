@@ -258,6 +258,9 @@ class SoftGroupInstanceSegmentation(InstanceSegmentationModel):
 
     def reset_classifier(self, num_classes: int) -> None:
         """Rebuild the proposal class, mask and IoU heads for `num_classes` classes; the grouping stays."""
+        if num_classes < 1:
+            raise ValueError(f"An instance segmentation model needs at least one class, got num_classes={num_classes}.")
+
         self.num_classes = num_classes
         self.head = self.configure_head()
         self.mask_head = self.configure_mask_head()
