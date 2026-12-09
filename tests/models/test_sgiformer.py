@@ -276,7 +276,7 @@ def test_decode_keeps_the_best_pairs_of_every_scene() -> None:
         "mask_logits": mask_logits,
         "voxel_class_logits": torch.zeros(0, 4),
         "voxel_offsets": torch.zeros(0, 3),
-        "superpoint": torch.tensor([0, 0, 1, 2, 3, 4, 4]),
+        "superpoint_index": torch.tensor([0, 0, 1, 2, 3, 4, 4]),
         "superpoint_batch": torch.tensor([0, 0, 0, 1, 1]),
         "aux_outputs": [],
     }
@@ -304,13 +304,36 @@ def test_decode_thresholds_the_mask_probabilities() -> None:
         "mask_logits": mask_logits,
         "voxel_class_logits": torch.zeros(0, 4),
         "voxel_offsets": torch.zeros(0, 3),
-        "superpoint": torch.tensor([0, 1, 2]),
+        "superpoint_index": torch.tensor([0, 1, 2]),
         "superpoint_batch": torch.tensor([0, 0, 0]),
         "aux_outputs": [],
     }
     instances = model.decode(output)
     assert _dense_masks(instances, 3).tolist() == [[False, True, True]]
     torch.testing.assert_close(instances["scores"], mask_logits[0].sigmoid().mean()[None], atol=1e-3, rtol=0)
+
+
+@_REQUIRES_SPCONV
+def test_decode_scores_half_precision_masks_in_single_precision() -> None:
+    """One query over 600 superpoints of logit 1 scores sigmoid(1): a half-precision sum misses the fourth decimal."""
+    model = _model(num_instances=1)
+    class_logits = torch.full((1, 4, 4), -30.0, dtype=torch.float16)
+    class_logits[0, 0, 0] = 30.0
+    mask_logits = torch.full((4, 600), -10.0, dtype=torch.float16)
+    mask_logits[0] = 1.0
+    output: SGIFormerOutput = {
+        "class_logits": class_logits,
+        "mask_logits": mask_logits,
+        "voxel_class_logits": torch.zeros(0, 4, dtype=torch.float16),
+        "voxel_offsets": torch.zeros(0, 3, dtype=torch.float16),
+        "superpoint_index": torch.arange(600),
+        "superpoint_batch": torch.zeros(600, dtype=torch.long),
+        "aux_outputs": [],
+    }
+    instances = model.decode(output)
+    assert instances["labels"].tolist() == [0]
+    assert instances["mask_index"].shape == (2, 600)
+    assert instances["scores"].item() == pytest.approx(torch.tensor(1.0).sigmoid().item(), abs=5e-5)
 
 
 @_REQUIRES_SPCONV
@@ -342,7 +365,7 @@ def test_forward_and_decode() -> None:
     assert output["mask_logits"].shape == (5, num_superpoints)
     assert output["voxel_class_logits"].shape == (100, 4)
     assert output["voxel_offsets"].shape == (100, 3)
-    assert output["superpoint"].shape == (sum(points),)
+    assert output["superpoint_index"].shape == (sum(points),)
     assert len(output["aux_outputs"]) == 1
     masks = _dense_masks(instances, sum(points))
     assert instances["labels"].shape == (10,)

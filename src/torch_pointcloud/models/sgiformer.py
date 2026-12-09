@@ -48,14 +48,14 @@ class SGIFormerOutput(SGIFormerPrediction):
     Attributes:
         voxel_class_logits: Per-voxel class logits with a trailing no-object slot, shape $(V, C + 1)$.
         voxel_offsets: Per-voxel offset to the center of its instance, shape $(V, 3)$.
-        superpoint: Packed superpoint index of every input point, shape $(N,)$, in $[0, S)$.
+        superpoint_index: Packed superpoint index of every input point, shape $(N,)$, in $[0, S)$.
         superpoint_batch: Scene index of every superpoint, shape $(S,)$, sorted.
         aux_outputs: Predictions of the initial queries and of every decoder layer but the last, in order.
     """
 
     voxel_class_logits: Tensor
     voxel_offsets: Tensor
-    superpoint: Tensor
+    superpoint_index: Tensor
     superpoint_batch: Tensor
     aux_outputs: List[SGIFormerPrediction]
 
@@ -208,7 +208,7 @@ class SGIFormerQueryDecoder(nn.Module):
         pos: Tensor,
         batch: Tensor,
         superpoint_x: Tensor,
-        superpoint: Tensor,
+        superpoint_index: Tensor,
         superpoint_batch: Tensor,
         inverse: Tensor,
     ) -> Tuple[List[SGIFormerPrediction], Tensor, Tensor]:
@@ -219,7 +219,7 @@ class SGIFormerQueryDecoder(nn.Module):
         num_superpoints = superpoint_batch.numel()
         superpoint_pos = scatter(
             (pos + voxel_offsets)[inverse],
-            superpoint,
+            superpoint_index,
             dim=0,
             dim_size=num_superpoints,
             reduce="mean",
@@ -424,8 +424,8 @@ class SGIFormerInstanceSegmentation(InstanceSegmentationModel):
         sparse_x: "SparseConvTensor" = self.decoder(bottleneck, skips)
         inverse = offset_index(inverse, batch_inverse, batch)
         voxel_x = sparse_x.features
-        superpoint_x, superpoint, superpoint_batch = superpoint_pool(voxel_x[inverse], superpoint, batch_inverse)
-        return voxel_x, superpoint_x, superpoint, superpoint_batch, inverse
+        superpoint_x, superpoint_index, superpoint_batch = superpoint_pool(voxel_x[inverse], superpoint, batch_inverse)
+        return voxel_x, superpoint_x, superpoint_index, superpoint_batch, inverse
 
     def forward_head(
         self,
@@ -433,7 +433,7 @@ class SGIFormerInstanceSegmentation(InstanceSegmentationModel):
         pos: Tensor,
         batch: Tensor,
         superpoint_x: Tensor,
-        superpoint: Tensor,
+        superpoint_index: Tensor,
         superpoint_batch: Tensor,
         inverse: Tensor,
     ) -> SGIFormerOutput:
@@ -444,7 +444,7 @@ class SGIFormerInstanceSegmentation(InstanceSegmentationModel):
             pos: Voxel positions, shape $(V, 3)$.
             batch: Voxel batch index, shape $(V,)$.
             superpoint_x: Superpoint features, shape $(S, C)$.
-            superpoint: Packed superpoint index of every point, shape $(N,)$.
+            superpoint_index: Packed superpoint index of every point, shape $(N,)$.
             superpoint_batch: Scene index of every superpoint, shape $(S,)$, sorted.
             inverse: Packed voxel index of every point, shape $(N,)$.
 
@@ -456,7 +456,7 @@ class SGIFormerInstanceSegmentation(InstanceSegmentationModel):
             pos,
             batch,
             superpoint_x,
-            superpoint,
+            superpoint_index,
             superpoint_batch,
             inverse,
         )
@@ -466,7 +466,7 @@ class SGIFormerInstanceSegmentation(InstanceSegmentationModel):
             "mask_logits": last["mask_logits"],
             "voxel_class_logits": voxel_class_logits,
             "voxel_offsets": voxel_offsets,
-            "superpoint": superpoint,
+            "superpoint_index": superpoint_index,
             "superpoint_batch": superpoint_batch,
             "aux_outputs": aux_outputs,
         }
@@ -481,7 +481,7 @@ class SGIFormerInstanceSegmentation(InstanceSegmentationModel):
         inverse: Tensor,
         batch_inverse: Tensor,
     ) -> SGIFormerOutput:
-        voxel_x, superpoint_x, superpoint, superpoint_batch, inverse = self.forward_features(
+        voxel_x, superpoint_x, superpoint_index, superpoint_batch, inverse = self.forward_features(
             x,
             pos_grid,
             batch,
@@ -489,7 +489,7 @@ class SGIFormerInstanceSegmentation(InstanceSegmentationModel):
             inverse,
             batch_inverse,
         )
-        return self.forward_head(voxel_x, pos, batch, superpoint_x, superpoint, superpoint_batch, inverse)
+        return self.forward_head(voxel_x, pos, batch, superpoint_x, superpoint_index, superpoint_batch, inverse)
 
     @torch.no_grad()
     def decode(self, output: SGIFormerOutput) -> InstanceSegmentation3D:
@@ -508,14 +508,15 @@ class SGIFormerInstanceSegmentation(InstanceSegmentationModel):
             the batch, sorted by instance, then `labels`, `scores` and `batch` $(K,)$.
         """
         class_scores = output["class_logits"].softmax(dim=-1)[..., :-1]
-        superpoint, superpoint_batch = output["superpoint"], output["superpoint_batch"]
+        superpoint_index, superpoint_batch = output["superpoint_index"], output["superpoint_batch"]
         num_scenes, num_queries, num_classes = class_scores.shape
         num_kept = min(self.num_instances, num_queries * num_classes)
         score, pair = class_scores.flatten(1).topk(num_kept, dim=1)
         label = pair % num_classes
         # Row s holds the mask logits of the pairs kept in the scene of superpoint s.
         mask_logits = output["mask_logits"].t().gather(1, (pair // num_classes)[superpoint_batch])  # (S, K)
-        mask_probs = mask_logits.sigmoid()
+        # Summed over a scene in half precision, the mask probabilities are wrong from their third decimal.
+        mask_probs = mask_logits.to(torch.promote_types(mask_logits.dtype, torch.float32)).sigmoid()
         positive = mask_logits > 0
         mask_score = scatter(mask_probs * positive, superpoint_batch, dim=0, dim_size=num_scenes, reduce="sum")
         mask_size = scatter(positive.long(), superpoint_batch, dim=0, dim_size=num_scenes, reduce="sum")
@@ -531,7 +532,7 @@ class SGIFormerInstanceSegmentation(InstanceSegmentationModel):
         order = torch.argsort(instance, stable=True)
         mask_index = torch.stack([instance[order], column[order]])
         return {
-            "mask_index": point_mask_index(mask_index, superpoint),
+            "mask_index": point_mask_index(mask_index, superpoint_index),
             "labels": label.flatten(),
             "scores": torch.cat(scores),
             "batch": torch.arange(num_scenes, device=pair.device).repeat_interleave(num_kept),
