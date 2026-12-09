@@ -1717,23 +1717,26 @@ def segmentation_checkpoint_filter_fn(state_dict: Dict[str, Any], model: nn.Modu
     The released decoder names its stages after the encoder stage they upsample to, so the deepest runs first;
     `model` numbers them in execution order: `dec{i}` of `n` stages becomes `decoder.blocks.{n - 1 - i}`. The
     `module.` prefix of a distributed training checkpoint is stripped, and a `norm="batch_norm"` model holds the
-    `BatchNorm1d` of its stem, pooling and unpooling norms under `module`.
+    `BatchNorm1d` of its stem, pooling and unpooling norms under `module`. Keys outside the backbone and the
+    `seg_head` are kept as they are.
 
     Args:
         state_dict: State dict keyed as in the released checkpoint file.
-        model: `PointTransformerV3Segmentation` the state dict is loaded into.
+        model: Model the state dict is loaded into: a `PointTransformerV3Segmentation`, or any model holding a
+            `PointTransformerV3Encoder` as `encoder`, a `PointTransformerV3Decoder` as `decoder` and its `norm`.
 
     Returns:
         The state dict keyed as `model` expects.
     """
-    assert isinstance(model, PointTransformerV3Segmentation)
+    decoder = model.decoder
+    assert isinstance(decoder, PointTransformerV3Decoder)
     mapping = {"backbone." + source: "encoder." + target for source, target in _ENCODER_CHECKPOINT_MAPPING.items()}
-    num_stages = len(model.decoder.blocks)
+    num_stages = len(decoder.blocks)
     for i in range(num_stages):
         for source, target in _DECODER_STAGE_CHECKPOINT_MAPPING.items():
             mapping[f"backbone.dec.dec{i}.{source}"] = f"decoder.blocks.{num_stages - 1 - i}.{target}"
     mapping["seg_head.{param}"] = "head.{param}"
-    if model.norm == "batch_norm":
+    if getattr(model, "norm", None) == "batch_norm":
         mapping = {
             source: target.replace(".norm.{param}", ".norm.module.{param}").replace(
                 ".norm_skip.{param}", ".norm_skip.module.{param}"
