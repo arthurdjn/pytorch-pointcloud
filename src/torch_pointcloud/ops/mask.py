@@ -208,7 +208,8 @@ def matrix_nms(
         sigma: Width $\sigma$ of the `gaussian` kernel.
 
     Returns:
-        The decayed scores, shape $(K,)$, in the input order.
+        The decayed scores, shape $(K,)$, in the input order and the dtype of `scores`. The overlaps are summed in
+        at least single precision.
 
     Raises:
         ValueError: If `kernel` is neither `linear` nor `gaussian`.
@@ -238,7 +239,7 @@ def matrix_nms(
         return scores
 
     sorted_scores, order = torch.sort(scores, descending=True)
-    masks = masks[order].float()
+    masks = masks[order].to(torch.promote_types(masks.dtype, torch.float32))
     labels = labels[order]
     area = masks.sum(dim=1).expand(num_masks, num_masks)
     intersection = masks @ masks.T
@@ -252,4 +253,4 @@ def matrix_nms(
         decay = ((1 - iou) / (1 - compensate).clamp(min=torch.finfo(iou.dtype).tiny)).min(dim=0).values
     else:
         decay = (torch.exp(-sigma * iou**2) / torch.exp(-sigma * compensate**2)).min(dim=0).values
-    return torch.empty_like(scores).scatter_(0, order, sorted_scores * decay)
+    return torch.empty_like(scores).scatter_(0, order, (sorted_scores * decay).to(scores.dtype))

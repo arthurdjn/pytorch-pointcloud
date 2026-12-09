@@ -151,6 +151,36 @@ def test_matrix_nms_scores_stay_finite_with_duplicate_masks(kernel: Literal["lin
     assert (scores[1:] < 0.2).all()
 
 
+@pytest.mark.parametrize(
+    "mask_dtype, score_dtype",
+    [
+        pytest.param(torch.float16, torch.float16, id="half"),
+        pytest.param(torch.bool, torch.float32, id="bool-masks"),
+        pytest.param(torch.float64, torch.float32, id="double-masks"),
+        pytest.param(torch.float32, torch.float64, id="double-scores"),
+    ],
+)
+def test_matrix_nms_returns_the_dtype_of_the_scores(mask_dtype: torch.dtype, score_dtype: torch.dtype) -> None:
+    masks = torch.tensor([[1.0, 1.0, 0.0, 0.0], [1.0, 1.0, 1.0, 0.0], [0.0, 0.0, 1.0, 1.0]])
+
+    scores = matrix_nms(masks.to(mask_dtype), torch.tensor([0, 0, 0]), torch.tensor([0.9, 0.8, 0.7]).to(score_dtype))
+
+    assert scores.dtype == score_dtype
+    torch.testing.assert_close(scores.float(), torch.tensor([0.9, 0.8 / 3, 0.7]), atol=1e-3, rtol=0)
+
+
+def test_matrix_nms_sums_half_precision_masks_in_single_precision() -> None:
+    """Half-precision masks give the scores of their single-precision copy."""
+    torch.manual_seed(0)
+    masks = torch.rand(6, 5000).half()
+    labels = torch.tensor([0, 0, 0, 1, 1, 1])
+    scores = torch.rand(6)
+
+    out = matrix_nms(masks, labels, scores)
+
+    assert torch.equal(out, matrix_nms(masks.float(), labels, scores))
+
+
 def test_matrix_nms_rejects_an_unknown_kernel() -> None:
     with pytest.raises(ValueError, match="kernel"):
         matrix_nms(torch.ones(1, 2), torch.zeros(1, dtype=torch.long), torch.ones(1), kernel="box")  # type: ignore[arg-type]
