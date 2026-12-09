@@ -4,7 +4,6 @@
 """
 
 import json
-import shutil
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Literal, Optional, Tuple
 
@@ -18,7 +17,7 @@ from torch_pointcloud.utils.misc import parallel_map
 from torch_pointcloud.utils.types import PathLike
 
 from .pointcloud import PointCloudDataset
-from .utils import compute_hash, download_url, extract_zip, is_hash_valid
+from .utils import atomic_path, compute_hash, download_url, extract_zip, is_hash_valid
 
 ThreeDMatchSplit = Literal["train", "val", "test"]
 ThreeDMatchBenchmark = Literal["3DMatch", "3DLoMatch"]
@@ -47,8 +46,12 @@ def load_threedmatch_fragment(path: PathLike) -> np.ndarray:
         for _ in range(3):
             ArrayUnpickler(f).load()
         points = ArrayUnpickler(f).load()
-    if not isinstance(points, np.ndarray) or points.ndim != 2 or points.shape[1] != 3:
+    if not isinstance(points, np.ndarray):
         raise ValueError(f"Expected an (N, 3) array in {Path(path).as_posix()!r}, got {type(points).__name__}.")
+
+    if points.ndim != 2 or points.shape[1] != 3:
+        raise ValueError(f"Expected an (N, 3) array in {Path(path).as_posix()!r}, got shape {points.shape}.")
+
     return np.ascontiguousarray(points, dtype=np.float32)
 
 
@@ -177,15 +180,20 @@ class ThreeDMatch(PointCloudDataset):
     def metadata_dir(self) -> str:
         return Path(self.raw_dir, "metadata").as_posix()
 
-    @override
-    def raw_files_exist(self) -> bool:
+    def fragments_exist(self) -> bool:
+        """Whether the fragment directory of the split holds fragments; the pairs name the ones they need."""
         fragments = Path(self.raw_dir, "indoor", self.fragments_split)
-        if not fragments.is_dir() or not any(fragments.glob("*/cloud_bin_*.pth")):
-            return False
+        return fragments.is_dir() and any(fragments.glob("*/cloud_bin_*.pth"))
 
+    def pair_lists_exist(self) -> bool:
+        """Whether the pair lists reading the fragments of the split are extracted."""
         if self.split == "test":
             return all(Path(self.metadata_dir, "benchmarks", name).is_dir() for name in self.pair_lists)
         return all(Path(self.metadata_dir, f"{name}.pkl").exists() for name in self.pair_lists)
+
+    @override
+    def raw_files_exist(self) -> bool:
+        return self.fragments_exist() and self.pair_lists_exist()
 
     @property
     @override
@@ -205,7 +213,7 @@ class ThreeDMatch(PointCloudDataset):
         raw_dir = Path(self.raw_dir)
         raw_dir.mkdir(parents=True, exist_ok=True)
 
-        if force or not Path(raw_dir, "indoor").is_dir():
+        if force or not self.fragments_exist():
             archive = Path(raw_dir, "data.zip")
             if force or not is_hash_valid(archive, expected_hash=self.data_sha256, hash_type="sha256"):
                 download_url(self.data_url, archive, show_progress=self.show_progress, overwrite=True)
@@ -217,16 +225,17 @@ class ThreeDMatch(PointCloudDataset):
             extract_zip(archive, raw_dir, relative_to="data", show_progress=self.show_progress, prefix="data/indoor")
             archive.unlink()
 
-        if force or not Path(self.metadata_dir).is_dir():
+        if force or not self.pair_lists_exist():
             archive = Path(raw_dir, "metadata.zip")
             download_url(self.metadata_url, archive, show_progress=self.show_progress, overwrite=True)
-            extract_zip(
-                archive,
-                self.metadata_dir,
-                relative_to=self.metadata_prefix,
-                show_progress=self.show_progress,
-                prefix=self.metadata_prefix,
-            )
+            with atomic_path(self.metadata_dir) as tmp_dir:
+                extract_zip(
+                    archive,
+                    tmp_dir,
+                    relative_to=self.metadata_prefix,
+                    show_progress=self.show_progress,
+                    prefix=self.metadata_prefix,
+                )
             archive.unlink()
 
     def write_processed_files(self, num_workers: Optional[int] = None, show_progress: bool = True) -> bool:
@@ -237,18 +246,33 @@ class ThreeDMatch(PointCloudDataset):
                 f"{self.raw_dir!r} as `indoor/` and `metadata/`."
             )
 
+        src_dir = Path(self.raw_dir, "indoor", self.fragments_split)
+        fragments = {(path.parent.name, path.stem) for path in src_dir.glob("*/cloud_bin_*.pth")}
+        pair_lists: Dict[str, List[Dict[str, Any]]] = {}
+        missing = set()
+        for name in self.pair_lists:
+            pair_lists[name] = self.read_test_pairs(name) if self.split == "test" else self.read_pairs_pickle(name)
+            for pair in pair_lists[name]:
+                frames = (pair["ref_frame"], pair["src_frame"])
+                if any((pair["scene"], f"cloud_bin_{frame}") not in fragments for frame in frames):
+                    missing.add(pair["scene"])
+        if missing:
+            raise RuntimeError(
+                f"Missing fragments of scene(s) {', '.join(sorted(missing))} under {src_dir.as_posix()!r}. Pass "
+                f"`force_download=True`, or extract the `indoor/` tree of {self.data_url!r} under {self.raw_dir!r} "
+                "again."
+            )
+
         self.process_fragments(num_workers=num_workers, show_progress=show_progress)
         pairs_dir = Path(self.processed_dir, "pairs")
         pairs_dir.mkdir(parents=True, exist_ok=True)
-        for name in self.pair_lists:
-            pairs = self.read_test_pairs(name) if self.split == "test" else self.read_pairs_pickle(name)
-            tmp_path = pairs_dir / f"{name}.json.tmp"
-            tmp_path.write_text(json.dumps(pairs))
-            tmp_path.replace(pairs_dir / f"{name}.json")
+        for name, pairs in pair_lists.items():
+            with atomic_path(pairs_dir / f"{name}.json") as tmp_path:
+                tmp_path.write_text(json.dumps(pairs))
         return True
 
     def process_fragments(self, num_workers: Optional[int] = None, show_progress: bool = True) -> None:
-        """Convert every fragment of the split to a `float32` `.npy` file, replacing the previous cache."""
+        """Convert every fragment of the split to a `float32` `.npy` file."""
         src_dir = Path(self.raw_dir, "indoor", self.fragments_split)
         dst_dir = Path(self.processed_dir, self.fragments_split)
         paths = sorted(src_dir.glob("*/cloud_bin_*.pth"))
@@ -339,7 +363,5 @@ class ThreeDMatch(PointCloudDataset):
 def _convert_fragment(record: Tuple[Path, Path]) -> None:
     src, dst = record
     dst.parent.mkdir(parents=True, exist_ok=True)
-    tmp = dst.with_name(dst.name + ".tmp")
-    with open(tmp, "wb") as f:
+    with atomic_path(dst) as tmp_path, open(tmp_path, "wb") as f:
         np.save(f, load_threedmatch_fragment(src))
-    shutil.move(tmp, dst)

@@ -293,7 +293,7 @@ def extract_zip(
     out_dir: PathLike,
     relative_to: PathLike = "",
     show_progress: bool = True,
-    prefix: Optional[str] = None,
+    prefix: Optional[PathLike] = None,
 ) -> str:
     """Extract a zip file to a directory.
 
