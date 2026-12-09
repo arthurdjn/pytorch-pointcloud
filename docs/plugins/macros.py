@@ -38,6 +38,7 @@ MODEL_LABELS = {
     "cylinder3d": "Cylinder3D",
     "dgcnn": "DGCNN",
     "fcaf3d": "FCAF3D",
+    "forainet": "ForAINet",
     "groupfree3d": "Group-Free 3D",
     "kpconv": "KPConv",
     "lion": "LION",
@@ -113,6 +114,7 @@ DATASET_LABELS = {
     "fractal": "FRACTAL",
     "dales": "DALES",
     "gridnet-hd": "GridNet-HD",
+    "for-instance": "FOR-instance",
     "kitti": "KITTI",
     "nuscenes": "nuScenes",
     "structured3d": "Structured3D",
@@ -264,11 +266,12 @@ def dataset_label(dataset: str) -> str:
 def metric_label(task: str, dataset: str) -> str:
     if task == "detection":
         return {"kitti": "mAP (R11)", "nuscenes": "mAP"}.get(dataset, "mAP@0.25")
+    if task == "instance-segmentation":
+        return {"for-instance": "F1"}.get(dataset, "mAP")
     return {
         "classification": "OA",
         "part-segmentation": "Instance mIoU",
         "semantic-segmentation": "mIoU",
-        "instance-segmentation": "mAP",
     }.get(task, "")
 
 
