@@ -44,9 +44,10 @@ class TransFusionHeadLoss(nn.Module):
         point_cloud_range: Range $(x_\min, y_\min, z_\min, x_\max, y_\max, z_\max)$.
         feature_map_stride: Stride from the voxel grid to the BEV feature map.
         height_code: Box point the head's `height` code regresses: the gravity center, or the top face
-            ($z + d_z / 2$). Omitting it is accepted until 0.0.20 for the top face, with a `FutureWarning`.
-        num_proposals: Unused, the query count comes from the head output; accepted until 0.0.20, with a
-            `FutureWarning`.
+            ($z + d_z / 2$). Omitting it is deprecated since 0.0.19 (it warns and uses the top face) and will be an
+            error in a future release.
+        num_proposals: Unused, the query count comes from the head output; deprecated since 0.0.19 and will be
+            removed in a future release.
         gaussian_overlap: Min-overlap passed to the Gaussian-radius solver.
         min_radius: Lower clamp on the integer splat radius.
         matcher_cls_cost: Weight of the focal classification term in the matching cost.
@@ -93,8 +94,9 @@ class TransFusionHeadLoss(nn.Module):
 
         if height_code is None:
             warnings.warn(
-                "Omitting `height_code` from `TransFusionHeadLoss` is deprecated in 0.0.19 and raises in 0.0.20; until "
-                'then the box-top code is used, so pass `height_code="top"` to keep that behaviour.',
+                "Omitting `height_code` from `TransFusionHeadLoss` is deprecated since 0.0.19 and will be an error in "
+                'a future release; until then the box-top code is used, so pass `height_code="top"` to keep that '
+                "behaviour.",
                 FutureWarning,
                 stacklevel=2,
             )
@@ -102,7 +104,7 @@ class TransFusionHeadLoss(nn.Module):
         if num_proposals is not None:
             warnings.warn(
                 "`num_proposals` of `TransFusionHeadLoss` is unused (the query count comes from the head output) and "
-                "will be removed in 0.0.20.",
+                "will be removed in a future release.",
                 FutureWarning,
                 stacklevel=2,
             )
@@ -260,7 +262,9 @@ class TransFusionHeadLoss(nn.Module):
         batch_size, num_queries = decoded.shape[:2]
         counts = [boxes.shape[0] for boxes in boxes_per_scene]
 
-        prob = cls_logits.sigmoid().permute(0, 2, 1)  # (B, Q, C)
+        # The matching cost runs in single precision: `_LOG_EPS` is below the half-precision resolution.
+        decoded = decoded.float()
+        prob = cls_logits.float().sigmoid().permute(0, 2, 1)  # (B, Q, C)
         neg = -(1 - prob + _LOG_EPS).log() * (1 - self.focal_alpha) * prob.pow(self.focal_gamma)
         pos = -(prob + _LOG_EPS).log() * self.focal_alpha * (1 - prob).pow(self.focal_gamma)
         pc_start = decoded.new_tensor(self.point_cloud_range[0:2])
@@ -290,7 +294,7 @@ class TransFusionHeadLoss(nn.Module):
         targets[:, 0] = (boxes[:, 0] - pcr[0]) / (stride * vs[0])
         targets[:, 1] = (boxes[:, 1] - pcr[1]) / (stride * vs[1])
         targets[:, 2] = boxes[:, 2] + 0.5 * boxes[:, 5] if self.height_code == "top" else boxes[:, 2]
-        targets[:, 3:6] = boxes[:, 3:6].log()
+        targets[:, 3:6] = boxes[:, 3:6].clamp_min(1e-5).log()
         targets[:, 6] = torch.sin(boxes[:, 6])
         targets[:, 7] = torch.cos(boxes[:, 6])
         if boxes.shape[1] >= 9:

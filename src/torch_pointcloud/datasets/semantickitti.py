@@ -154,6 +154,12 @@ SEMANTIC_KITTI_LEARNING_MAP: Dict[int, int] = {
     81: 18,  # traffic-sign
 }
 
+# `SEMANTIC_KITTI_LEARNING_MAP` without its merges: bus, on-rails and lane marking (static or moving) are absent instead
+# of merged into other-vehicle and road, so a `Relabel` with this map sends them to its `default` as well.
+SEMANTIC_KITTI_UNMERGED_LEARNING_MAP: Dict[int, int] = {
+    raw: index for raw, index in SEMANTIC_KITTI_LEARNING_MAP.items() if raw not in (13, 16, 60, 256, 257)
+}
+
 
 def _check_sequences(sequences: Sequence[str]) -> None:
     for seq in sequences:
@@ -294,8 +300,8 @@ class SemanticKITTI(PointCloudDataset):
         To map raw labels onto the 19-class benchmark, compose a `Relabel` transform with
         `SEMANTIC_KITTI_LEARNING_MAP`, the official `semantic-kitti-api` learning map (bus and
         on-rails merge into other-vehicle, lane-marking into road). Checkpoints trained with
-        another map register their own: `randlanet.semantickitti.tsung-han-wu` sends those
-        three classes to the ignore index.
+        another map register their own: `SEMANTIC_KITTI_UNMERGED_LEARNING_MAP` sends those three
+        classes to the ignore index.
 
         ```python
         import torch_pointcloud.transforms as T

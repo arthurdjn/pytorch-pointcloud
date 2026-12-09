@@ -8,11 +8,11 @@ in any right-handed frame.
 """
 
 import math
+import warnings
 from typing import Callable, Literal, Optional, Tuple
 
 import torch
 from torch import Tensor
-from torch_geometric.utils import scatter
 
 from torch_pointcloud.utils.types import OptTensor
 
@@ -94,39 +94,6 @@ def decode_box_residuals(encodings: Tensor, anchors: Tensor, *, angle_by_sincos:
         rg = rt + ra
     cgs = [t + a for t, a in zip(cts, cas)]
     return torch.cat([xg, yg, zg, dxg, dyg, dzg, rg, *cgs], dim=-1)
-
-
-def decode_roi_residuals(encodings: Tensor, rois: Tensor) -> Tensor:
-    r"""Decode box residuals predicted in the frame of their RoI.
-
-    The residuals are decoded by [`decode_box_residuals`][torch_pointcloud.ops.box3d.decode_box_residuals] against
-    each RoI moved to the origin (heading and extents kept); the decoded center is then rotated by the RoI heading
-    and moved back to the RoI center.
-
-    Args:
-        encodings: Residuals $(x_t, y_t, z_t, d_{x,t}, d_{y,t}, d_{z,t}, \theta_t)$, shape $(R, 7)$.
-        rois: RoIs $(c_x, c_y, c_z, d_x, d_y, d_z, \theta)$, shape $(R, 7)$.
-
-    Returns:
-        The decoded boxes, shape $(R, 7)$.
-
-    Example:
-        ```pycon
-        >>> rois = torch.tensor([[10.0, 5.0, 0.0, 4.0, 2.0, 1.5, math.pi / 2]])
-        >>> encodings = torch.tensor([[0.1, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]])
-        >>> decode_roi_residuals(encodings, rois)[0, :2]
-        tensor([10.0000,  5.4472])
-
-        ```
-    """
-    local = rois.clone()
-    local[:, 0:3] = 0
-    boxes = decode_box_residuals(encodings, local)
-    cos, sin = torch.cos(rois[:, 6]), torch.sin(rois[:, 6])
-    x = boxes[:, 0] * cos - boxes[:, 1] * sin
-    y = boxes[:, 0] * sin + boxes[:, 1] * cos
-    center = torch.stack([x, y, boxes[:, 2]], dim=1) + rois[:, 0:3]
-    return torch.cat([center, boxes[:, 3:]], dim=1)
 
 
 def encode_box_residuals(boxes: Tensor, anchors: Tensor, *, angle_by_sincos: bool = False) -> Tensor:
@@ -594,7 +561,7 @@ def boxes_iou_bev(boxes_a: Tensor, boxes_b: Tensor, *, aligned: bool = False) ->
     if not aligned:
         area_a, area_b = area_a[:, None], area_b[None, :]
 
-    return inter / (area_a + area_b - inter).clamp(min=1e-8)
+    return inter / (area_a + area_b - inter).clamp(min=torch.finfo(inter.dtype).tiny)
 
 
 def _nearest_aligned_bev_footprint(boxes: Tensor) -> Tensor:
@@ -685,7 +652,7 @@ def boxes_iou3d(boxes_a: Tensor, boxes_b: Tensor, *, aligned: bool = False) -> T
 
     h_overlap = (torch.min(z_a_max, z_b_max) - torch.max(z_a_min, z_b_min)).clamp(min=0)
     inter_3d = inter_area * h_overlap
-    return inter_3d / (vol_a + vol_b - inter_3d).clamp(min=1e-6)
+    return inter_3d / (vol_a + vol_b - inter_3d).clamp(min=torch.finfo(inter_3d.dtype).tiny)
 
 
 def _overlapping_pairs(lo: Tensor, hi: Tensor, group: Tensor) -> Tuple[Tensor, Tensor]:
@@ -787,6 +754,7 @@ def nms3d(
     rotated: bool = False,
     max_keep: Optional[int] = None,
     max_candidates: Optional[int] = None,
+    cap_per_label: bool = False,
 ) -> Tensor:
     r"""Greedy 3D non-maximum suppression.
 
@@ -813,9 +781,13 @@ def nms3d(
             equals the first `max_keep` entries of the uncapped result.
         max_candidates: Optional cap on the boxes considered per scene: only the `max_candidates` highest-scoring
             boxes enter the suppression, the others are dropped.
+        cap_per_label: Apply `max_keep` and `max_candidates` to every label of a scene instead of every scene;
+            requires `labels`.
 
     Returns:
         Indices of the kept boxes (into the input), highest score first within each scene, shape $(K,)$ long.
+        With `cap_per_label`, the labels of a scene follow each other in increasing order, highest score first
+        within each.
 
     Shape:
         - boxes: $(N, 7)$
@@ -834,24 +806,35 @@ def nms3d(
         raise ValueError(f"`iou_threshold` must be non-negative, got {iou_threshold}.")
     if (max_keep is not None and max_keep < 0) or (max_candidates is not None and max_candidates < 0):
         raise ValueError(f"`max_keep` and `max_candidates` must be non-negative, got {max_keep} and {max_candidates}.")
+    if cap_per_label and labels is None:
+        raise ValueError("`cap_per_label` requires `labels`.")
 
     if boxes.numel() == 0:
         return boxes.new_zeros((0,), dtype=torch.long)
 
-    # Each scene sorts its own scores, so tied boxes rank as they would in a call on that scene alone.
-    if batch is None:
+    # With `cap_per_label`, every label of a scene is ranked and capped as a scene of its own.
+    partition = batch
+    if labels is not None and cap_per_label:
+        classes, label = torch.unique(labels, return_inverse=True)
+        partition = label
+        if batch is not None:
+            _, scene = torch.unique(batch, return_inverse=True)
+            partition = scene * len(classes) + label
+
+    # Each scene sorts its own scores with a stable sort, so tied boxes rank in input order.
+    if partition is None:
         scene = boxes.new_zeros(len(boxes), dtype=torch.long)
-        orders = [scores.argsort(descending=True)[:max_candidates]]
+        orders = [scores.argsort(descending=True, stable=True)[:max_candidates]]
     else:
-        _, scene, counts = torch.unique(batch, return_inverse=True, return_counts=True)
+        _, scene, counts = torch.unique(partition, return_inverse=True, return_counts=True)
         members = scene.argsort(stable=True).split(counts.tolist())
-        orders = [index[scores[index].argsort(descending=True)][:max_candidates] for index in members]
+        orders = [index[scores[index].argsort(descending=True, stable=True)][:max_candidates] for index in members]
     order = torch.cat(orders)
     if order.numel() == 0:
         return order
 
     key = scene[order]
-    if labels is not None:
+    if labels is not None and not cap_per_label:
         classes, label = torch.unique(labels[order], return_inverse=True)
         key = key * len(classes) + label
     _, group, sizes = torch.unique(key, return_inverse=True, return_counts=True)
@@ -999,103 +982,6 @@ def count_points_in_boxes(
     return counts
 
 
-def roi_aware_pool3d(
-    x: Tensor,
-    pos: Tensor,
-    boxes: Tensor,
-    out_size: int,
-    *,
-    pos_batch: OptTensor = None,
-    box_batch: OptTensor = None,
-    max_points_per_cell: int = 127,
-    reduce: Literal["max", "mean"] = "max",
-) -> Tensor:
-    r"""Pool point features into a regular grid of cells inside every oriented box.
-
-    Every box is split into $S \times S \times S$ cells along its own axes. A point lies in a box when its height is
-    within half the box height of the center and its offset, rotated into the box frame by $-\theta$, is strictly
-    within half the box length and width; it falls into the cell its offset from the box's lower corner lands in,
-    clamped to the grid. Every cell keeps its first `max_points_per_cell` points in index order and reduces their
-    features with `reduce`; an empty cell is zero. Boxes are $(c_x, c_y, c_z, d_x, d_y, d_z, \theta)$ with full
-    extents.
-
-    Args:
-        x: Point features, shape $(N, C)$.
-        pos: Point coordinates, shape $(N, 3)$.
-        boxes: Boxes, shape $(K, 7)$.
-        out_size: Cells per box side $S$.
-        pos_batch: Optional per-point scene index, shape $(N,)$.
-        box_batch: Optional per-box scene index, shape $(K,)$.
-        max_points_per_cell: Points kept per cell.
-        reduce: Reduction over the points of a cell, `"max"` or `"mean"`.
-
-    Returns:
-        The pooled features, shape $(K, S, S, S, C)$, cells indexed $(x, y, z)$ along the box axes.
-
-    Shape:
-        - x: $(N, C)$
-        - pos: $(N, 3)$
-        - boxes: $(K, 7)$
-        - output: $(K, S, S, S, C)$
-
-    Example:
-        ```pycon
-        >>> x = torch.tensor([[1.0], [3.0], [5.0]])
-        >>> pos = torch.tensor([[-0.5, 0.0, 0.0], [-0.4, 0.0, 0.0], [0.5, 0.0, 0.0]])
-        >>> boxes = torch.tensor([[0.0, 0.0, 0.0, 2.0, 2.0, 2.0, 0.0]])
-        >>> roi_aware_pool3d(x, pos, boxes, 2, reduce="mean")[0, :, 1, 1, 0].tolist()
-        [2.0, 5.0]
-
-        ```
-    """
-    if (pos_batch is None) != (box_batch is None):
-        raise ValueError("`pos_batch` and `box_batch` must be given together; got exactly one of them.")
-
-    if pos_batch is None or box_batch is None:
-        pos_batch = pos.new_zeros(pos.shape[0], dtype=torch.long)
-        box_batch = boxes.new_zeros(boxes.shape[0], dtype=torch.long)
-
-    num_cells = out_size**3
-    out = x.new_zeros(boxes.shape[0], num_cells, x.shape[1])
-    for scene in box_batch.unique().tolist():
-        scene_points = (pos_batch == scene).nonzero(as_tuple=False).squeeze(-1)
-        scene_boxes = (box_batch == scene).nonzero(as_tuple=False).squeeze(-1)
-        # Boxes go through in chunks so the (N, K) point-in-box test stays within 2^24 pairs.
-        chunk_size = max(1, (1 << 24) // max(scene_points.shape[0], 1))
-        for index in scene_boxes.split(chunk_size):
-            box = boxes[index]
-            offset = pos[scene_points, None, :] - box[None, :, 0:3]
-            cos, sin = torch.cos(box[:, 6]), torch.sin(box[:, 6])
-            local_x = offset[..., 0] * cos + offset[..., 1] * sin
-            local_y = offset[..., 1] * cos - offset[..., 0] * sin
-            size = box[:, 3:6]
-            inside = (
-                (offset[..., 2].abs() <= size[:, 2] / 2)
-                & (local_x > -size[:, 0] / 2)
-                & (local_x < size[:, 0] / 2)
-                & (local_y > -size[:, 1] / 2)
-                & (local_y < size[:, 1] / 2)
-            )
-            point, slot = inside.nonzero(as_tuple=True)
-
-            cell = size[slot] / out_size
-            local = torch.stack([local_x[point, slot], local_y[point, slot], offset[point, slot, 2]], dim=1)
-            ijk = ((local + size[slot] / 2) / cell).long().clamp(0, out_size - 1)
-            key = slot * num_cells + (ijk[:, 0] * out_size + ijk[:, 1]) * out_size + ijk[:, 2]
-
-            # Pairs come point-major, so a stable sort by cell keeps every cell's points in index order.
-            key, order = key.sort(stable=True)
-            point = point[order]
-            first = torch.searchsorted(key, key, side="left")
-            keep = torch.arange(key.numel(), device=key.device) - first < max_points_per_cell
-            key, point = key[keep], point[keep]
-
-            pooled = scatter(x[scene_points[point]], key, dim=0, dim_size=index.numel() * num_cells, reduce=reduce)
-            out[index] = pooled.view(index.numel(), num_cells, x.shape[1])
-
-    return out.view(boxes.shape[0], out_size, out_size, out_size, x.shape[1])
-
-
 def projected_ignore_mask(
     boxes: Tensor,
     calib: Tensor,
@@ -1154,3 +1040,48 @@ def projected_ignore_mask(
     max_row = (image_shape[..., 0].to(y.dtype) - 1)[..., None]
     y = torch.minimum(y.clamp(min=0.0), max_row)
     return y.amax(dim=-1) - y.amin(dim=-1) < min_height
+
+
+def decode_roi_residuals(encodings: Tensor, rois: Tensor) -> Tensor:
+    """Deprecated alias of `torch_pointcloud.ops.roi.decode_roi_residuals`."""
+    from torch_pointcloud.ops import roi
+
+    warnings.warn(
+        "`torch_pointcloud.ops.box3d.decode_roi_residuals` is deprecated; use "
+        "`torch_pointcloud.ops.roi.decode_roi_residuals` instead.",
+        FutureWarning,
+        stacklevel=2,
+    )
+    return roi.decode_roi_residuals(encodings, rois)
+
+
+def roi_aware_pool3d(
+    x: Tensor,
+    pos: Tensor,
+    boxes: Tensor,
+    out_size: int,
+    *,
+    pos_batch: OptTensor = None,
+    box_batch: OptTensor = None,
+    max_points_per_cell: int = 127,
+    reduce: Literal["max", "mean"] = "max",
+) -> Tensor:
+    """Deprecated alias of `torch_pointcloud.ops.roi.roi_aware_pool3d`."""
+    from torch_pointcloud.ops import roi
+
+    warnings.warn(
+        "`torch_pointcloud.ops.box3d.roi_aware_pool3d` is deprecated; use "
+        "`torch_pointcloud.ops.roi.roi_aware_pool3d` instead.",
+        FutureWarning,
+        stacklevel=2,
+    )
+    return roi.roi_aware_pool3d(
+        x,
+        pos,
+        boxes,
+        out_size,
+        pos_batch=pos_batch,
+        box_batch=box_batch,
+        max_points_per_cell=max_points_per_cell,
+        reduce=reduce,
+    )

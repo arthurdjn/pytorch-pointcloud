@@ -6,7 +6,28 @@ All notable changes to this project are documented in this file. The format is b
 
 ## Unreleased
 
-- Changed the CI so a commit on `main` keeps its Tests, Code Quality and Hub Sync runs when a newer commit lands, and an in-progress Docs deploy is no longer cancelled; pull requests still cancel their superseded runs.
+- Fixed `create_model` skipping the checkpoint keys whose shape differs from the model without a message: it warns with each key and both shapes when no hparam was overridden. The same keys load; an override (`in_channels=C`, `num_classes=K`) is expected to change shapes and stays quiet, except for a key stored in another layout (as many elements, another shape).
+- Fixed `Compose(allow_missing_keys=...)` changing the transforms it is given: it runs copies of them, and `model_info` and `create_model(return_info=True)` return a copy of the registered transform.
+- Fixed `allow_missing_keys=True` still raising on an absent optional key: the feature and attribute keys of `PasteBoxes`, the `ignore_fields` keys of `RelabelBoxes` and the `feature_key` of `HardVoxelize` and `DynamicVoxelize`.
+- Added `BuildOctree(allow_missing_keys=...)`.
+- Changed `RandomRotate(vector_keys=...)`, `EstimateNormals(batch_key=...)` and the `box_key` of `RandomRotate`, `RandomScale`, `RandomFlip` and `RandomTranslate` to raise a `KeyError` on an absent key unless `allow_missing_keys=True`.
+- Changed the README and the docs to describe a registered transform as the benchmark protocol of its checkpoint.
+- Fixed the PointNet, PointNet++, PVCNN, KPConv and RandLA-Net training scripts validating on new random points, blocks and spheres at every epoch.
+- Fixed `download_url` keeping a download cut before its announced `Content-Length` as a complete file: it raises `ContentTooShortError` and writes nothing.
+- Fixed `create_model(pretrained=True)` failing on an unreadable cached weight file without naming it: the error names the file to delete.
+- Fixed `KPConv` and `create_kernel_points` failing when the cache directory is read-only: they warn and optimize the kernel points again.
+- Changed `KITTI` to take a required `split` in place of `train`: `"train"` or `"val"` loads the frames of `ImageSets/<split>.txt` and raises when the file is missing, and `"test"` reads the `testing` directory. The `split_file` argument is removed.
+- Fixed the KITTI benchmark and training scripts falling back to every frame of `training` when an `ImageSets` split file is missing: they raise.
+- Fixed `ScanNet200` serving wrong labels from a cache in which a scene failed to process, and every dataset serving the previous cache after an interrupted or failed `force_process=True`: the cache stamp is marked incomplete while the cache is built and after a partial build, and an incomplete cache is rebuilt instead of served.
+- Fixed `ScanNet(download=True)` on a partial raw tree: it resumes an interrupted download, adds the scans of another split and fetches missing split lists, and a complete split still makes no request.
+- Changed the ScanNet errors to name the missing raw path or split list and to point at `download=True` when scans are missing, and documented the `raw/` layout in the ScanNet docstrings.
+- Changed `ModelNet10`, `ModelNet40`, `ModelNetNormalResampled` and `NuScenes` to raise on an unknown class name, and `NuScenes` on `max_sweeps` below 1.
+- Added `datasets.utils.is_cache_incomplete` and `write_cache_meta(complete=...)`.
+- Added `utils.conversion.ensure_options`, which checks that every value of a sequence is one of the given options.
+- Changed the deprecation warnings and their docstrings to say that a deprecated name or argument will be removed in a future release, without naming that release.
+- Changed the docs build to fail on a macro error or an undefined variable, and the API navigation check to also flag pages without a module.
+- Fixed example scripts feeding inputs their benchmark protocol does not: the KPConv S3DIS height above the room floor, the PointMLP ScanObjectNN validation batches (shuffled once), the OctFormer ModelNet40 normalization and ScanNet learning-rate groups, the PVCNN++ S3DIS points per block and the Utonia ScanNet coordinate scale.
+- Fixed the stored test outputs of the MinkUNet SemanticKITTI and DGCNN S3DIS checkpoints, which no longer matched their registered transforms on the GPU.
 - Added the `open-vocabulary-segmentation` task, its `OpenVocabularySegmentationModel` base class and the `text_model`, `text_revision` and `prompt_template` fields of `WeightsDict`.
 - Added `OpenSceneOpenVocabularySegmentation` (Apache-2.0) with the `openscene-openseg.scannet20.songyou-peng`, `openscene-lseg.scannet20.songyou-peng` and `openscene-openseg.nuscenes.songyou-peng` pretrained weights, and their ScanNet and nuScenes benchmarks.
 - Added `layers.CLIPTextEncoder`, a frozen CLIP text tower read with the optional `transformers` package.
@@ -15,6 +36,48 @@ All notable changes to this project are documented in this file. The format is b
 - Added `Find3DOpenVocabularySegmentation` (MIT) with the `find3d.objaverse.ziqi-ma` pretrained weights, and its Objaverse part segmentation benchmark.
 - Added `RegionPLCOpenVocabularySegmentation` (Apache-2.0) with four annotation-free ScanNet checkpoints, `regionplc-sparseunet{16,32}[-openscene].scannet20.cvmi-lab`, and their benchmark.
 - Added `layers.SigLIPTextEncoder`, the `ObjaverseGeneral` dataset, the `Rotate` transform and `utils.io.load_pcd`.
+
+## 0.0.22 (2026-11-18)
+
+- Fixed the Hub Sync check failing with `429 Too Many Requests`: a request over the Hub API quota waits for the quota window and is sent again.
+- Changed the registered metrics to the values measured on a rerun of the benchmarks.
+- Changed the training scripts to keep `best.pt` on the validation score.
+- Added the top-level `model_info`.
+- Fixed the inputs of registered checkpoints: `pointnet2-msg.modelnet40.xu-yan` reads its normals and the DGCNN S3DIS and ScanNet entries read `norm_pos`.
+- Changed `PointMLPDecoder` and `PointNet2Segmentation(fp_k=None)` to interpolate from `spatial_dim` neighbors on every level, and the ModelNet40 1k transforms of Point-MAE, ReCon, ACT and PCP-MAE to rescale before sampling.
+- Added the `mask` output of `PointBERTPretraining`.
+- Fixed the PointNeXt S3DIS heads to follow `S3DIS_CLASSES` (no `Relabel`).
+- Changed the weightless `pointnext-{sm,base,lg,xl}` segmentation configs to the released architectures, and `PointMambaClassification(dropout=...)` to a token dropout after every block (default 0.0).
+- Fixed the nuScenes evaluation (lidar and radar point filter, ranges from the ego origin, speed threshold 0.2). nuScenes caches must be rebuilt with `force_process=True`.
+- Fixed the 3DETR rotated GIoU heading, VoteNet `reset_classifier`, `boxes_iou3d` on small boxes and the tie order of `nms3d`.
+- Added `nms3d(cap_per_label=...)`.
+- Changed `FCAF3DDetection` to take its stem norm options only from `stem_norm_kwargs`.
+- Fixed `RenameItems` swaps, transforms on integer inputs, seeded transforms on CUDA inputs, and the RandLA-Net and MinkUNet SemanticKITTI transforms (authors' label map and voxel rounding).
+- Added `SlidingWindowInferer(shift_last_block=...)`, `Quantize(rounding=...)` and `utils.random.generator_device`.
+- Changed `Translate` to follow the dtype of `offset`: a floating point offset promotes integer data.
+- Fixed concurrent dataset downloads and cache writes, data loader workers sharing seeds, and `model_info` aliasing the registry.
+- Added `DataKeys.NUM_RADAR_POINTS` and `DataKeys.EGO_POS`.
+- Fixed grid pooling on int32 grids, batch-dependent `VoxelGridPool` cells, serialized pooling merging samples, `majority_label` on small label types, the speed of `fps(num_nodes=...)`, and KPConv and Point Transformer V2 on unsorted batches.
+- Added `ops.cluster.radius_graph`, `ops.serialization.serialization_depth` and `utils.conversion.check_non_negative_grid`.
+- Fixed the test of the registered weight URLs, whose requests the Hub counted as downloads: it reads the Hub API, needs `--run-hub` and runs in one CI job.
+- Added Group-Free 3D (`GroupFree3DDetection`, `GroupFree3DLoss`) with the authors' ScanNet and SUN RGB-D checkpoints and the MMDetection3D ScanNet ones, and its benchmark and training scripts.
+- Added `InstanceToBox(dst_box_index_key=...)`, which writes each point's box row to `DataKeys.BOX_INDEX`.
+
+## 0.0.21 (2026-11-11)
+
+- Changed the CI so a commit on `main` keeps its Tests, Code Quality and Hub Sync runs when a newer commit lands, and an in-progress Docs deploy is no longer cancelled; pull requests still cancel their superseded runs.
+- Added Voxel R-CNN (`VoxelRCNNDetection`) with the KITTI checkpoint `voxel-rcnn.kitti-car.openpcdet`, and its benchmark and training scripts.
+- Added the `PointNet2DecomposedQuerySetAbstraction` layer, `RoIHeadLoss`, `roi_box_loss`, `roi_head_loss`, `ops.roi.encode_roi_residuals`, `ops.roi.roi_frame_boxes`, `ops.roi.roi_grid_points`, `ops.roi.sample_rois` and `VoxelBackbone8x(return_intermediates=True)`.
+- Moved `roi_aware_pool3d` and `decode_roi_residuals` from `ops.box3d`, and `roi_grid_points` from `models.pv_rcnn`, to `ops.roi`; the former locations still work, with a `FutureWarning`.
+- Added `datasets.kitti.kitti_difficulty`.
+- Added MinkUNet (`MinkUNetSegmentation`) with the SemanticKITTI checkpoints of MMDetection3D and SPVNAS, and its benchmark and training scripts.
+- Added `ops.voxelization.lookup_coordinates`, `ops.voxelization.trilinear_sparse_devoxelize`, the `SparseBasicStage` layer, and `return_intermediates` to `SparseUNetDecoder`.
+- Added Cylinder3D (`Cylinder3DSegmentation`) with SemanticKITTI and nuScenes checkpoints and their scripts.
+- Added `DynamicMaxVFE`, `majority_label`, `cartesian_to_cylindrical` and `RandomTranslate(distribution="normal")`.
+- Added FCAF3D (`FCAF3DDetection`) and TR3D (`TR3DDetection`) with their ScanNet, SUN RGB-D and S3DIS Area 5 checkpoints, `FCAF3DLoss`, `TR3DLoss` and `box_iou_loss`, the per-class `class_scores` detection output that `LitDetectionModel` suppresses class by class, and their benchmark and training scripts.
+- Added `StridedSparseConv3d`, strided `SparseBasicBlock`s, transposed `SparseConvBlock`s, `voxelize_to_spconv_tensor`, `sparse_voxelize(origin="grid", reduce="first")` and the S3DIS detection classes.
+- Added PCT (`PCTClassification`) and CurveNet (`CurveNetClassification`, `CurveNetPartSegmentation`) with their ModelNet40 and ShapeNetPart checkpoints, and their benchmark and training scripts.
+- Added `ops.cluster.knn_table`, `ops.math.hard_softmax`, the `AttentionGate` and `RadiusMaxPool` layers and the PCT and CurveNet blocks.
 
 ## 0.0.20 (2026-11-10)
 
@@ -25,7 +88,7 @@ All notable changes to this project are documented in this file. The format is b
 - Added `NUSCENES_LIDARSEG_LEARNING_MAP`.
 - Added `layers.spconv_blocks.SubMConv3d`, a `spconv.SubMConv3d` that casts its features to the weight dtype; it fixes Point Transformer V3 inference under `torch.autocast` failing in the sparse convolutions.
 - Added `segmentation_transforms` and `nuscenes_segmentation_transforms` to `models.point_transformer_v3`, the inference pipelines of its indoor and nuScenes checkpoints.
-- Moved `serialize` from `models.point_transformer_v3` to `ops.serialization`; the former location still works until 0.0.21, with a `FutureWarning`.
+- Moved `serialize` from `models.point_transformer_v3` to `ops.serialization`; the former location still works with a `FutureWarning` and will be removed in a future release.
 - Fixed `PointTransformerV3Decoder` failing to build when `decoder_depths` is not symmetric.
 - Added ReCon (`ReConClassification`, `ReConPartSegmentation`), PCP-MAE (`PCPMAEClassification`), point2vec (`Point2VecClassification`, `Point2VecPartSegmentation`) and the ACT checkpoints, with their benchmark and training scripts.
 - Added the pretraining models `ReConPretraining`, `PCPMAEPretraining`, `Point2VecPretraining`, `ACTDiscreteVAE` and `ACTPretraining`.
@@ -72,6 +135,11 @@ All notable changes to this project are documented in this file. The format is b
 - `KNNWindowInferer` rejects an `overlap` of `1e-3` or less, which left points unpredicted.
 - Fixed `SlidingWindowInferer` giving an empty `cloud_keys` row to clouds with non-contiguous batch ids.
 - `SlidingWindowInferer` no longer passes the `block_bbox_key` entry to the predictor; it was sliced like a per-point tensor in blocks with as many points as the box has values.
+- Added Volt (`VoltSegmentation`) with the authors' ScanNet, ScanNet200, nuScenes and SemanticKITTI checkpoints, and their benchmark scripts.
+- Added the `PackedAttention`, `PackedTransformerBlock`, `AxialRoPE` and voxel patch layers, `ops.voxelization.voxel_patch_partition` and the `ClampNorm` transform.
+- Added `inferers.scale_flip_tta_transforms`, the scaled and mirrored test-time views of the outdoor and S3DIS benchmarks.
+- Added `datasets.structured3d.STRUCTURED3D_CLASSES`, the 25 class names of Structured3D.
+- `convert_to_spconv_tensor` raises a `ValueError` when `spatial_shape` cannot be inferred from zero points.
 
 ## 0.0.19 (2026-11-08)
 
@@ -92,7 +160,7 @@ All notable changes to this project are documented in this file. The format is b
 - Added `Voxelize(origin="min")`, which starts the voxel grid at the minimum of the points instead of a multiple of `size`.
 - Added CenterPoint (`CenterPointDetection`, `CenterPointPillarsDetection`) with the nuScenes checkpoints `centerpoint-voxel01.nuscenes.mmdet3d`, `centerpoint-voxel0075.nuscenes.mmdet3d` and `centerpoint-pillar02.nuscenes.mmdet3d`, and their benchmark and training scripts.
 - Moved `CenterHead`, `SeparateHead` and `CenterHeadOutput` from `models.voxel_mamba` to `layers.center_head`; `CenterHead` takes `class_groups` and optional velocity and IoU branches.
-- `CenterHeadLoss` takes `class_groups` instead of the class count; the class count still works until 0.0.20, with a `FutureWarning`.
+- `CenterHeadLoss` takes `class_groups` instead of the class count; the class count still works with a `FutureWarning` and will be removed in a future release.
 - Voxel Mamba's head outputs are one-element lists, its head parameters are `head.heads.0.*` instead of `head.prediction_head.*`, and its head starts from the `CenterHead` initialization.
 - Fixed the IoU term of `CenterHeadLoss` sending gradients into the box maps.
 - Added `center_regression_loss`, the box-code term of `CenterHeadLoss` and `VoxelNeXtHeadLoss`.
@@ -114,17 +182,14 @@ All notable changes to this project are documented in this file. The format is b
 - Added nine MMDetection3D checkpoints for PointPillars, SECOND and VoteNet, and the SECOND-IoU, PointRCNN-IoU and 3DETR-m SUN RGB-D checkpoints.
 - Added `SECONDIoUDetection`, `PointPillarsFPNDetection`, `MultiLevelAnchorHead`, `BEVPyramidBackbone`, `dynamic_voxelize` and `DynamicVoxelize`; `AnchorHead` and `AnchorHeadLoss` take `anchor_range` and `align_center`.
 - Added `ops.box3d.angle_to_direction_bin` and `direction_bin_to_angle`, the direction-bin heading of the anchor heads and their loss.
-- Omitting `dir_offset` from `AnchorHead`, `AnchorHeadLoss` or the PointPillars, SECOND, Part-A2 and PV-RCNN detectors is deprecated, and an error from 0.0.20.
+- Omitting `dir_offset` from `AnchorHead`, `AnchorHeadLoss` or the PointPillars, SECOND, Part-A2 and PV-RCNN detectors is deprecated and will be an error in a future release.
 - `HardVoxelize` raises when its `feature_key` is missing, `Cat` when an input lacks the concatenation dimension, and detectors when `num_classes` is 0.
-- Added Volt (`VoltSegmentation`) with the authors' ScanNet, ScanNet200, nuScenes and SemanticKITTI checkpoints, and their benchmark scripts.
-- Added the `PackedAttention`, `PackedTransformerBlock`, `AxialRoPE` and voxel patch layers, `ops.voxelization.voxel_patch_partition` and the `ClampNorm` transform.
-- Added `inferers.scale_flip_tta_transforms`, the scaled and mirrored test-time views of the outdoor and S3DIS benchmarks.
 - Added TransFusion-L (`TransFusionDetection`) with the nuScenes checkpoint `transfusion-lidar.nuscenes.openpcdet`, and its benchmark and training scripts.
 - Moved `TransFusionHead`, `TransFusionDecoderLayer` and `TransFusionHeadOutput` from `models.lion` to `layers.transfusion_head`, and renamed `SeparateHeadTransfusion` to `TransFusionPredictionHead`.
 - `TransFusionHead` takes its grid by keyword without `grid_size`, and a required `height_code`; `hidden_channel`, `ffn_channel`, `activation` and `bn_momentum` became `embed_dim`, `mlp_dim`, `act` and `norm_kwargs`.
 - `TransFusionHead` reads the $(y, x)$ BEV layout of any size and adds `use_iou` and whole-map attention (the default); `iou_rectifier` moved to `decode`, which keeps every query, and `nms_radius` and `post_center_range` were removed.
 - `LIONDetection.decode` takes a per-class `iou_rectifier` and no longer drops boxes beyond the 61.2 m range.
-- `TransFusionHeadLoss` takes the `height_code` of its head; omitting it keeps the box-top code until 0.0.20, with a `FutureWarning`, and `num_proposals` is deprecated. Its IoU term applies only to a head with an `iou` branch.
+- `TransFusionHeadLoss` takes the `height_code` of its head; omitting it keeps the box-top code with a `FutureWarning` and will be an error in a future release, and `num_proposals` is deprecated. Its IoU term applies only to a head with an `iou` branch.
 - Added `ops.heatmap.decode_query_codes`, the box decode of the query heads.
 - Fixed LION training against a transposed heatmap target, and its attention window wrapping across BEV rows.
 - The LION scripts run the reference per-class NMS on the rotated BEV IoU; `lion-mamba.nuscenes.zhe-liu` scores 68.84 mAP / 72.35 NDS on nuScenes val.

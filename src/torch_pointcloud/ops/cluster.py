@@ -4,11 +4,15 @@ from typing import List, Literal, Optional, Tuple, Union, overload
 
 import torch
 import torch_geometric.nn.pool as pool
+import torch_geometric.typing
 from torch import Tensor
 from torch_geometric.utils import scatter
 
 from torch_pointcloud.utils.conversion import ensure_option
 from torch_pointcloud.utils.types import OptTensor
+
+# The torch-cluster kernel samples every cloud at its own ratio, the pyg-lib kernel takes one ratio for the batch.
+FPS_TAKES_SAMPLE_RATIOS = not hasattr(torch_geometric.typing, "WITH_FPS")
 
 
 def _check_sorted_batch(batch: Tensor, name: str) -> None:
@@ -128,6 +132,46 @@ def knn_graph(
     )
 
 
+def knn_table(x: Tensor, y: Tensor, k: int, batch_x: OptTensor = None, batch_y: OptTensor = None) -> Tensor:
+    r"""The $k$ nearest neighbors in $x$ of every point of $y$ as a $(M, k)$ index table, closest first.
+
+    Wraps `knn`. In `knn_table(pos, pos, k)`, every point heads its own row unless other points share its position:
+    the order among equal distances is unspecified.
+
+    Args:
+        x: Source positions, shape $(N, d)$.
+        y: Query positions, shape $(M, d)$.
+        k: Number of neighbors; every sample of $x$ must hold at least $k$ points.
+        batch_x: Batch index of $x$, shape $(N,)$, sorted.
+        batch_y: Batch index of $y$, shape $(M,)$, sorted.
+
+    Returns:
+        The $(M, k)$ table of source indices, sorted by distance to the query.
+
+    Shape:
+        Input: $(N, d)$ and $(M, d)$
+        Output: $(M, k)$
+
+    Example:
+        ```pycon
+        >>> import torch
+        >>> from torch_pointcloud.ops.cluster import knn_table
+        >>> pos = torch.tensor([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [3.0, 0.0, 0.0]])
+        >>> knn_table(pos, pos, k=2).tolist()  # doctest: +SKIP
+        [[0, 1], [1, 0], [2, 1]]
+
+        ```
+    """
+    _, col = knn(x, y, k, batch_x=batch_x, batch_y=batch_y)
+    if col.numel() != y.size(0) * k:
+        raise ValueError(f"`knn_table` needs at least `k` ({k}) points in every sample of `x`.")
+
+    table = col.view(-1, k)
+    # Closest first within every row, whatever order the search returned them in.
+    distances = ((x[table] - y.unsqueeze(1)) ** 2).sum(-1)
+    return torch.gather(table, 1, distances.argsort(dim=1, stable=True))
+
+
 def fps(
     src: Tensor,
     batch: Optional[Tensor] = None,
@@ -226,10 +270,13 @@ def fps(
         elif req_nodes.size(0) != batch_size:
             raise ValueError(f"Size of `num_nodes` ({req_nodes.size(0)}) must match batch size ({batch_size}).")
 
-    # FPS takes one ratio for the whole batch. It is greedy, so sampling every sample at the largest requested
-    # ratio and keeping the first `req_nodes` indices of each gives the same indices as a per-sample ratio.
-    max_ratio = (req_nodes.double() / node_counts.clamp(min=1).double()).max().item()
-    idx = pool.fps(src, batch, ratio=max_ratio, random_start=random_start, batch_size=batch_size)
+    # FPS is greedy: the first `req_nodes` indices of a sample are the ones an exact count returns.
+    sample_ratio = req_nodes.double() / node_counts.clamp(min=1).double()
+    if FPS_TAKES_SAMPLE_RATIOS:
+        idx = pool.fps(src, batch, ratio=sample_ratio.float(), random_start=random_start, batch_size=batch_size)
+    else:
+        max_ratio = sample_ratio.max().item()
+        idx = pool.fps(src, batch, ratio=max_ratio, random_start=random_start, batch_size=batch_size)
 
     sampled_batch = torch.searchsorted(ptr, idx, right=True) - 1
     sampled_counts = sampled_batch.bincount(minlength=batch_size)
@@ -375,6 +422,41 @@ def radius(
     return torch.cat(rows_out), torch.cat(cols_out)
 
 
+def radius_graph(
+    x: Tensor,
+    r: float,
+    batch: OptTensor = None,
+    loop: bool = False,
+    max_num_neighbors: int = 32,
+    flow: str = "source_to_target",
+) -> Tensor:
+    r"""Compute the graph connecting every point of $x$ to the points within distance $r$.
+
+    A wrapper around `torch_geometric.nn.pool.radius_graph` that checks its inputs.
+
+    Important:
+        If provided, the `batch` tensor must be sorted in non-decreasing order; an unsorted batch raises a
+        `ValueError`.
+
+    Args:
+        x: The input tensor of shape $(N, D)$.
+        r: The radius of the ball query.
+        batch: The batch tensor of shape $(N,)$.
+        loop: Whether to include self-edges.
+        max_num_neighbors: The maximum number of neighbors kept for each point.
+        flow: Either `"source_to_target"` (`edge_index = (src, dst)` where `src` is the neighbor and `dst` is the
+            central point) or `"target_to_source"`.
+
+    Returns:
+        Edge index of shape $(2, E)$.
+    """
+    _check_packed_2d(x, "x")
+    if batch is not None:
+        _check_sorted_batch(batch, "batch")
+
+    return pool.radius_graph(x, r, batch, loop=loop, max_num_neighbors=max_num_neighbors, flow=flow)
+
+
 @overload
 def group(
     pos: Tensor,
@@ -457,11 +539,7 @@ def group(
     center = pos[idx_center]
     batch_center = batch[idx_center]
 
-    _, col = knn(pos, center, group_size, batch_x=batch, batch_y=batch_center)
-    # Closest first within every group, whatever order the search returned them in.
-    col = col.view(-1, group_size)
-    distances = ((pos[col] - center.unsqueeze(1)) ** 2).sum(-1)
-    col = torch.gather(col, 1, distances.argsort(dim=1, stable=True)).reshape(-1)
+    col = knn_table(pos, center, group_size, batch_x=batch, batch_y=batch_center).reshape(-1)
 
     neighborhood = pos[col].view(batch_size, num_groups, group_size, 3)
     center = center.view(batch_size, num_groups, 3)
@@ -538,6 +616,10 @@ def knn_interpolate(
         diff = pos_x[x_idx] - pos_y[y_idx]
         squared_distance = (diff * diff).sum(dim=-1, keepdim=True)
 
+        # `eps` underflows to zero in half precision
+        if squared_distance.dtype in (torch.float16, torch.bfloat16):
+            squared_distance = squared_distance.float()
+
         if weighting == "squared":
             weights = 1.0 / (squared_distance + eps)
         else:
@@ -546,7 +628,7 @@ def knn_interpolate(
 
     y = scatter(x[x_idx] * weights, y_idx, dim=0, dim_size=pos_y.size(0), reduce="sum")
     y = y / scatter(weights, y_idx, dim=0, dim_size=pos_y.size(0), reduce="sum")
-    return y
+    return y.to(x.dtype)
 
 
 @torch.no_grad()

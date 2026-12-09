@@ -40,10 +40,12 @@ CLASSIFICATION_MODELS = [
     "act.scanobjectnn-hardest.runpei-dong",
     "act.scanobjectnn-objbg.runpei-dong",
     "act.scanobjectnn-objonly.runpei-dong",
+    "curvenet.modelnet40.tiange-xiang",
     "dgcnn.modelnet40-1024.an-tao",
     "dgcnn.modelnet40-2048.an-tao",
     "kpfcnn.modelnet40",
     "octformer-base.modelnet40.octree-nn",
+    "pct.modelnet40.strawberry-eat-mango",
     "pointcnn-base",
     "pointconv-density-base",
     "pointconv-density-base.modelnet40.wenxuan-wu",
@@ -143,6 +145,10 @@ PRETRAINING_MODELS = [
 ]
 SEMANTIC_SEGMENTATION_MODELS = [
     "spformer-unet.scannet",
+    "cylinder3d.semantickitti.mmdet3d",
+    "cylinder3d-laser-polar-mix.semantickitti.mmdet3d",
+    "cylinder3d.semantickitti.xinge-zhu",
+    "cylinder3d-0p5x.nuscenes.yuenan-hou",
     "concerto-large-lp.scannet20.pointcept",
     "utonia-base-lp.scannet20.pointcept",
     "dgcnn.s3dis-area1.an-tao",
@@ -213,6 +219,18 @@ SEMANTIC_SEGMENTATION_MODELS = [
     "pointnext-lg.s3dis-area5.openpoints",
     "pointnext-lg.s3dis-area6.openpoints",
     "pointnext-sm",
+    "minkunet18-w16.semantickitti.mit-han-lab",
+    "minkunet18-w20.semantickitti.mit-han-lab",
+    "minkunet18-w32.semantickitti.mit-han-lab",
+    "minkunet18-w16.semantickitti.mmdet3d",
+    "minkunet18-w20.semantickitti.mmdet3d",
+    "minkunet18-w32.semantickitti.mmdet3d",
+    "minkunet34-w32-minkowski.semantickitti.mmdet3d",
+    "minkunet34-w32-spconv.semantickitti.mmdet3d",
+    "minkunet34-w32-spconv-amp.semantickitti.mmdet3d",
+    "minkunet34-w32-torchsparse.semantickitti.mmdet3d",
+    "minkunet34-w32-torchsparse-amp.semantickitti.mmdet3d",
+    "minkunet34v2-w32.semantickitti.mmdet3d",
     "pointnext-sm.s3dis-area1.openpoints",
     "pointnext-sm.s3dis-area2.openpoints",
     "pointnext-sm.s3dis-area3.openpoints",
@@ -262,6 +280,7 @@ OPEN_VOCABULARY_SEGMENTATION_MODELS = [
 ]
 
 PART_SEGMENTATION_MODELS = [
+    "curvenet.shapenetpart.tiange-xiang",
     "dgcnn.shapenetpart.an-tao",
     "point-m2ae-base.shapenetpart.renrui-zhang",
     "point-mae-base.shapenetpart.yatian-pang",
@@ -289,6 +308,18 @@ DETECTION_MODELS = [
     "centerpoint-pillar02.nuscenes.mmdet3d",
     "centerpoint-voxel0075.nuscenes.mmdet3d",
     "centerpoint-voxel01.nuscenes.mmdet3d",
+    "fcaf3d.s3dis-area5.mmdet3d",
+    "fcaf3d.scannet.mmdet3d",
+    "fcaf3d.sunrgbd.mmdet3d",
+    "groupfree3d-l12-o256.scannet.mmdet3d",
+    "groupfree3d-l12-o256.scannet.ze-liu",
+    "groupfree3d-l6-o256.scannet.mmdet3d",
+    "groupfree3d-l6-o256.scannet.ze-liu",
+    "groupfree3d-l6-o256.sunrgbd.ze-liu",
+    "groupfree3d-w2x-l12-o256.scannet.mmdet3d",
+    "groupfree3d-w2x-l12-o256.scannet.ze-liu",
+    "groupfree3d-w2x-l12-o512.scannet.mmdet3d",
+    "groupfree3d-w2x-l12-o512.scannet.ze-liu",
     "lion-mamba.nuscenes.zhe-liu",
     "part-a2.kitti-car.mmdet3d",
     "part-a2.kitti.mmdet3d",
@@ -307,12 +338,16 @@ DETECTION_MODELS = [
     "second.kitti-car.mmdet3d",
     "second.kitti.mmdet3d",
     "second.kitti.openpcdet",
+    "tr3d.s3dis-area5.mmdet3d",
+    "tr3d.scannet.mmdet3d",
+    "tr3d.sunrgbd.mmdet3d",
     "transfusion-lidar.nuscenes.openpcdet",
     "votenet.scannet.fair",
     "votenet.scannet.mmdet3d",
     "votenet.sunrgbd.fair",
     "votenet.sunrgbd.mmdet3d",
     "voxel-mamba.waymo",
+    "voxel-rcnn.kitti-car.openpcdet",
     "voxelnext.nuscenes.openpcdet",
 ]
 
@@ -348,18 +383,32 @@ def _skip_if_model_deps_missing(model_name: str) -> None:
         pytest.skip("flash_attn is not installed")
     if model_name.startswith("spvcnn") and not _TORCHSPARSE_AVAILABLE:
         pytest.skip("torchsparse is not installed")
-    if model_name.startswith(("spunet", "spformer", "openscene", "regionplc", "find3d")) and not _SPCONV_AVAILABLE:
+    if (
+        model_name.startswith(("spunet", "spformer", "minkunet", "cylinder3d", "openscene", "regionplc", "find3d"))
+        and not _SPCONV_AVAILABLE
+    ):
         pytest.skip("spconv is not installed")
     if (
         model_name.startswith(
-            ("second", "voxelnext", "voxel-mamba", "centerpoint-voxel", "part-a2", "pv-rcnn", "transfusion")
+            (
+                "second",
+                "voxelnext",
+                "voxel-mamba",
+                "voxel-rcnn",
+                "centerpoint-voxel",
+                "part-a2",
+                "pv-rcnn",
+                "fcaf3d",
+                "tr3d",
+                "transfusion",
+            )
         )
         and not _SPCONV_AVAILABLE
     ):
         pytest.skip("spconv is not installed")
     if model_name.startswith("voxel-mamba") and not _MAMBA_SSM_AVAILABLE:
         pytest.skip("mamba_ssm is not installed")
-    if model_name.startswith(("3detr", "pointrcnn", "pv-rcnn")) and not _PYG_LIB_AVAILABLE:
+    if model_name.startswith(("3detr", "groupfree3d", "pointrcnn", "pv-rcnn", "voxel-rcnn")) and not _PYG_LIB_AVAILABLE:
         pytest.skip("pyg-lib is not installed")
     if model_name.startswith("lion") and not (_MAMBA_SSM_AVAILABLE and _SPCONV_AVAILABLE):
         pytest.skip("mamba_ssm or spconv is not installed")
@@ -386,11 +435,16 @@ def _skip_if_model_not_runnable(model_name: str) -> None:
                 "spvcnn",
                 "spformer",
                 "spunet",
-                "openscene",
-                "regionplc",
+                "minkunet",
                 "octformer",
                 "ptv3",
+                "sonata",
+                "concerto",
+                "utonia",
                 "litept",
+                "cylinder3d",
+                "openscene",
+                "regionplc",
                 "find3d",
             )
         )
@@ -796,6 +850,10 @@ SPVCNN_VOXEL_SIZE = 0.005
 # (ragged packed batches raise ValueError), so they get a uniform synthetic cloud.
 UNIFORM_POINT_MODELS = ("point-mae-base.shapenetpart.yatian-pang", "point-m2ae-base.shapenetpart.renrui-zhang")
 
+# Strided 3x3x3 convolutions dilate a sparse synthetic cloud: these models' stages gain voxels while their grid gets
+# coarser, so their order is checked on the grid extent.
+GRID_EXTENT_MODELS = ("cylinder3d",)
+
 
 def _forward_kwargs(model_name: str) -> Dict[str, Any]:
     # The registered Volt configurations use the flash attention kernel, which needs CUDA; SDPA runs the same weights
@@ -1074,21 +1132,43 @@ def test_models_csv_is_synced_with_the_registry(tmp_path: Path) -> None:
     assert Path(rebuilt).read_text() == committed.read_text(), "run docs/scripts/build_model_tables.py"
 
 
+def test_third_party_notices_count_every_registered_checkpoint() -> None:
+    registered: Dict[str, int] = {}
+    for name in list_models(pretrained=True):
+        weights = model_info(name)["weights"]
+        assert weights is not None, name
+        registered[weights["author"]] = registered.get(weights["author"], 0) + 1
+
+    notices = (REPO_DIR / "THIRD_PARTY_NOTICES.md").read_text()
+    weights_section = notices.split("## Pretrained weights")[1].split("\n## ")[0]
+    listed: Dict[str, int] = {}
+    for author, count in re.findall(
+        r"^\|[^|]*\| *`([^`]+)` *\|[^|]*\| *(\d+) *\|", weights_section, flags=re.MULTILINE
+    ):
+        listed[author] = listed.get(author, 0) + int(count)
+
+    assert listed == registered
+
+
+@pytest.mark.hub
 def test_registered_weights_urls_exist_on_the_hub() -> None:
-    """Every registered weight file answers a HEAD request at its pinned revision. The Hub answers 401 to an anonymous
-    request for a missing repository too, so 401/403 (gated) passes only outside the public `torch-pointcloud`
-    organisation."""
+    """Every registered weight file is listed by the Hub API at its pinned revision, one request per repository and
+    revision. The file itself is never requested: the Hub counts those requests as downloads."""
+    files: Dict[str, List[str]] = {}
     for name in list_models(pretrained=True):
         weights = model_info(name)["weights"]
         assert weights is not None, name
         for url in ensure_tuple(weights["url"]):
-            file_url = HF_ENDPOINT + "/" + url[len("hf://") :]
-            request = urllib.request.Request(file_url, method="HEAD")
-            try:
-                with urllib.request.urlopen(request, timeout=30) as response:
-                    assert response.status == 200, (name, url, response.status)
-            except urllib.error.HTTPError as e:
-                assert e.code in (401, 403) and not url.startswith("hf://torch-pointcloud/"), (name, url, e.code)
+            match = HF_URL_RE.fullmatch(url)
+            assert match is not None, (name, url)
+            path = f"{match['namespace']}/{match['repo']}/revision/{match['revision']}"
+            if path not in files:
+                try:
+                    with urllib.request.urlopen(f"{HF_ENDPOINT}/api/models/{path}", timeout=30) as response:
+                        files[path] = [sibling["rfilename"] for sibling in json.load(response)["siblings"]]
+                except urllib.error.HTTPError as error:
+                    pytest.fail(f"{name}: the Hub API answers {error.code} for {url}")
+            assert match["file"] in files[path], (name, url, files[path])
 
 
 @pytest.mark.skipif(
@@ -1136,7 +1216,7 @@ def test_model_forward_features_intermediates(model_name: str, task: str, data_f
     assert len(plain_outputs) == len(outputs), f"{model_name}: the flag must only append the intermediates"
     assert isinstance(intermediates, list) and intermediates, f"{model_name}: no intermediates returned"
 
-    rows = []
+    sizes = []
     for entry in intermediates:
         if not isinstance(entry, dict) or "x" not in entry:
             continue
@@ -1148,9 +1228,9 @@ def test_model_forward_features_intermediates(model_name: str, task: str, data_f
             if key in entry:
                 assert entry[key].shape[0] == x.shape[0], f"{model_name}: intermediate `{key}` rows != `x` rows"
 
-        rows.append(x.shape[0])
+        sizes.append(int(entry["pos_grid"].max()) if model_name.startswith(GRID_EXTENT_MODELS) else x.shape[0])
 
-    assert rows == sorted(rows, reverse=True), f"{model_name}: intermediates are not fine-to-coarse: {rows}"
+    assert sizes == sorted(sizes, reverse=True), f"{model_name}: intermediates are not fine-to-coarse: {sizes}"
 
     if device == "cuda":
         torch.cuda.empty_cache()

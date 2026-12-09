@@ -1,6 +1,6 @@
 import math
 import warnings
-from typing import Dict
+from typing import Callable, Dict
 
 import pytest
 import torch
@@ -12,13 +12,13 @@ from torch_pointcloud.models.second import (
     SECONDIoUDetection,
     SECONDIoUHead,
     SECONDMultiHeadDetection,
+    VoxelBackbone8x,
 )
 from torch_pointcloud.ops.voxelization import hard_voxelize
 from torch_pointcloud.utils.imports import _SPCONV_AVAILABLE
 
 SPCONV = pytest.mark.skipif(not _SPCONV_AVAILABLE, reason="spconv is not installed")
 
-# The sparse 3D backbone (spconv SubM/SparseConv3d) needs CUDA in this build.
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 RANGE = (0.0, -40.0, -3.0, 70.4, 40.0, 1.0)
 
@@ -57,9 +57,10 @@ def _make_inputs(n_per_scene: int = 8000, batch_size: int = 2) -> Dict[str, Tens
 
 
 @SPCONV
-@pytest.mark.skipif(not torch.cuda.is_available(), reason="SECOND sparse backbone requires CUDA")
-def test_second_forward_shapes() -> None:
-    model = create_model("second.kitti.openpcdet", task="detection").to(DEVICE).eval()
+def test_second_forward_shapes(spconv_to_device: Callable[[torch.nn.Module, str], None]) -> None:
+    model = create_model("second.kitti.openpcdet", task="detection")
+    spconv_to_device(model, DEVICE)
+    model.eval()
     assert isinstance(model, SECONDDetection)
     data = _make_inputs()
     voxels, pos_voxel, num_points, vbatch = _voxelize(model, data, 5, 40000)
@@ -80,9 +81,10 @@ def test_second_forward_shapes() -> None:
 
 
 @SPCONV
-@pytest.mark.skipif(not torch.cuda.is_available(), reason="SECOND sparse backbone requires CUDA")
-def test_second_eval_is_deterministic() -> None:
-    model = create_model("second.kitti.openpcdet", task="detection").to(DEVICE).eval()
+def test_second_eval_is_deterministic(spconv_to_device: Callable[[torch.nn.Module, str], None]) -> None:
+    model = create_model("second.kitti.openpcdet", task="detection")
+    spconv_to_device(model, DEVICE)
+    model.eval()
     assert isinstance(model, SECONDDetection)
     data = _make_inputs()
     voxels, pos_voxel, num_points, vbatch = _voxelize(model, data, 5, 40000)
@@ -90,7 +92,7 @@ def test_second_eval_is_deterministic() -> None:
         a = model(voxels, pos_voxel, num_points, vbatch)
         b = model(voxels, pos_voxel, num_points, vbatch)
     for key in ("cls", "box", "batch_box"):
-        assert torch.allclose(a[key], b[key], atol=1e-5), f"{key} drifted beyond float-atomics on CUDA"
+        assert torch.allclose(a[key], b[key], atol=1e-5), f"{key} drifted beyond float-atomics"
 
 
 def test_second_registered_variant() -> None:
@@ -230,9 +232,10 @@ def test_second_iou_heads_score_the_proposals_of_a_bev_map() -> None:
 
 
 @SPCONV
-@pytest.mark.skipif(not torch.cuda.is_available(), reason="SECOND sparse backbone requires CUDA")
-def test_second_iou_forward_and_decode() -> None:
-    model = create_model("second-iou.kitti.openpcdet", task="detection", proposal_post_maxsize=16).to(DEVICE).eval()
+def test_second_iou_forward_and_decode(spconv_to_device: Callable[[torch.nn.Module, str], None]) -> None:
+    model = create_model("second-iou.kitti.openpcdet", task="detection", proposal_post_maxsize=16)
+    spconv_to_device(model, DEVICE)
+    model.eval()
     assert isinstance(model, SECONDIoUDetection)
     data = _make_inputs()
     voxels, pos_voxel, num_points, vbatch = _voxelize(model, data, 5, 40000)
@@ -259,7 +262,7 @@ def test_second_without_dir_offset_warns() -> None:
     with warnings.catch_warnings():
         warnings.simplefilter("error", FutureWarning)
         create_model("second.kitti.openpcdet", task="detection")
-    with pytest.warns(FutureWarning, match="SECONDDetection"):
+    with pytest.warns(FutureWarning, match="`SECONDDetection` .* will be an error in a future release"):
         model = create_model("second.kitti.openpcdet", task="detection", dir_offset=None)
     assert isinstance(model, SECONDDetection)
     assert model.dir_offset == 0.78539
@@ -287,7 +290,7 @@ def _make_nuscenes_inputs(n_per_scene: int = 8000, batch_size: int = 2) -> Dict[
 
 
 @SPCONV
-@pytest.mark.skipif(not torch.cuda.is_available(), reason="SECOND sparse backbone requires CUDA")
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="spconv convolutions with a bias require CUDA")
 def test_second_multihead_forward_shapes() -> None:
     model = create_model("second-multihead.nuscenes.openpcdet", task="detection").to(DEVICE).eval()
     assert isinstance(model, SECONDMultiHeadDetection)
@@ -315,3 +318,39 @@ def test_second_multihead_create_model_hparams() -> None:
     assert model.sparse_shape == [41, 1024, 1024]
     assert len(model.head.rpn_heads) == 6
     assert "second-multihead.nuscenes.openpcdet" in list_models("second*", task="detection")
+
+
+@SPCONV
+def test_voxel_backbone_stage_widths_and_strides_follow_the_convs() -> None:
+    backbone = VoxelBackbone8x(4)
+    assert backbone.stage_channels == (16, 32, 64, 64)
+    assert backbone.stage_strides == (1, 2, 4, 8)
+    with pytest.raises(AttributeError):
+        backbone.stage_channels = (8, 8, 8, 8)  # type: ignore[misc]
+
+
+@SPCONV
+def test_voxel_backbone_intermediates_sort_the_strided_stages(
+    spconv_to_device: Callable[[torch.nn.Module, str], None],
+) -> None:
+    import spconv.pytorch as spconv
+
+    model = create_model("second.kitti.openpcdet", task="detection")
+    spconv_to_device(model, DEVICE)
+    model.eval()
+    assert isinstance(model, SECONDDetection)
+    voxels, pos_voxel, num_points, vbatch = _voxelize(model, _make_inputs(), 5, 40000)
+    features = voxels.sum(dim=1) / num_points.clamp_min(1).view(-1, 1)
+    indices = torch.cat([vbatch.view(-1, 1), pos_voxel], dim=1).int()
+    x = spconv.SparseConvTensor(features, indices, model.sparse_shape, int(vbatch.max()) + 1)
+    backbone = model.backbone_3d
+    with torch.no_grad():
+        out, stages = backbone(x, return_intermediates=True)
+        plain = backbone(x)
+    assert torch.allclose(out.dense(), plain.dense(), atol=1e-6)
+    assert [stage["x"].shape[1] for stage in stages] == list(backbone.stage_channels)
+    assert torch.equal(stages[0]["pos_grid"], pos_voxel.long()) and torch.equal(stages[0]["batch"], vbatch.long())
+    for stage in stages[1:]:
+        z, y, x_grid = stage["pos_grid"].unbind(dim=1)
+        key = ((stage["batch"] * 4096 + z) * 4096 + y) * 4096 + x_grid
+        assert (key[1:] > key[:-1]).all()

@@ -382,7 +382,7 @@ class VoxelNeXtHead(nn.Module):
             if scene_hm.numel() == 0:
                 continue
 
-            k = min(top_k, scene_hm.shape[0])
+            k = min(top_k, scene_hm.numel())
             flat_scores, flat_inds = scene_hm.reshape(-1).topk(k)
             voxel_inds = flat_inds // scene_hm.shape[1]
             class_inds = flat_inds % scene_hm.shape[1]
@@ -597,7 +597,7 @@ class VoxelNeXtDetection(DetectionModel):
     weights=WeightsDict(
         url="hf://torch-pointcloud/voxelnext.nuscenes.openpcdet/resolve/04feb70305712d81a9dacb3fe4723ced3c52c7e0/model.safetensors",
         dataset="nuscenes",
-        metrics={"mAP": 61.41, "NDS": 66.92},
+        metrics={"mAP": 60.43, "NDS": 66.63},
         classes=NUSCENES_DETECTION_CLASSES,
         author="openpcdet",
         license="Apache-2.0",

@@ -6,11 +6,19 @@ from pathlib import Path
 from typing import Any, Callable, Iterator, Optional
 from unittest.mock import Mock, patch
 
+import numpy as np
 import pytest
 import torch
 
 from torch_pointcloud.datasets import S3DIS, S3DISHdf5
-from torch_pointcloud.datasets.s3dis import S3DIS_CLASSES, load_s3dis_room, tile_s3dis_room
+from torch_pointcloud.datasets.s3dis import (
+    S3DIS_CLASSES,
+    S3DIS_DETECTION_CLASSES,
+    S3DIS_DETECTION_LABELS,
+    load_s3dis_object,
+    load_s3dis_room,
+    tile_s3dis_room,
+)
 from torch_pointcloud.utils.data import DataKeys
 
 
@@ -45,6 +53,11 @@ def test_load_s3dis_room_order_independent(datasets_dir: Path, monkeypatch: pyte
     assert torch.equal(data["pos"], data_reversed["pos"])
     assert torch.equal(data["segment"], data_reversed["segment"])
     assert torch.equal(data["instance"], data_reversed["instance"])
+
+
+def test_s3dis_detection_labels_index_the_detection_classes() -> None:
+    assert [S3DIS_CLASSES[label] for label in S3DIS_DETECTION_LABELS] == list(S3DIS_DETECTION_CLASSES)
+    assert S3DIS_DETECTION_CLASSES == ("table", "chair", "sofa", "bookcase", "board")
 
 
 def test_s3dis_dataset_not_found() -> None:
@@ -655,10 +668,10 @@ def test_s3dis_stamp_without_format_version_is_version_one(datasets_dir_factory:
     assert len(legacy) == len(dataset)
 
 
-def test_s3dis_interrupted_rebuild_leaves_no_stamp(
+def test_s3dis_interrupted_rebuild_leaves_incomplete_stamp(
     datasets_dir_factory: Callable[..., Path], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The stamp is removed before the cache is rewritten, so a failed forced rebuild is never served as complete."""
+    """The stamp is marked incomplete before the cache is rewritten, so a failed forced rebuild is never served."""
     datasets_dir = datasets_dir_factory("S3DIS/**/*")
     dataset = S3DIS(
         root=datasets_dir, areas=("Area_5",), aligned=True, download=False, show_progress=False, force_process=True
@@ -673,13 +686,13 @@ def test_s3dis_interrupted_rebuild_leaves_no_stamp(
         S3DIS(
             root=datasets_dir, areas=("Area_5",), aligned=True, download=False, show_progress=False, force_process=True
         )
-    assert not meta_path.exists()
+    assert json.loads(meta_path.read_text()) == {**dataset.cache_meta, "complete": False}
 
 
-def test_s3dis_incomplete_cache_is_not_stamped(
+def test_s3dis_incomplete_cache_is_stamped_incomplete(
     datasets_dir_factory: Callable[..., Path], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """`write_processed_files` returning False leaves the cache unstamped."""
+    """`write_processed_files` returning False leaves the stamp marked incomplete."""
     datasets_dir = datasets_dir_factory("S3DIS/**/*")
     dataset = S3DIS(
         root=datasets_dir, areas=("Area_5",), aligned=True, download=False, show_progress=False, force_process=True
@@ -691,4 +704,55 @@ def test_s3dis_incomplete_cache_is_not_stamped(
 
     monkeypatch.setattr(S3DIS, "write_processed_files", incomplete)
     S3DIS(root=datasets_dir, areas=("Area_5",), aligned=True, download=False, show_progress=False, force_process=True)
-    assert not meta_path.exists()
+    assert json.loads(meta_path.read_text()) == {**dataset.cache_meta, "complete": False}
+
+
+def test_load_s3dis_room_skips_duplicated_annotation_file(datasets_dir: Path) -> None:
+    room_dir = datasets_dir / "S3DIS" / "raw" / "Area_1" / "conferenceRoom_1"
+    expected = load_s3dis_room(room_dir)
+
+    annotation_path = sorted(room_dir.glob("Annotations/*.txt"))[0]
+    shutil.copy(annotation_path, annotation_path.with_name(f"{annotation_path.stem} (1).txt"))
+    data = load_s3dis_room(room_dir)
+
+    assert torch.equal(data["pos"], expected["pos"])
+    assert torch.equal(data["instance"], expected["instance"])
+
+
+def test_load_s3dis_room_reads_nul_byte_as_separator(datasets_dir: Path) -> None:
+    room_dir = datasets_dir / "S3DIS" / "raw" / "Area_1" / "conferenceRoom_1"
+    expected = load_s3dis_room(room_dir)
+
+    annotation_path = sorted(room_dir.glob("Annotations/*.txt"))[0]
+    lines = annotation_path.read_text().splitlines()
+    lines[0] = "\x00".join(lines[0].rsplit(" ", 1))
+    annotation_path.write_text("\n".join(lines) + "\n")
+    data = load_s3dis_room(room_dir)
+
+    assert torch.equal(data["pos"], expected["pos"])
+    assert torch.equal(data["color"], expected["color"])
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        pytest.param("1.5 2.0 3.0 10 20 30\n4.0 5.0 6.5 40 50 60\n", id="clean"),
+        pytest.param("1.5 2.0 3.0 10 20\x0030\n4.0\x005.0 6.5 40 50 60\n", id="nul-separators"),
+    ],
+)
+def test_load_s3dis_object_reads_the_same_points_with_or_without_nul_bytes(tmp_path: Path, content: str) -> None:
+    object_path = tmp_path / "chair_1.txt"
+    object_path.write_text(content)
+
+    points = load_s3dis_object(object_path)
+
+    assert points.dtype == np.float32
+    assert points.tolist() == [[1.5, 2.0, 3.0, 10.0, 20.0, 30.0], [4.0, 5.0, 6.5, 40.0, 50.0, 60.0]]
+
+
+def test_load_s3dis_object_raises_on_a_malformed_value(tmp_path: Path) -> None:
+    object_path = tmp_path / "chair_1.txt"
+    object_path.write_text("1.5 2.0 3.0 10 20 3x0\n")
+
+    with pytest.raises(ValueError):
+        load_s3dis_object(object_path)
