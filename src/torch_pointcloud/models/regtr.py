@@ -4,7 +4,7 @@
 """
 
 import math
-from typing import Any, Sequence, Tuple, TypedDict
+from typing import Any, List, Sequence, Tuple, TypedDict
 
 import torch
 import torch.nn as nn
@@ -13,6 +13,7 @@ from torch_geometric.nn import MLP
 from torch_geometric.utils import to_dense_batch
 
 from torch_pointcloud.layers.positional_encoding import PositionEmbeddingSine
+from torch_pointcloud.layers.transformer import TransformerCrossEncoderLayer
 from torch_pointcloud.ops.registration import weighted_procrustes
 from torch_pointcloud.utils.data import DataKeys
 from torch_pointcloud.utils.types import FeaturesDict, OptTensor, Registration3D
@@ -50,63 +51,8 @@ class RegTROutput(TypedDict):
     ref_overlap: Tensor
 
 
-class CrossEncoderLayer(nn.Module):
-    r"""Pre-norm transformer layer over two token sets: self-attention within each set, cross-attention between
-    them, then a feed-forward `MLP`, each a residual update of its normalized input.
-
-    The positional embedding is added to the queries, keys and values of both attentions. The self-attention and
-    the cross-attention share their weights between the two sets, and the two cross-attention updates both read the
-    sets as they were before it.
-
-    Args:
-        embed_dim: Token width $C$.
-        num_heads: Number of attention heads.
-        mlp_dim: Hidden width of the feed-forward `MLP`.
-
-    Shape:
-        - Input: $(B, N, C)$ and $(B, M, C)$ tokens, their positional embeddings of the same shapes and the $(B, N)$
-          and $(B, M)$ masks of the padding.
-        - Output: $(B, N, C)$ and $(B, M, C)$.
-    """
-
-    def __init__(self, embed_dim: int, num_heads: int, mlp_dim: int) -> None:
-        super().__init__()
-        self.self_attn = nn.MultiheadAttention(embed_dim, num_heads, batch_first=True)
-        self.cross_attn = nn.MultiheadAttention(embed_dim, num_heads, batch_first=True)
-        self.norm1 = nn.LayerNorm(embed_dim)
-        self.norm2 = nn.LayerNorm(embed_dim)
-        self.norm3 = nn.LayerNorm(embed_dim)
-        self.mlp = MLP([embed_dim, mlp_dim, embed_dim], act="relu", norm=None, plain_last=True)
-
-    def attend(self, attention: nn.MultiheadAttention, query: Tensor, memory: Tensor, padding: Tensor) -> Tensor:
-        return attention(query, memory, memory, key_padding_mask=padding, need_weights=False)[0]
-
-    def forward(
-        self,
-        src: Tensor,
-        ref: Tensor,
-        src_pos: Tensor,
-        ref_pos: Tensor,
-        src_padding: Tensor,
-        ref_padding: Tensor,
-    ) -> Tuple[Tensor, Tensor]:
-        src_tokens = self.norm1(src) + src_pos
-        ref_tokens = self.norm1(ref) + ref_pos
-        src = src + self.attend(self.self_attn, src_tokens, src_tokens, src_padding)
-        ref = ref + self.attend(self.self_attn, ref_tokens, ref_tokens, ref_padding)
-
-        src_tokens = self.norm2(src) + src_pos
-        ref_tokens = self.norm2(ref) + ref_pos
-        src = src + self.attend(self.cross_attn, src_tokens, ref_tokens, ref_padding)
-        ref = ref + self.attend(self.cross_attn, ref_tokens, src_tokens, src_padding)
-
-        src = src + self.mlp(self.norm3(src))
-        ref = ref + self.mlp(self.norm3(ref))
-        return src, ref
-
-
 class CrossEncoder(nn.Module):
-    r"""Stack of `CrossEncoderLayer`s followed by a final layer normalization of both sets.
+    r"""Stack of `TransformerCrossEncoderLayer`s followed by a final layer normalization of both token sets.
 
     Args:
         embed_dim: Token width $C$.
@@ -115,26 +61,19 @@ class CrossEncoder(nn.Module):
         depth: Number of layers.
 
     Shape:
-        - Input: $(B, N, C)$ and $(B, M, C)$ tokens, their positional embeddings and the masks of their padding.
-        - Output: $(B, N, C)$ and $(B, M, C)$.
+        - Input: $(N, C)$ and $(M, C)$ tokens of the two clouds of a pair and their positional embeddings of the
+          same shapes.
+        - Output: $(N, C)$ and $(M, C)$.
     """
 
     def __init__(self, embed_dim: int, num_heads: int, mlp_dim: int, depth: int) -> None:
         super().__init__()
-        self.layers = nn.ModuleList([CrossEncoderLayer(embed_dim, num_heads, mlp_dim) for _ in range(depth)])
+        self.layers = nn.ModuleList([TransformerCrossEncoderLayer(embed_dim, num_heads, mlp_dim) for _ in range(depth)])
         self.norm = nn.LayerNorm(embed_dim)
 
-    def forward(
-        self,
-        src: Tensor,
-        ref: Tensor,
-        src_pos: Tensor,
-        ref_pos: Tensor,
-        src_padding: Tensor,
-        ref_padding: Tensor,
-    ) -> Tuple[Tensor, Tensor]:
+    def forward(self, src: Tensor, ref: Tensor, src_pos: Tensor, ref_pos: Tensor) -> Tuple[Tensor, Tensor]:
         for layer in self.layers:
-            src, ref = layer(src, ref, src_pos, ref_pos, src_padding, ref_padding)
+            src, ref = layer(src, ref, src_pos, ref_pos)
         return self.norm(src), self.norm(ref)
 
 
@@ -272,29 +211,29 @@ class RegTRRegistration(RegistrationModel):
         Returns:
             The `RegTROutput` of the batch.
         """
-        cloud = keypoints["batch"]
-        batch_size = (int(cloud.max()) + 1) // 2
         # The keypoints are sorted by cloud, the sources first.
-        num_src = int((cloud < batch_size).sum())
-        src_pos, ref_pos = keypoints["pos"][:num_src], keypoints["pos"][num_src:]
-        src_batch, ref_batch = cloud[:num_src], cloud[num_src:] - batch_size
+        sizes = torch.bincount(keypoints["batch"]).tolist()
+        batch_size = len(sizes) // 2
+        num_src = sum(sizes[:batch_size])
+        x = self.bottleneck(keypoints["x"]).split(sizes)
+        embedding = self.pos_embed(keypoints["pos"]).split(sizes)
 
-        x = self.bottleneck(keypoints["x"])
-        embedding = self.pos_embed(keypoints["pos"])
-        src, src_mask = to_dense_batch(x[:num_src], src_batch, batch_size=batch_size)
-        ref, ref_mask = to_dense_batch(x[num_src:], ref_batch, batch_size=batch_size)
-        src_embedding, _ = to_dense_batch(embedding[:num_src], src_batch, batch_size=batch_size)
-        ref_embedding, _ = to_dense_batch(embedding[num_src:], ref_batch, batch_size=batch_size)
-        src, ref = self.transformer(src, ref, src_embedding, ref_embedding, ~src_mask, ~ref_mask)
-        src_feats, ref_feats = src[src_mask], ref[ref_mask]
+        src_tokens: List[Tensor] = []
+        ref_tokens: List[Tensor] = []
+        for b in range(batch_size):
+            src, ref = self.transformer(x[b], x[b + batch_size], embedding[b], embedding[b + batch_size])
+            src_tokens.append(src)
+            ref_tokens.append(ref)
+
+        src_feats, ref_feats = torch.cat(src_tokens), torch.cat(ref_tokens)
         return {
-            "src_pos": src_pos,
-            "src_batch": src_batch,
+            "src_pos": keypoints["pos"][:num_src],
+            "src_batch": keypoints["batch"][:num_src],
             "src_feats": src_feats,
             "src_corr": self.corr_head(src_feats),
             "src_overlap": self.overlap_head(src_feats).squeeze(1),
-            "ref_pos": ref_pos,
-            "ref_batch": ref_batch,
+            "ref_pos": keypoints["pos"][num_src:],
+            "ref_batch": keypoints["batch"][num_src:] - batch_size,
             "ref_feats": ref_feats,
             "ref_corr": self.corr_head(ref_feats),
             "ref_overlap": self.overlap_head(ref_feats).squeeze(1),
@@ -322,7 +261,8 @@ class RegTRRegistration(RegistrationModel):
         Returns:
             The `RegTROutput` of the batch, decoded into transforms by `decode`.
         """
-        return self.forward_head(self.forward_features(x, pos, batch, ref_x, ref_pos, ref_batch))
+        keypoints = self.forward_features(x, pos, batch, ref_x, ref_pos, ref_batch)
+        return self.forward_head(keypoints)
 
     @torch.no_grad()
     def decode(self, output: RegTROutput) -> Registration3D:

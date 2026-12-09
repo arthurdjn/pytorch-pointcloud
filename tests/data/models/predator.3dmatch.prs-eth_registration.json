@@ -216,32 +216,18 @@
       256,
       1024
     ],
-    "overlap_attention.layers.1.attention.proj_q.weight": [
+    "overlap_attention.layers.1.attention.in_proj_weight": [
+      768,
+      256
+    ],
+    "overlap_attention.layers.1.attention.in_proj_bias": [
+      768
+    ],
+    "overlap_attention.layers.1.attention.out_proj.weight": [
       256,
       256
     ],
-    "overlap_attention.layers.1.attention.proj_q.bias": [
-      256
-    ],
-    "overlap_attention.layers.1.attention.proj_k.weight": [
-      256,
-      256
-    ],
-    "overlap_attention.layers.1.attention.proj_k.bias": [
-      256
-    ],
-    "overlap_attention.layers.1.attention.proj_v.weight": [
-      256,
-      256
-    ],
-    "overlap_attention.layers.1.attention.proj_v.bias": [
-      256
-    ],
-    "overlap_attention.layers.1.proj.weight": [
-      256,
-      256
-    ],
-    "overlap_attention.layers.1.proj.bias": [
+    "overlap_attention.layers.1.attention.out_proj.bias": [
       256
     ],
     "overlap_attention.layers.1.mlp.lins.0.weight": [

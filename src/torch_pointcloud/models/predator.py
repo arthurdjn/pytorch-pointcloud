@@ -14,7 +14,7 @@ from torch_geometric.utils import to_dense_batch
 
 import torch_pointcloud.transforms as T
 from torch_pointcloud.layers.kpconv_blocks import KPConvBlock, KPResidualBlock
-from torch_pointcloud.layers.norms import create_norm
+from torch_pointcloud.layers.predator_blocks import CrossAttentionBlock, EdgeConvBlock
 from torch_pointcloud.layers.voxel_grid_pool import VoxelGridPool
 from torch_pointcloud.ops.cluster import dense_neighbors, gather_neighbors, knn
 from torch_pointcloud.ops.registration import ransac_registration
@@ -23,7 +23,6 @@ from torch_pointcloud.utils.types import FeaturesDict, OptTensor, Registration3D
 
 from ._base import RegistrationModel
 from ._registry import WeightsDict, register_model
-from .geotransformer import GeometricAttention
 
 
 class PredatorOutput(TypedDict):
@@ -193,98 +192,6 @@ class PredatorEncoder(nn.Module):
         return stages, groups
 
 
-class EdgeConvBlock(nn.Module):
-    r"""Two edge convolutions over the $k$ nearest points of every point, fused by a linear layer: the self layer of
-    Predator's overlap attention.
-
-    Each edge convolution maps $[x_i, x_j - x_i]$ over the $k$ neighbors $j$ of $i$ (its nearest points, itself
-    excluded) through a linear layer, an instance normalization over the edges of the cloud and a leaky ReLU of slope
-    0.2, then takes the maximum over the neighbors; the input, the first and the second outputs are concatenated and
-    mixed back to `channels` by a linear layer, an instance normalization over the points of the cloud and a leaky
-    ReLU. The normalizations have no affine parameters and the linear layers no bias. A cloud of $k$ points or fewer
-    uses all its other points as neighbors.
-
-    Args:
-        channels: Feature width $C$.
-        k: Number of neighbors.
-
-    Shape:
-        - Input: $(N, C)$ features, $(N, 3)$ positions, the $(N,)$ cloud index, sorted, and the number of clouds;
-          every cloud holds at least two points.
-        - Output: $(N, C)$.
-    """
-
-    def __init__(self, channels: int, k: int) -> None:
-        super().__init__()
-        self.k = k
-        self.lin1 = nn.Linear(2 * channels, channels, bias=False)
-        self.norm1 = create_norm("instance_norm", channels) or nn.Identity()
-        self.lin2 = nn.Linear(2 * channels, 2 * channels, bias=False)
-        self.norm2 = create_norm("instance_norm", 2 * channels) or nn.Identity()
-        self.lin3 = nn.Linear(4 * channels, channels, bias=False)
-        self.norm3 = create_norm("instance_norm", channels) or nn.Identity()
-
-    def edge_conv(
-        self,
-        x: Tensor,
-        table: Tensor,
-        valid: Tensor,
-        lin: nn.Module,
-        norm: nn.Module,
-        batch: Tensor,
-        size: int,
-    ) -> Tensor:
-        center = x.unsqueeze(1).expand(-1, table.size(1), -1)
-        edges = lin(torch.cat([center, gather_neighbors(x, table) - center], dim=2))  # (N, k, C')
-        edge_batch = batch.unsqueeze(1).expand_as(table)[valid]
-        activated = F.leaky_relu(norm(edges[valid], edge_batch, size), negative_slope=0.2)
-        return edges.new_full(edges.shape, float("-inf")).index_put_((valid,), activated).amax(dim=1)
-
-    def forward(self, x: Tensor, pos: Tensor, batch: Tensor, batch_size: int) -> Tensor:
-        query, neighbor = knn(pos, pos, self.k + 1, batch_x=batch, batch_y=batch, batch_size=batch_size)
-        table, _ = dense_neighbors(torch.stack([neighbor, query]), pos.size(0), pos.size(0), self.k + 1)
-        valid = table < pos.size(0)
-        distances = torch.linalg.norm(gather_neighbors(pos, table) - pos.unsqueeze(1), dim=2).masked_fill(~valid, 1e12)
-        # Closest first, the point itself heading its row; it is dropped.
-        order = distances.argsort(dim=1, stable=True)[:, 1:]
-        table, valid = table.gather(1, order), valid.gather(1, order)
-        x1 = self.edge_conv(x, table, valid, self.lin1, self.norm1, batch, batch_size)
-        x2 = self.edge_conv(x1, table, valid, self.lin2, self.norm2, batch, batch_size)
-        out = self.norm3(self.lin3(torch.cat([x, x1, x2], dim=1)), batch, batch_size)
-        return F.leaky_relu(out, negative_slope=0.2)
-
-
-class CrossAttentionBlock(nn.Module):
-    r"""Cross-attention update of Predator's overlap attention: multi-head attention from the points of a cloud to
-    the points of the other cloud of its pair, then a two-layer `MLP` on the features and the attended message.
-
-    The block returns the update; the caller adds it to the features. The `MLP` normalizes its hidden layer by an
-    instance normalization over the points of each cloud.
-
-    Args:
-        channels: Feature width $C$, a multiple of `num_heads`.
-        num_heads: Number of attention heads.
-
-    Shape:
-        - Input: $(N, C)$ query features and their $(N,)$ pair index, $(M, C)$ features of the other clouds and their
-          $(M,)$ pair index, both sorted, and the number of pairs.
-        - Output: $(N, C)$.
-    """
-
-    def __init__(self, channels: int, num_heads: int) -> None:
-        super().__init__()
-        self.attention = GeometricAttention(channels, num_heads)
-        self.proj = nn.Linear(channels, channels)
-        self.mlp = MLP([2 * channels, 2 * channels, channels], act="relu", norm="instance_norm", plain_last=True)
-
-    def forward(self, x: Tensor, batch: Tensor, memory: Tensor, memory_batch: Tensor, batch_size: int) -> Tensor:
-        query, query_mask = to_dense_batch(x, batch, batch_size=batch_size)
-        memory_dense, memory_mask = to_dense_batch(memory, memory_batch, batch_size=batch_size)
-        message = self.attention(query, memory_dense, memory_dense, key_mask=memory_mask)
-        message = self.proj(message)[query_mask]
-        return self.mlp(torch.cat([x, message], dim=1), batch, batch_size)
-
-
 class OverlapAttention(nn.Module):
     r"""Overlap attention module of Predator: `EdgeConvBlock` self layers within each cloud and residual
     `CrossAttentionBlock` layers between the two clouds of a pair, in the order of `layers`.
@@ -299,8 +206,8 @@ class OverlapAttention(nn.Module):
         layers: Sequence of `"self"` and `"cross"` layers.
 
     Shape:
-        - Input: $(N, C)$ source features, $(N, 3)$ positions and $(N,)$ pair index, the same for the $(M,)$ reference
-          points, every index sorted, and the number of pairs.
+        - Input: $(N, C)$ features and $(N, 3)$ positions of the source cloud, $(M, C)$ features and $(M, 3)$
+          positions of the reference cloud of the same pair.
         - Output: $(N, C)$ source and $(M, C)$ reference features.
     """
 
@@ -318,23 +225,14 @@ class OverlapAttention(nn.Module):
             ]
         )
 
-    def forward(
-        self,
-        src_x: Tensor,
-        src_pos: Tensor,
-        src_batch: Tensor,
-        ref_x: Tensor,
-        ref_pos: Tensor,
-        ref_batch: Tensor,
-        batch_size: int,
-    ) -> Tuple[Tensor, Tensor]:
+    def forward(self, src_x: Tensor, src_pos: Tensor, ref_x: Tensor, ref_pos: Tensor) -> Tuple[Tensor, Tensor]:
         for name, layer in zip(self.layer_types, self.layers):
             if name == "self":
-                src_x = layer(src_x, src_pos, src_batch, batch_size)
-                ref_x = layer(ref_x, ref_pos, ref_batch, batch_size)
+                src_x = layer(src_x, src_pos)
+                ref_x = layer(ref_x, ref_pos)
             else:
-                src_x = src_x + layer(src_x, src_batch, ref_x, ref_batch, batch_size)
-                ref_x = ref_x + layer(ref_x, ref_batch, src_x, src_batch, batch_size)
+                src_x = src_x + layer(src_x, ref_x)
+                ref_x = ref_x + layer(ref_x, src_x)
         return src_x, ref_x
 
 
@@ -570,56 +468,45 @@ class PredatorRegistration(RegistrationModel):
         Returns:
             The `PredatorOutput` of the batch.
         """
-        coarse = stages[-1]
-        cloud = coarse["batch"]
-        num_clouds = int(stages[0]["batch"].max()) + 1
-        batch_size = num_clouds // 2
+        coarse, fine = stages[-1], stages[0]
         # The stages are sorted by cloud, the sources first.
-        num_src = int((cloud < batch_size).sum())
-        src_pos, ref_pos = coarse["pos"][:num_src], coarse["pos"][num_src:]
-        src_batch, ref_batch = cloud[:num_src], cloud[num_src:] - batch_size
-
-        x = self.bottleneck(coarse["x"])
-        src_x, ref_x = self.overlap_attention(
-            x[:num_src], src_pos, src_batch, x[num_src:], ref_pos, ref_batch, batch_size
-        )
-        x = self.proj_feats(torch.cat([src_x, ref_x]))
-        scores = self.proj_score(x)
-
-        feats, src_scores, ref_scores = F.normalize(x, p=2, dim=1), scores[:num_src], scores[num_src:]
-        src_feats, src_mask = to_dense_batch(feats[:num_src], src_batch, batch_size=batch_size)
-        ref_feats, ref_mask = to_dense_batch(feats[num_src:], ref_batch, batch_size=batch_size)
+        sizes = torch.bincount(coarse["batch"]).tolist()
+        batch_size = len(sizes) // 2
+        x = self.bottleneck(coarse["x"]).split(sizes)
+        positions = coarse["pos"].split(sizes)
         temperature = torch.exp(self.log_temperature) + 0.03
-        similarity = torch.einsum("bnc,bmc->bnm", src_feats, ref_feats) / temperature
-        src_cross = torch.einsum(
-            "bnm,bm->bn",
-            similarity.masked_fill(~ref_mask.unsqueeze(1), float("-inf")).softmax(dim=2).nan_to_num(),
-            to_dense_batch(ref_scores.squeeze(1), ref_batch, batch_size=batch_size)[0],
-        )[src_mask]
-        ref_cross = torch.einsum(
-            "bnm,bn->bm",
-            similarity.masked_fill(~src_mask.unsqueeze(2), float("-inf")).softmax(dim=1).nan_to_num(),
-            to_dense_batch(src_scores.squeeze(1), src_batch, batch_size=batch_size)[0],
-        )[ref_mask]
 
-        latent = torch.cat([scores, torch.cat([src_cross, ref_cross]).unsqueeze(1), x], dim=1)
+        src_latents: List[Tensor] = []
+        ref_latents: List[Tensor] = []
+        for b in range(batch_size):
+            src_x, ref_x = self.overlap_attention(x[b], positions[b], x[b + batch_size], positions[b + batch_size])
+            src_x, ref_x = self.proj_feats(src_x), self.proj_feats(ref_x)
+            src_scores, ref_scores = self.proj_score(src_x), self.proj_score(ref_x)
+
+            similarity = F.normalize(src_x, p=2, dim=1) @ F.normalize(ref_x, p=2, dim=1).T / temperature  # (N, M)
+            src_cross = similarity.softmax(dim=1) @ ref_scores
+            ref_cross = similarity.softmax(dim=0).T @ src_scores
+            src_latents.append(torch.cat([src_scores, src_cross, src_x], dim=1))
+            ref_latents.append(torch.cat([ref_scores, ref_cross, ref_x], dim=1))
+
+        latent = torch.cat(src_latents + ref_latents)
         out = self.decoder(latent, stages, groups, batch_size)
 
-        fine = stages[0]
-        fine_src = fine["batch"] < batch_size
+        num_src = int((fine["batch"] < batch_size).sum())
         descriptors = F.normalize(out[:, : self.num_features], p=2, dim=1)
-        overlap, saliency = torch.sigmoid(out[:, self.num_features]), torch.sigmoid(out[:, self.num_features + 1])
+        overlap = torch.sigmoid(out[:, self.num_features])
+        saliency = torch.sigmoid(out[:, self.num_features + 1])
         return {
-            "src_pos": fine["pos"][fine_src],
-            "src_batch": fine["batch"][fine_src],
-            "src_feats": descriptors[fine_src],
-            "src_overlap": overlap[fine_src],
-            "src_saliency": saliency[fine_src],
-            "ref_pos": fine["pos"][~fine_src],
-            "ref_batch": fine["batch"][~fine_src] - batch_size,
-            "ref_feats": descriptors[~fine_src],
-            "ref_overlap": overlap[~fine_src],
-            "ref_saliency": saliency[~fine_src],
+            "src_pos": fine["pos"][:num_src],
+            "src_batch": fine["batch"][:num_src],
+            "src_feats": descriptors[:num_src],
+            "src_overlap": overlap[:num_src],
+            "src_saliency": saliency[:num_src],
+            "ref_pos": fine["pos"][num_src:],
+            "ref_batch": fine["batch"][num_src:] - batch_size,
+            "ref_feats": descriptors[num_src:],
+            "ref_overlap": overlap[num_src:],
+            "ref_saliency": saliency[num_src:],
         }
 
     def forward(

@@ -5,7 +5,7 @@ import torch
 from torch import Tensor
 
 from torch_pointcloud.models import create_model
-from torch_pointcloud.models.regtr import CrossEncoder, CrossEncoderLayer, RegTROutput, RegTRRegistration
+from torch_pointcloud.models.regtr import CrossEncoder, RegTROutput, RegTRRegistration
 from torch_pointcloud.utils.data import DataKeys
 from torch_pointcloud.utils.imports import _PYG_LIB_AVAILABLE
 
@@ -50,27 +50,11 @@ def _forward(model: RegTRRegistration, *pairs: Dict[str, Tensor]) -> RegTROutput
         return model(None, pos, batch, None, ref_pos, ref_batch)
 
 
-def test_cross_encoder_layer_ignores_padding() -> None:
-    layer = CrossEncoderLayer(8, num_heads=2, mlp_dim=16).eval()
-    src, ref = torch.randn(1, 5, 8), torch.randn(1, 4, 8)
-    src_pos, ref_pos = torch.randn(1, 5, 8), torch.randn(1, 4, 8)
-    no_padding = torch.zeros(1, 5, dtype=torch.bool), torch.zeros(1, 4, dtype=torch.bool)
-    padded_ref = torch.cat([ref, torch.randn(1, 3, 8)], dim=1)
-    padded_ref_pos = torch.cat([ref_pos, torch.randn(1, 3, 8)], dim=1)
-    ref_padding = torch.tensor([[False] * 4 + [True] * 3])
-    with torch.no_grad():
-        out_src, out_ref = layer(src, ref, src_pos, ref_pos, *no_padding)
-        padded_src, padded_out_ref = layer(src, padded_ref, src_pos, padded_ref_pos, no_padding[0], ref_padding)
-    assert torch.allclose(out_src, padded_src, atol=1e-5)
-    assert torch.allclose(out_ref, padded_out_ref[:, :4], atol=1e-5)
-
-
 def test_cross_encoder_shapes() -> None:
     encoder = CrossEncoder(8, num_heads=2, mlp_dim=16, depth=3).eval()
-    src, ref = torch.randn(2, 5, 8), torch.randn(2, 4, 8)
-    padding = torch.zeros(2, 5, dtype=torch.bool), torch.zeros(2, 4, dtype=torch.bool)
-    out_src, out_ref = encoder(src, ref, torch.zeros_like(src), torch.zeros_like(ref), *padding)
-    assert out_src.shape == (2, 5, 8) and out_ref.shape == (2, 4, 8)
+    src, ref = torch.randn(5, 8), torch.randn(4, 8)
+    out_src, out_ref = encoder(src, ref, torch.zeros_like(src), torch.zeros_like(ref))
+    assert out_src.shape == (5, 8) and out_ref.shape == (4, 8)
     assert len(encoder.layers) == 3
 
 

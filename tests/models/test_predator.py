@@ -6,8 +6,6 @@ from torch import Tensor
 
 from torch_pointcloud.models import create_model
 from torch_pointcloud.models.predator import (
-    CrossAttentionBlock,
-    EdgeConvBlock,
     OverlapAttention,
     PredatorDecoder,
     PredatorEncoder,
@@ -108,27 +106,17 @@ def test_predator_encoder_rejects_inconsistent_configs() -> None:
         )
 
 
-def test_edge_conv_block_is_per_cloud() -> None:
-    block = EdgeConvBlock(8, k=4).eval()
-    x, pos = torch.randn(40, 8), torch.rand(40, 3)
-    batch = torch.cat([torch.zeros(25, dtype=torch.long), torch.ones(15, dtype=torch.long)])
+def test_overlap_attention_updates_the_reference_from_the_updated_source() -> None:
+    torch.manual_seed(0)
+    module = OverlapAttention(8, num_heads=2, k=4, layers=["cross"]).eval()
+    src_x, ref_x = torch.randn(20, 8), torch.randn(15, 8)
+    src_pos, ref_pos = torch.rand(20, 3), torch.rand(15, 3)
+    cross = module.layers[0]
     with torch.no_grad():
-        out = block(x, pos, batch, 2)
-        first = block(x[:25], pos[:25], batch[:25], 1)
-    assert out.shape == (40, 8)
-    assert torch.allclose(out[:25], first, atol=1e-5)
-
-
-def test_cross_attention_block_attends_to_its_pair_only() -> None:
-    block = CrossAttentionBlock(8, num_heads=2).eval()
-    x, memory = torch.randn(30, 8), torch.randn(20, 8)
-    batch = torch.cat([torch.zeros(10, dtype=torch.long), torch.ones(20, dtype=torch.long)])
-    memory_batch = torch.cat([torch.zeros(12, dtype=torch.long), torch.ones(8, dtype=torch.long)])
-    with torch.no_grad():
-        out = block(x, batch, memory, memory_batch, 2)
-        first = block(x[:10], batch[:10], memory[:12], memory_batch[:12], 1)
-    assert out.shape == (30, 8)
-    assert torch.allclose(out[:10], first, atol=1e-5)
+        out_src, out_ref = module(src_x, src_pos, ref_x, ref_pos)
+        expected_src = src_x + cross(src_x, ref_x)
+        expected_ref = ref_x + cross(ref_x, expected_src)
+    assert torch.allclose(out_src, expected_src, atol=1e-6) and torch.allclose(out_ref, expected_ref, atol=1e-6)
 
 
 def test_overlap_attention_rejects_unknown_layers() -> None:
@@ -232,15 +220,3 @@ def test_registered_predator_builds(name: str, num_features: int) -> None:
     model = create_model(name, task="registration")
     assert isinstance(model, PredatorRegistration)
     assert model.num_features == num_features
-
-
-def test_edge_conv_block_uses_every_other_point_of_a_small_cloud() -> None:
-    block = EdgeConvBlock(8, k=4).eval()
-    x, pos = torch.randn(13, 8), torch.rand(13, 3)
-    batch = torch.cat([torch.zeros(10, dtype=torch.long), torch.ones(3, dtype=torch.long)])
-    with torch.no_grad():
-        out = block(x, pos, batch, 2)
-        large = block(x[:10], pos[:10], batch[:10], 1)
-        small = block(x[10:], pos[10:], batch[10:] - 1, 1)
-    assert torch.isfinite(out).all()
-    assert torch.allclose(out[:10], large, atol=1e-5) and torch.allclose(out[10:], small, atol=1e-5)
