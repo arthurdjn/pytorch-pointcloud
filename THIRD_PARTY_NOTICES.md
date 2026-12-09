@@ -35,6 +35,7 @@ neither are marked as such.
 | facebookresearch/3detr                          | `fair`           | Apache-2.0   | 4     | Copyright (c) Facebook, Inc. and its affiliates                                                                            |
 | Pointcept/Utonia                                | `pointcept`      | CC BY-NC 4.0 | 4     | not stated upstream                                                                                                        |
 | facebookresearch/sonata                         | `fair`           | CC BY-NC 4.0 | 3     | Copyright (c) Meta Platforms, Inc. and affiliates                                                                          |
+| pengsongyou/openscene                           | `songyou-peng`   | Apache-2.0   | 3     | not stated upstream                                                                                                        |
 | facebookresearch/votenet                        | `fair`           | MIT          | 2     | Copyright (c) Facebook, Inc. and its affiliates                                                                            |
 | tiangexiang/CurveNet                            | `tiange-xiang`   | MIT          | 2     | Copyright (c) 2022 Tiange Xiang                                                                                            |
 | DylanWusee/pointconv_pytorch                    | `wenxuan-wu`     | MIT          | 1     | Copyright (c) 2019 Wenxuan Wu                                                                                              |
@@ -135,3 +136,4 @@ Installed separately, only for the architectures that need them.
 | `lightning`, `torchmetrics`                                                                      | Apache-2.0                  |
 | `laspy`                                                                                          | BSD-2-Clause                |
 | `lazrs`                                                                                          | MIT                         |
+| `transformers`                                                                                   | Apache-2.0                  |

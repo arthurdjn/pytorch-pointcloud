@@ -28,6 +28,11 @@ All notable changes to this project are documented in this file. The format is b
 - Changed the docs build to fail on a macro error or an undefined variable, and the API navigation check to also flag pages without a module.
 - Fixed example scripts feeding inputs their benchmark protocol does not: the KPConv S3DIS height above the room floor, the PointMLP ScanObjectNN validation batches (shuffled once), the OctFormer ModelNet40 normalization and ScanNet learning-rate groups, the PVCNN++ S3DIS points per block and the Utonia ScanNet coordinate scale.
 - Fixed the stored test outputs of the MinkUNet SemanticKITTI and DGCNN S3DIS checkpoints, which no longer matched their registered transforms on the GPU.
+- Added the `open-vocabulary-segmentation` task, its `OpenVocabularySegmentationModel` base class and the `text_model`, `text_revision` and `prompt_template` fields of `WeightsDict`.
+- Added `OpenSceneOpenVocabularySegmentation` (Apache-2.0) with the `openscene-openseg.scannet20.songyou-peng`, `openscene-lseg.scannet20.songyou-peng` and `openscene-openseg.nuscenes.songyou-peng` pretrained weights, and their ScanNet and nuScenes benchmarks.
+- Added `layers.CLIPTextEncoder`, a frozen CLIP text tower read with the optional `transformers` package.
+- Added the `down_channels` option of `SparseUNetEncoder`.
+- Added the `transform`, `pos_key`, `batch_key` and `inverse_key` options of `SimpleInferer`.
 
 ## 0.0.22 (2026-11-18)
 
