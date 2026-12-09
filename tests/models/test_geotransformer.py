@@ -1,9 +1,11 @@
 from typing import Any, Dict
 
+import numpy as np
 import pytest
 import torch
 import torch.nn.functional as F
 from torch import Tensor
+from torch_geometric.utils import scatter
 
 from torch_pointcloud.layers import sinusoidal_embedding
 from torch_pointcloud.losses import GeoTransformerLoss
@@ -167,6 +169,59 @@ def test_kpconv_fpn_rejects_inconsistent_configs() -> None:
             kp_sigma=[0.1, 0.2],
             max_num_neighbors=[8, 8],
         )
+
+
+@pytest.mark.parametrize(
+    "device",
+    [
+        pytest.param("cpu"),
+        pytest.param("cuda", marks=pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA is not available")),
+    ],
+)
+def test_kpconv_fpn_counts_the_cells_from_the_corner_of_each_cloud(device: str) -> None:
+    """Coordinates in millimetres lie on cell boundaries, where the cell follows the rounding of the arithmetic."""
+    torch.manual_seed(0)
+    voxel_size = 0.05
+    backbone = KPConvFPN(
+        1,
+        stem_channels=8,
+        encoder_channels=[8, 16],
+        decoder_channels=[8],
+        voxel_sizes=[voxel_size],
+        radii=[0.1, 0.2],
+        kp_sigma=[0.1, 0.2],
+        max_num_neighbors=[8, 8],
+        num_groups=4,
+    )
+    backbone = backbone.to(device).eval()
+    pos = (torch.randint(-400, 400, (3000, 3)).double() / 500).float()
+    pos[1500:] += torch.tensor([0.31, -0.17, 0.05])
+    cloud = torch.arange(2).repeat_interleave(1500)
+    with torch.no_grad():
+        _, coarse = backbone(
+            torch.ones(3000, 1, device=device),
+            pos.to(device),
+            cloud.to(device),
+            torch.zeros(3000, dtype=torch.long, device=device),
+        )
+
+    # The float32 arithmetic of the reference: a multiplication for the corner, a division for the cell.
+    size, inverse_size = np.float32(voxel_size), np.float32(1.0 / voxel_size)
+    expected = []
+    for index in range(2):
+        points = pos[cloud == index].numpy()
+        corner = np.floor(points.min(axis=0) * inverse_size) * size
+        cells = torch.from_numpy(((points - corner) / size).astype(np.int64))
+        inverse = torch.unique(cells, dim=0, return_inverse=True)[1]
+        expected.append(scatter(torch.from_numpy(points), inverse, dim=0, reduce="mean"))
+
+    world_cells = torch.unique(torch.floor(pos[:1500] / voxel_size), dim=0).size(0)
+    assert world_cells != expected[0].size(0)
+    for index in range(2):
+        pooled = coarse["pos"][coarse["batch"] == index].cpu()
+        assert pooled.size(0) == expected[index].size(0)
+        distances = torch.cdist(expected[index], pooled, compute_mode="donot_use_mm_for_euclid_dist")
+        assert distances.min(dim=1).values.max().item() < 1e-6
 
 
 def test_geotransformer_forward_decode_shapes() -> None:

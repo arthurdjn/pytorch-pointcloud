@@ -12,7 +12,9 @@ import torch.nn as nn
 import torch.nn.functional as F
 from torch import Tensor
 from torch_geometric.nn import MLP
-from torch_geometric.utils import mask_to_index
+from torch_geometric.nn.pool import voxel_grid
+from torch_geometric.nn.pool.consecutive import consecutive_cluster
+from torch_geometric.utils import mask_to_index, scatter
 from typing_extensions import NotRequired
 
 import torch_pointcloud.transforms as T
@@ -20,7 +22,6 @@ from torch_pointcloud.layers.kpconv_blocks import KPConvBlock, KPResidualBlock
 from torch_pointcloud.layers.norms import create_norm
 from torch_pointcloud.layers.optimal_transport import LogOptimalTransport
 from torch_pointcloud.layers.sinusoidal_embedding import sinusoidal_embedding
-from torch_pointcloud.layers.voxel_grid_pool import VoxelGridPool
 from torch_pointcloud.ops.cluster import dense_neighbors, gather_neighbors, knn
 from torch_pointcloud.ops.registration import (
     local_to_global_registration,
@@ -317,6 +318,10 @@ class KPConvFPN(nn.Module):
     them with a unary `MLP`; the last decoder is a plain linear layer and defines the fine stage. Neighborhoods are the
     `max_num_neighbors` nearest points within each stage's radius, so the clouds of a batch never mix.
 
+    A subsampling replaces the points of a grid cell by their barycenter. The grid of a cloud starts at its minimum
+    corner rounded down to a multiple of the voxel size, and the cell of a point is its offset from that corner
+    divided by the voxel size, as the KPConv grid subsampling computes it.
+
     Args:
         in_channels: Number of input feature channels.
         stem_channels: Output width of the stem convolution.
@@ -365,10 +370,10 @@ class KPConvFPN(nn.Module):
 
         self.encoder_channels = tuple(encoder_channels)
         self.decoder_channels = tuple(decoder_channels)
+        self.voxel_sizes = tuple(voxel_sizes)
         self.radii = tuple(radii)
         self.max_num_neighbors = tuple(max_num_neighbors)
 
-        self.pools = nn.ModuleList([VoxelGridPool(grid_size=size, reduce="max") for size in voxel_sizes])
         self.stages = nn.ModuleList()
         stem = KPConvBlock(
             spatial_dim=3,
@@ -472,8 +477,18 @@ class KPConvFPN(nn.Module):
             assert isinstance(modules, nn.ModuleList)
             blocks = list(modules)
             if i > 0:
-                _, pos, cloud, inverse = self.pools[i - 1](pos, pos, cloud, return_inverse=True)
-                batch = torch.zeros_like(cloud).scatter_(0, inverse, batch)
+                # A coordinate on a cell boundary falls on either side with the rounding of the corner and of the
+                # quotient. Clouds stored in millimetres have many of them, and the released weights expect the
+                # side this arithmetic puts them on: a multiplication for the corner, a division for the cell
+                # (a tensor divided by a Python number is a multiplication by its inverse on CUDA).
+                voxel_size = self.voxel_sizes[i - 1]
+                minimum = scatter(pos, cloud, dim=0, dim_size=num_clouds, reduce="min")
+                corner = torch.floor(minimum * (1.0 / voxel_size)) * voxel_size
+                cells = voxel_grid(pos - corner[cloud], size=voxel_size, batch=cloud, start=0.0)
+                inverse, first = consecutive_cluster(cells)
+                pos = scatter(pos, inverse, dim=0, reduce="mean")
+                batch = batch[first]
+                cloud = cloud[first]
                 positions.append(pos)
                 clouds.append(cloud)
                 batches.append(batch)
