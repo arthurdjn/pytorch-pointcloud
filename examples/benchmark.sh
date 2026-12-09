@@ -249,9 +249,18 @@ $RUN examples/volt/segmentation_scannet_benchmark.py --root "$ROOT" --model volt
 # Registration (3DMatch, 3DLoMatch)
 $RUN examples/geotransformer/registration_3dmatch_benchmark.py --root "$ROOT" --model geotransformer.3dmatch.zheng-qin --benchmark 3DMatch
 $RUN examples/geotransformer/registration_3dmatch_benchmark.py --root "$ROOT" --model geotransformer.3dmatch.zheng-qin --benchmark 3DLoMatch
+$RUN examples/predator/registration_3dmatch_benchmark.py --root "$ROOT" --model predator.3dmatch.prs-eth --benchmark 3DMatch
+$RUN examples/predator/registration_3dmatch_benchmark.py --root "$ROOT" --model predator.3dmatch.prs-eth --benchmark 3DLoMatch
+$RUN examples/regtr/registration_3dmatch_benchmark.py --root "$ROOT" --model regtr.3dmatch.zi-jian-yew --benchmark 3DMatch
+$RUN examples/regtr/registration_3dmatch_benchmark.py --root "$ROOT" --model regtr.3dmatch.zi-jian-yew --benchmark 3DLoMatch
 
 # Registration (KITTI odometry)
 $RUN examples/geotransformer/registration_kitti_benchmark.py --root "$ROOT" --model geotransformer.kitti.zheng-qin
+$RUN examples/predator/registration_kitti_benchmark.py --root "$ROOT" --model predator.kitti.prs-eth
 
 # Registration (ModelNet40 pairs)
 $RUN examples/geotransformer/registration_modelnet40_benchmark.py --root "$ROOT" --model geotransformer.modelnet40.zheng-qin
+$RUN examples/predator/registration_modelnet40_benchmark.py --root "$ROOT" --model predator.modelnet40.prs-eth --benchmark ModelNet
+$RUN examples/predator/registration_modelnet40_benchmark.py --root "$ROOT" --model predator.modelnet40.prs-eth --benchmark ModelLoNet
+$RUN examples/regtr/registration_modelnet40_benchmark.py --root "$ROOT" --model regtr.modelnet40.zi-jian-yew --benchmark ModelNet
+$RUN examples/regtr/registration_modelnet40_benchmark.py --root "$ROOT" --model regtr.modelnet40.zi-jian-yew --benchmark ModelLoNet
