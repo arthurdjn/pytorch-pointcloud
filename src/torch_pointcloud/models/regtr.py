@@ -15,7 +15,6 @@ from torch_geometric.utils import to_dense_batch
 from torch_pointcloud.layers.positional_encoding import PositionEmbeddingSine
 from torch_pointcloud.layers.transformer import TransformerCrossEncoderLayer
 from torch_pointcloud.ops.registration import weighted_procrustes
-from torch_pointcloud.utils.data import DataKeys
 from torch_pointcloud.utils.types import FeaturesDict, OptTensor, Registration3D
 
 from ._base import RegistrationModel
@@ -295,20 +294,10 @@ class RegTRRegistration(RegistrationModel):
         }
 
 
-_REGISTRATION_INPUT_KEYS = (
-    DataKeys.X,
-    DataKeys.POS,
-    DataKeys.BATCH,
-    DataKeys.REF_X,
-    DataKeys.REF_POS,
-    DataKeys.BATCH_REF_POS,
-)
-
-
 @register_model(
     "regtr.3dmatch.zi-jian-yew",
     task="registration",
-    input_keys=_REGISTRATION_INPUT_KEYS,
+    input_keys=("x", "pos", "batch", "ref_x", "ref_pos", "batch_ref_pos"),
     weights=WeightsDict(
         url="hf://torch-pointcloud/regtr.3dmatch.zi-jian-yew/resolve/0000000000000000000000000000000000000000/model.safetensors",
         dataset="3dmatch",
@@ -338,7 +327,7 @@ def regtr_3dmatch(**hparams: Any) -> RegTRRegistration:
 @register_model(
     "regtr.modelnet40.zi-jian-yew",
     task="registration",
-    input_keys=_REGISTRATION_INPUT_KEYS,
+    input_keys=("x", "pos", "batch", "ref_x", "ref_pos", "batch_ref_pos"),
     weights=WeightsDict(
         url="hf://torch-pointcloud/regtr.modelnet40.zi-jian-yew/resolve/0000000000000000000000000000000000000000/model.safetensors",
         dataset="modelnet40",

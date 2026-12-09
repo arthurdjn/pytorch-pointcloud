@@ -3,20 +3,19 @@
 {{ paper("2011.13005") }}
 """
 
-from typing import Any, List, Optional, Sequence, Tuple, TypedDict
+from typing import Any, Dict, List, Optional, Sequence, Tuple, TypedDict
 
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
 from torch import Tensor
 from torch_geometric.nn import MLP
-from torch_geometric.utils import to_dense_batch
+from torch_geometric.utils import degree, scatter, to_dense_batch
 
 import torch_pointcloud.transforms as T
 from torch_pointcloud.layers.kpconv_blocks import KPConvBlock, KPResidualBlock
 from torch_pointcloud.layers.predator_blocks import CrossAttentionBlock, EdgeConvBlock
-from torch_pointcloud.layers.voxel_grid_pool import VoxelGridPool
-from torch_pointcloud.ops.cluster import dense_neighbors, gather_neighbors, knn
+from torch_pointcloud.ops.cluster import dense_neighbors, gather_neighbors, grid_cluster, knn, radius_knn
 from torch_pointcloud.ops.registration import ransac_registration
 from torch_pointcloud.utils.data import DataKeys
 from torch_pointcloud.utils.types import FeaturesDict, OptTensor, Registration3D
@@ -53,29 +52,14 @@ class PredatorOutput(TypedDict):
     ref_saliency: Tensor
 
 
-def _radius_neighbors(
-    pos: Tensor,
-    cloud: Tensor,
-    query_pos: Tensor,
-    query_cloud: Tensor,
-    radius: float,
-    k: int,
-    num_clouds: int,
-) -> Tensor:
-    r"""`[source, target]` edges from the $k$ nearest points of `pos` within `radius` of every query point, within
-    each cloud."""
-    row, col = knn(pos, query_pos, k=k, batch_x=cloud, batch_y=query_cloud, batch_size=num_clouds)
-    within = torch.linalg.norm(query_pos[row] - pos[col], dim=-1) < radius
-    return torch.stack([col[within], row[within]], dim=0)
-
-
 class PredatorEncoder(nn.Module):
     r"""KPConv encoder of Predator: a stem stage at the input resolution, then grid-subsampled stages.
 
     The stem stage is a `KPConvBlock` followed by `depths[0]` `KPResidualBlock`s; every further stage grid-subsamples
     the points, then runs a strided residual block and `depths[i]` residual blocks at the doubled radius. Every layer
     is an instance normalization without affine parameters and a leaky ReLU, with no bias. Neighborhoods are the
-    `max_num_neighbors` nearest points within each stage's radius, so the clouds of a batch never mix.
+    `max_num_neighbors` nearest points within each stage's radius, so the clouds of a batch never mix. A subsampling
+    replaces the points of a cell of `grid_cluster` by their barycenter.
 
     Args:
         in_channels: Number of input feature channels.
@@ -120,34 +104,13 @@ class PredatorEncoder(nn.Module):
             raise ValueError("Expected `radii`, `kp_sigma` and `max_num_neighbors` to match `encoder_channels`.")
 
         self.encoder_channels = tuple(encoder_channels)
+        self.voxel_sizes = tuple(voxel_sizes)
         self.radii = tuple(radii)
         self.max_num_neighbors = tuple(max_num_neighbors)
-        self.pools = nn.ModuleList([VoxelGridPool(grid_size=size, reduce="max") for size in voxel_sizes])
 
-        def residual(in_channels: int, out_channels: int, stage: int, strided: bool = False) -> KPResidualBlock:
-            return KPResidualBlock(
-                spatial_dim=3,
-                in_channels=in_channels,
-                out_channels=out_channels,
-                kernel_size=kernel_size,
-                kp_radius=radii[stage],
-                kp_sigma=kp_sigma[stage],
-                strided=strided,
-                act="leaky_relu",
-                act_kwargs={"negative_slope": 0.1},
-                norm="instance_norm",
-                bias=False,
-                normalize_by_positive_neighbors=True,
-                max_num_neighbors=max_num_neighbors[stage] if strided else None,
-            )
-
-        stem = KPConvBlock(
+        block_kwargs: Dict[str, Any] = dict(
             spatial_dim=3,
-            in_channels=in_channels,
-            out_channels=stem_channels,
             kernel_size=kernel_size,
-            kp_radius=radii[0],
-            kp_sigma=kp_sigma[0],
             act="leaky_relu",
             act_kwargs={"negative_slope": 0.1},
             norm="instance_norm",
@@ -155,10 +118,39 @@ class PredatorEncoder(nn.Module):
             normalize_by_positive_neighbors=True,
         )
         self.stages = nn.ModuleList()
-        for i, (channels, depth) in enumerate(zip(encoder_channels, depths)):
-            in_stage = stem_channels if i == 0 else encoder_channels[i - 1]
-            blocks: List[nn.Module] = [stem] if i == 0 else [residual(in_stage, in_stage, i - 1, strided=True)]
-            blocks += [residual(in_stage if j == 0 else channels, channels, i) for j in range(depth)]
+        for i in range(num_stages):
+            blocks: List[nn.Module] = []
+            if i == 0:
+                stem = KPConvBlock(
+                    in_channels=in_channels,
+                    out_channels=stem_channels,
+                    kp_radius=radii[0],
+                    kp_sigma=kp_sigma[0],
+                    **block_kwargs,
+                )
+                blocks.append(stem)
+            else:
+                strided = KPResidualBlock(
+                    in_channels=encoder_channels[i - 1],
+                    out_channels=encoder_channels[i - 1],
+                    kp_radius=radii[i - 1],
+                    kp_sigma=kp_sigma[i - 1],
+                    strided=True,
+                    max_num_neighbors=max_num_neighbors[i - 1],
+                    **block_kwargs,
+                )
+                blocks.append(strided)
+
+            stage_channels = stem_channels if i == 0 else encoder_channels[i - 1]
+            for j in range(depths[i]):
+                block = KPResidualBlock(
+                    in_channels=stage_channels if j == 0 else encoder_channels[i],
+                    out_channels=encoder_channels[i],
+                    kp_radius=radii[i],
+                    kp_sigma=kp_sigma[i],
+                    **block_kwargs,
+                )
+                blocks.append(block)
             self.stages.append(nn.ModuleList(blocks))
 
     def forward(self, x: Tensor, pos: Tensor, cloud: Tensor, batch: Tensor) -> Tuple[List[FeaturesDict], List[Tensor]]:
@@ -171,20 +163,35 @@ class PredatorEncoder(nn.Module):
             blocks = list(modules)
             if i > 0:
                 prev_pos, prev_cloud, prev_batch = pos, cloud, batch
-                _, pos, cloud, inverse = self.pools[i - 1](pos, pos, cloud, return_inverse=True, batch_size=num_clouds)
-                batch = torch.zeros_like(cloud).scatter_(0, inverse, prev_batch)
-                edge_index = _radius_neighbors(
+                cluster, first = grid_cluster(pos, self.voxel_sizes[i - 1], batch=cloud, batch_size=num_clouds)
+                # A barycenter is the sum of its cell times the inverse of its count: a division rounds a few of
+                # them to the other side of a cell boundary of the next subsampling.
+                count = degree(cluster, dtype=pos.dtype)
+                inverse_count = 1.0 / count
+                pos = scatter(pos, cluster, dim=0, reduce="sum") * inverse_count.unsqueeze(1)
+                cloud, batch = cloud[first], batch[first]
+                neighbors = radius_knn(
                     prev_pos,
-                    prev_cloud,
                     pos,
-                    cloud,
                     self.radii[i - 1],
                     self.max_num_neighbors[i - 1],
-                    num_clouds,
+                    batch_x=prev_cloud,
+                    batch_y=cloud,
+                    batch_size=num_clouds,
                 )
+                edge_index = neighbors.flip(0)
                 x = blocks.pop(0)(x, (prev_pos, pos), edge_index, (prev_batch, batch), batch_size)
 
-            edge_index = _radius_neighbors(pos, cloud, pos, cloud, self.radii[i], self.max_num_neighbors[i], num_clouds)
+            neighbors = radius_knn(
+                pos,
+                pos,
+                self.radii[i],
+                self.max_num_neighbors[i],
+                batch_x=cloud,
+                batch_y=cloud,
+                batch_size=num_clouds,
+            )
+            edge_index = neighbors.flip(0)
             for block in blocks:
                 x = block(x, pos, edge_index, batch, batch_size)
             stages.append({"x": x, "pos": pos, "batch": cloud})
@@ -287,16 +294,16 @@ class PredatorDecoder(nn.Module):
         num_clouds = int(stages[0]["batch"].max()) + 1
         for i, mlp in enumerate(self.stages):
             fine, coarse = stages[-2 - i], stages[-1 - i]
-            edge_index = _radius_neighbors(
+            neighbors = radius_knn(
                 coarse["pos"],
-                coarse["batch"],
                 fine["pos"],
-                fine["batch"],
                 self.radii[-1 - i],
                 1,
-                num_clouds,
+                batch_x=coarse["batch"],
+                batch_y=fine["batch"],
+                batch_size=num_clouds,
             )
-            nearest, _ = dense_neighbors(edge_index, x.size(0), fine["pos"].size(0), max_num_neighbors=1)
+            nearest, _ = dense_neighbors(neighbors.flip(0), x.size(0), fine["pos"].size(0), max_num_neighbors=1)
             upsampled = gather_neighbors(x, nearest).squeeze(1)
             x = mlp(torch.cat([upsampled, fine["x"]], dim=1), groups[-2 - i], num_groups)
         return x
@@ -420,8 +427,8 @@ class PredatorRegistration(RegistrationModel):
 
     @property
     def num_features(self) -> int:
-        """Width $C$ of the point descriptors."""
-        return self.decoder_channels[-1][-1] - 2
+        """Width $C$ of the coarsest encoder features of `forward_features`."""
+        return self.encoder_channels[-1]
 
     def forward_features(
         self,
@@ -493,9 +500,10 @@ class PredatorRegistration(RegistrationModel):
         out = self.decoder(latent, stages, groups, batch_size)
 
         num_src = int((fine["batch"] < batch_size).sum())
-        descriptors = F.normalize(out[:, : self.num_features], p=2, dim=1)
-        overlap = torch.sigmoid(out[:, self.num_features])
-        saliency = torch.sigmoid(out[:, self.num_features + 1])
+        # The last two channels are the overlap and the saliency logits.
+        descriptors = F.normalize(out[:, :-2], p=2, dim=1)
+        overlap = torch.sigmoid(out[:, -2])
+        saliency = torch.sigmoid(out[:, -1])
         return {
             "src_pos": fine["pos"][:num_src],
             "src_batch": fine["batch"][:num_src],
@@ -610,20 +618,10 @@ class PredatorRegistration(RegistrationModel):
         }
 
 
-_REGISTRATION_INPUT_KEYS = (
-    DataKeys.X,
-    DataKeys.POS,
-    DataKeys.BATCH,
-    DataKeys.REF_X,
-    DataKeys.REF_POS,
-    DataKeys.BATCH_REF_POS,
-)
-
-
 @register_model(
     "predator.3dmatch.prs-eth",
     task="registration",
-    input_keys=_REGISTRATION_INPUT_KEYS,
+    input_keys=("x", "pos", "batch", "ref_x", "ref_pos", "batch_ref_pos"),
     transform=T.Compose(
         [
             T.RandomSample(keys=DataKeys.POS, num_samples=30000, allow_fewer=True),
@@ -666,7 +664,7 @@ def predator_3dmatch(**hparams: Any) -> PredatorRegistration:
 @register_model(
     "predator.kitti.prs-eth",
     task="registration",
-    input_keys=_REGISTRATION_INPUT_KEYS,
+    input_keys=("x", "pos", "batch", "ref_x", "ref_pos", "batch_ref_pos"),
     transform=T.Compose(
         [
             T.Voxelize(pos_key=DataKeys.POS, pos_reduce="mean", size=0.3, origin="min"),
@@ -702,7 +700,7 @@ def predator_kitti(**hparams: Any) -> PredatorRegistration:
 @register_model(
     "predator.modelnet40.prs-eth",
     task="registration",
-    input_keys=_REGISTRATION_INPUT_KEYS,
+    input_keys=("x", "pos", "batch", "ref_x", "ref_pos", "batch_ref_pos"),
     weights=WeightsDict(
         url="hf://torch-pointcloud/predator.modelnet40.prs-eth/resolve/0000000000000000000000000000000000000000/model.safetensors",
         dataset="modelnet40",

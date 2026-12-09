@@ -12,6 +12,7 @@ from torch_pointcloud.models.predator import (
     PredatorOutput,
     PredatorRegistration,
 )
+from torch_pointcloud.ops.cluster import grid_cluster
 from torch_pointcloud.utils.data import DataKeys
 from torch_pointcloud.utils.imports import _PYG_LIB_AVAILABLE
 
@@ -81,6 +82,32 @@ def test_predator_encoder_stage_shapes() -> None:
     assert [len(list(stage.children())) for stage in encoder.stages] == [3, 2]
 
 
+def test_predator_encoder_subsamples_to_the_barycenters_of_the_grid_cells() -> None:
+    torch.manual_seed(0)
+    encoder = PredatorEncoder(
+        1,
+        stem_channels=8,
+        encoder_channels=[16, 32],
+        depths=[1, 1],
+        voxel_sizes=[0.2],
+        radii=[0.25, 0.5],
+        kp_sigma=[0.2, 0.4],
+        max_num_neighbors=[16, 16],
+    )
+    pos = torch.rand(300, 3)
+    cloud = torch.arange(2).repeat_interleave(150)
+    pair = torch.zeros(300, dtype=torch.long)
+    stages, groups = encoder(torch.ones(300, 1), pos, cloud, pair)
+
+    cluster, index = grid_cluster(pos, 0.2, batch=cloud, batch_size=2)
+    count = torch.bincount(cluster).float()
+    inverse_count = 1.0 / count
+    expected = torch.zeros(count.size(0), 3).index_add_(0, cluster, pos) * inverse_count.unsqueeze(1)
+    assert torch.equal(stages[1]["pos"], expected)
+    assert torch.equal(stages[1]["batch"], cloud[index])
+    assert torch.equal(groups[1], pair[index])
+
+
 def test_predator_encoder_rejects_inconsistent_configs() -> None:
     with pytest.raises(ValueError, match="one depth per stage"):
         PredatorEncoder(
@@ -134,7 +161,7 @@ def test_predator_forward_decode_shapes() -> None:
     data = _pair()
     output = _forward(model, data)
     registration = model.decode(output, generator=torch.Generator().manual_seed(0))
-    assert model.num_features == 10
+    assert model.num_features == 64
     assert torch.equal(output["src_pos"], data[DataKeys.POS]) and torch.equal(output["ref_pos"], data[DataKeys.REF_POS])
     assert output["src_feats"].shape == (600, 10) and output["ref_feats"].shape == (700, 10)
     assert torch.allclose(output["src_feats"].norm(dim=1), torch.ones(600), atol=1e-5)
@@ -211,9 +238,9 @@ def test_predator_x_none_uses_constant_feature() -> None:
 @pytest.mark.parametrize(
     ("name", "num_features"),
     [
-        pytest.param("predator.3dmatch.prs-eth", 32, id="3dmatch"),
-        pytest.param("predator.kitti.prs-eth", 32, id="kitti"),
-        pytest.param("predator.modelnet40.prs-eth", 96, id="modelnet40"),
+        pytest.param("predator.3dmatch.prs-eth", 1024, id="3dmatch"),
+        pytest.param("predator.kitti.prs-eth", 2048, id="kitti"),
+        pytest.param("predator.modelnet40.prs-eth", 2048, id="modelnet40"),
     ],
 )
 def test_registered_predator_builds(name: str, num_features: int) -> None:
