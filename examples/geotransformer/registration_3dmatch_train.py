@@ -53,7 +53,9 @@ def main() -> None:
     num_train, num_val = len(train_loader.dataset), len(val_loader.dataset)  # type: ignore[arg-type]
     print(f"Training {args.model!r} on {num_train} pairs, validating on {num_val}.")
     output: Optional[Path] = Path(args.output) if args.output else None
-    best_loss = float("inf")
+    if output is not None:
+        output.mkdir(parents=True, exist_ok=True)
+    best_inlier_ratio = float("-inf")
     for epoch in range(args.epochs):
         loss = train_one_epoch(model, criterion, optimizer, train_loader, args.device)
         lr = optimizer.param_groups[0]["lr"]
@@ -63,13 +65,12 @@ def main() -> None:
         if (epoch + 1) % args.eval_every == 0 or epoch + 1 == args.epochs:
             val = evaluate(model, val_loader, args.device)
             print("  " + " | ".join(f"val/{key} {value:.2f}" for key, value in val.items()))
+            if output is not None and val["IR"] > best_inlier_ratio:
+                best_inlier_ratio = val["IR"]
+                torch.save(model.state_dict(), output / "best.pt")
 
         if output is not None:
-            output.mkdir(parents=True, exist_ok=True)
             torch.save(model.state_dict(), output / "last.pt")
-            if loss < best_loss:
-                best_loss = loss
-                torch.save(model.state_dict(), output / "best.pt")
 
 
 def parse_args() -> Namespace:
@@ -80,7 +81,6 @@ def parse_args() -> Namespace:
     parser.add_argument("--output", default=None, help="Directory for the checkpoints (default: none saved).")
     parser.add_argument("--seed", default=SEED, type=int)
     parser.add_argument("--epochs", default=40, type=int)
-    parser.add_argument("--batch-size", default=1, type=int, help="Pairs per step; the authors train one.")
     parser.add_argument("--lr", default=1e-4, type=float)
     parser.add_argument("--weight-decay", default=1e-6, type=float)
     parser.add_argument("--lr-decay", default=0.95, type=float, help="Learning rate factor applied every epoch.")
@@ -112,9 +112,10 @@ def configure_datasets(args: Namespace) -> tuple[Dataset, Dataset]:
 
 def configure_dataloaders(args: Namespace) -> tuple[DataLoader, DataLoader]:
     train_dataset, val_dataset = configure_datasets(args)
+    # The authors train one pair at a time: the superpoint transformer runs per pair.
     train_loader = PointCloudDataLoader(
         train_dataset,
-        batch_size=args.batch_size,
+        batch_size=1,
         shuffle=True,
         num_workers=args.num_workers,
         cat_keys=[DataKeys.REF_POS],

@@ -114,9 +114,7 @@ def test_node_correspondences_overlap_under_transform() -> None:
     order = torch.tensor([2, 0, 1])  # source node i is reference node order[i]
     src_nodes = transform_points(ref_nodes[order], torch.linalg.inv(transform))
     src_patches = transform_points(ref_patches[order], torch.linalg.inv(transform))
-    corr, overlaps = node_correspondences(
-        src_nodes, ref_nodes, src_patches, ref_patches, transform.unsqueeze(0), radius=0.05
-    )
+    corr, overlaps = node_correspondences(src_nodes, ref_nodes, src_patches, ref_patches, transform, radius=0.05)
     assert corr.tolist() == [[1, 0], [2, 1], [0, 2]]
     assert torch.allclose(overlaps, torch.ones(3))
 
@@ -127,7 +125,7 @@ def test_node_correspondences_masks_empty_nodes() -> None:
     knn_masks = torch.tensor([[True, True], [True, False]])
     node_masks = torch.tensor([True, False])
     corr, _ = node_correspondences(
-        nodes, nodes, patches, patches, torch.eye(4).unsqueeze(0), 0.05, node_masks, node_masks, knn_masks, knn_masks
+        nodes, nodes, patches, patches, torch.eye(4), 0.05, node_masks, node_masks, knn_masks, knn_masks
     )
     assert corr.tolist() == [[0, 0]]
 
@@ -137,6 +135,22 @@ def test_rotation_angle(degrees: float) -> None:
     rotation = _rotation("z", degrees)
     assert rotation_angle(rotation).item() == pytest.approx(degrees, abs=1e-3)
     assert rotation_angle(rotation, rotation).item() == pytest.approx(0.0, abs=1e-3)
+
+
+@pytest.mark.parametrize("degrees", [0.0, 0.01, 0.24, 179.99])
+def test_rotation_angle_is_accurate_in_single_precision(degrees: float) -> None:
+    torch.manual_seed(0)
+    base = torch.linalg.qr(torch.randn(64, 3, 3, dtype=torch.float64)).Q
+    moved = base @ _rotation("z", degrees).double()
+    angles = rotation_angle(base.float(), moved.float())
+    assert angles.dtype == torch.float32
+    assert (angles - degrees).abs().max().item() < 1e-4
+
+
+def test_rotation_angle_has_a_finite_gradient_at_the_identity() -> None:
+    rotation = torch.eye(3, requires_grad=True)
+    rotation_angle(rotation, torch.eye(3)).backward()
+    assert rotation.grad is not None and torch.isfinite(rotation.grad).all()
 
 
 def test_point_to_node_partition_pads_to_point_limit_with_few_points() -> None:
@@ -161,6 +175,31 @@ def test_mutual_topk_correspondences_keeps_mutual_entries_above_threshold() -> N
     assert mutual_topk_correspondences(scores, k=10, threshold=0.0).shape == (1, 3, 3)
 
 
+def test_mutual_topk_correspondences_ranks_the_valid_entries_only() -> None:
+    scores = torch.tensor([[[0.9, 0.5, 0.0], [0.8, 0.0, 0.0], [0.0, 0.3, 0.6]]])
+    # Without column 0, row 0 is matched through its second best entry.
+    masked = mutual_topk_correspondences(scores, k=1, threshold=0.05, col_mask=torch.tensor([[False, True, True]]))
+    assert masked.tolist() == [[[False, True, False], [False, False, False], [False, False, True]]]
+
+
+@pytest.mark.parametrize("threshold", [-1.0, -3.0])
+def test_mutual_topk_correspondences_ranks_log_scores(threshold: float) -> None:
+    scores = torch.tensor([[[0.9, 0.5, 0.01], [0.8, 0.2, 0.01], [0.01, 0.3, 0.6]]]).log()
+    selected = mutual_topk_correspondences(scores, k=1, threshold=threshold)
+    assert selected.tolist() == [[[True, False, False], [False, False, False], [False, False, True]]]
+
+
+def test_weighted_procrustes_does_not_depend_on_the_scale_of_the_weights() -> None:
+    torch.manual_seed(0)
+    transform = _transform(_rotation("z", 40.0), torch.tensor([1.0, -1.0, 0.7]))
+    src = torch.rand(50, 3)
+    ref = transform_points(src, transform)
+    for scale in (1.0, 1e-3):
+        estimated = weighted_procrustes(src, ref, torch.full((50,), scale))
+        assert torch.allclose(estimated, transform, atol=1e-5)
+    assert torch.equal(weighted_procrustes(src, ref, torch.zeros(50)), torch.eye(4))
+
+
 def test_local_to_global_registration_selects_the_consistent_hypothesis() -> None:
     torch.manual_seed(0)
     transform = _transform(_rotation("z", 30.0), torch.tensor([0.5, -0.2, 0.1]))
@@ -169,8 +208,7 @@ def test_local_to_global_registration_selects_the_consistent_hypothesis() -> Non
     ref[20:] += torch.rand(10, 3) + 1.0  # the third hypothesis is all outliers
     group = torch.arange(3).repeat_interleave(10)
     estimate = local_to_global_registration(src, ref, torch.ones(30), group, 0.05, 3, 5)
-    assert estimate.shape == (1, 4, 4)
-    assert torch.allclose(estimate[0], transform, atol=1e-4)
+    assert torch.allclose(estimate, transform, atol=1e-4)
 
 
 def test_local_to_global_registration_without_large_groups_fits_all_correspondences() -> None:
@@ -179,35 +217,35 @@ def test_local_to_global_registration_without_large_groups_fits_all_corresponden
     estimate = local_to_global_registration(
         src, transform_points(src, transform), torch.ones(6), torch.arange(6), 0.05, 3, 2
     )
-    assert torch.allclose(estimate[0], transform, atol=1e-5)
-
-
-def test_local_to_global_registration_batches_pairs() -> None:
-    """Every pair is registered as alone, and a pair without correspondences gets the identity."""
-    torch.manual_seed(0)
-    first = _transform(_rotation("z", 30.0), torch.tensor([0.5, -0.2, 0.1]))
-    second = _transform(_rotation("x", -50.0), torch.tensor([0.0, 1.0, -0.4]))
-    src = torch.rand(50, 3)
-    ref = torch.cat([transform_points(src[:30], first), transform_points(src[30:], second)])
-    ref[20:30] += torch.rand(10, 3) + 1.0  # the third hypothesis of the first pair is all outliers
-    group = torch.cat([torch.arange(3).repeat_interleave(10), torch.tensor([3] * 4 + [4] * 16)])
-    batch = torch.tensor([0] * 30 + [2] * 20)
-    scores = torch.rand(50)
-    estimate = local_to_global_registration(src, ref, scores, group, 0.05, 3, 5, batch=batch, batch_size=4)
-    assert estimate.shape == (4, 4, 4)
-    alone = local_to_global_registration(src[:30], ref[:30], scores[:30], group[:30], 0.05, 3, 5)
-    assert torch.allclose(estimate[0], alone[0], atol=1e-6)
-    alone = local_to_global_registration(src[30:], ref[30:], scores[30:], group[30:] - 3, 0.05, 3, 5)
-    assert torch.allclose(estimate[2], alone[0], atol=1e-6)
-    assert torch.allclose(estimate[2], second, atol=1e-4)
-    assert torch.equal(estimate[1], torch.eye(4)) and torch.equal(estimate[3], torch.eye(4))
+    assert torch.allclose(estimate, transform, atol=1e-5)
 
 
 def test_local_to_global_registration_without_correspondences_is_identity() -> None:
     empty = torch.zeros(0, 3)
     group = torch.zeros(0, dtype=torch.long)
     estimate = local_to_global_registration(empty, empty, torch.zeros(0), group, 0.05, 3, 5)
-    assert torch.equal(estimate, torch.eye(4).unsqueeze(0))
+    assert torch.equal(estimate, torch.eye(4))
+
+
+def test_local_to_global_registration_measures_residuals_outside_autocast() -> None:
+    """In bfloat16 the residuals of points a few units from the origin would round past the acceptance radius."""
+    torch.manual_seed(0)
+    transform = _transform(_rotation("z", 30.0), torch.tensor([0.5, -0.2, 0.1]))
+    src = torch.rand(30, 3) * 4.0
+    ref = transform_points(src, transform)
+    ref[20:] += torch.rand(10, 3) + 1.0
+    group = torch.arange(3).repeat_interleave(10)
+    expected = local_to_global_registration(src, ref, torch.ones(30), group, 0.01, 3, 5)
+    with torch.autocast("cpu", dtype=torch.bfloat16):
+        estimate = local_to_global_registration(src, ref, torch.ones(30), group, 0.01, 3, 5)
+    assert estimate.dtype == torch.float32
+    assert torch.equal(estimate, expected)
+
+
+def test_weighted_procrustes_without_points_is_identity() -> None:
+    estimate = weighted_procrustes(torch.zeros(0, 3), torch.zeros(0, 3))
+    assert torch.equal(estimate, torch.eye(4))
+    assert weighted_procrustes(torch.zeros(2, 0, 3), torch.zeros(2, 0, 3), torch.zeros(2, 0)).shape == (2, 4, 4)
 
 
 @pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16])

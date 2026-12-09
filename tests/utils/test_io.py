@@ -206,10 +206,12 @@ class PersistentPickler(pickle.Pickler):
         return "external" if isinstance(obj, str) else None
 
 
-def test_load_pickle_reads_arrays_scalars_and_containers(tmp_path: Path) -> None:
+@pytest.mark.parametrize("protocol", range(2, pickle.HIGHEST_PROTOCOL + 1))
+def test_load_pickle_reads_arrays_scalars_and_containers(tmp_path: Path, protocol: int) -> None:
     points = np.arange(6, dtype=np.float32).reshape(2, 3)
     path = tmp_path / "data.pkl"
-    path.write_bytes(pickle.dumps({"points": points, "frame": np.int64(3), "names": ["a", "b"]}))
+    content = {"points": points, "frame": np.int64(3), "names": ["a", "b"]}
+    path.write_bytes(pickle.dumps(content, protocol=protocol))
     loaded = load_pickle(path)
     assert np.array_equal(loaded["points"], points) and loaded["points"].dtype == np.float32
     assert loaded["frame"] == 3 and loaded["names"] == ["a", "b"]
@@ -223,9 +225,10 @@ def test_load_pickle_reads_arrays_scalars_and_containers(tmp_path: Path) -> None
         pytest.param(np.array([CallsGetcwd()], dtype=object), id="object-array"),
     ],
 )
-def test_array_unpickler_refuses_other_globals(payload: Any) -> None:
+@pytest.mark.parametrize("protocol", range(2, pickle.HIGHEST_PROTOCOL + 1))
+def test_array_unpickler_refuses_other_globals(payload: Any, protocol: int) -> None:
     with pytest.raises(pickle.UnpicklingError, match="Refusing to unpickle the global"):
-        ArrayUnpickler(io.BytesIO(pickle.dumps(payload))).load()
+        ArrayUnpickler(io.BytesIO(pickle.dumps(payload, protocol=protocol))).load()
 
 
 def test_array_unpickler_refuses_persistent_ids() -> None:

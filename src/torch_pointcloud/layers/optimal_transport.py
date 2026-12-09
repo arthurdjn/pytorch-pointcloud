@@ -15,7 +15,8 @@ class LogOptimalTransport(nn.Module):
 
     The score matrix is padded with a dustbin row and column holding the learnable `alpha`, masked rows and columns
     are sent to $-\infty$, and `num_iterations` Sinkhorn normalizations spread a uniform mass over the valid rows and
-    columns. The iterations run in at least float32 and the assignment comes back in the dtype of the scores.
+    columns. An element without any valid row or column carries no mass. The iterations run in at least float32 and
+    the assignment comes back in the dtype of the scores.
 
     Args:
         num_iterations: Number of Sinkhorn iterations.
@@ -68,18 +69,18 @@ class LogOptimalTransport(nn.Module):
         padded_scores = torch.cat([torch.cat([scores, padded_col], dim=-1), padded_row], dim=1)
         padded_scores = padded_scores.masked_fill(padded_score_masks, -INF)
 
-        num_valid_row = row_masks.float().sum(1)
-        num_valid_col = col_masks.float().sum(1)
-        norm = -torch.log(num_valid_row + num_valid_col)  # (B,)
+        num_valid_row = row_masks.sum(1).to(scores.dtype)
+        num_valid_col = col_masks.sum(1).to(scores.dtype)
+        norm = -torch.log((num_valid_row + num_valid_col).clamp(min=1))  # (B,)
 
         log_mu = torch.empty(batch_size, num_row + 1, dtype=scores.dtype, device=device)
         log_mu[:, :num_row] = norm.unsqueeze(1)
-        log_mu[:, num_row] = torch.log(num_valid_col) + norm
+        log_mu[:, num_row] = torch.log(num_valid_col).clamp(min=-INF) + norm
         log_mu[padded_row_masks] = -INF
 
         log_nu = torch.empty(batch_size, num_col + 1, dtype=scores.dtype, device=device)
         log_nu[:, :num_col] = norm.unsqueeze(1)
-        log_nu[:, num_col] = torch.log(num_valid_row) + norm
+        log_nu[:, num_col] = torch.log(num_valid_row).clamp(min=-INF) + norm
         log_nu[padded_col_masks] = -INF
 
         outputs = self.log_sinkhorn_normalization(padded_scores, log_mu, log_nu)

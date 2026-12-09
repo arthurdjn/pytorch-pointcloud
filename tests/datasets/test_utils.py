@@ -1,25 +1,39 @@
 import io
+import json
+import os
+import subprocess
+import sys
 import tarfile
 import tempfile
+import threading
+import time
 import zipfile
+from contextlib import contextmanager
 from http.client import HTTPMessage
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from ssl import SSLContext
-from typing import Generator
+from typing import Dict, Generator
 from unittest.mock import Mock, patch
+from urllib.error import ContentTooShortError, URLError
 from urllib.request import HTTPRedirectHandler
 
 import pytest
 
 from torch_pointcloud.datasets.utils import (
+    atomic_path,
+    check_cache_meta,
     check_terms_accepted,
     compute_hash,
     download_url,
     extract_tar,
     extract_zip,
+    is_cache_incomplete,
     is_hash_valid,
+    remove_stale_temporaries,
     urlsize,
     urltailname,
+    write_cache_meta,
 )
 
 
@@ -51,6 +65,32 @@ def create_tar(out_dir: Path, symlink: bool = False) -> Path:
             tar_file.addfile(link)
 
     return tar_path
+
+
+@contextmanager
+def _serve_response(headers: Dict[str, str], body: bytes) -> Generator[str, None, None]:
+    """Serve `body` behind `headers` from a loopback HTTP server that closes the connection after it; yields the URL."""
+
+    class ResponseHandler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def do_GET(self) -> None:
+            self.send_response(200)
+            for key, value in headers.items():
+                self.send_header(key, value)
+            self.end_headers()
+            self.wfile.write(body)
+            self.close_connection = True
+
+        def log_message(self, format: str, *args: object) -> None:
+            pass
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), ResponseHandler) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            yield f"http://127.0.0.1:{server.server_port}/file.bin"
+        finally:
+            server.shutdown()
 
 
 @pytest.fixture
@@ -155,6 +195,207 @@ def test_download_url_failure_removes_the_partial_file(mock_urlopen: Mock, mock_
     with pytest.raises(OSError, match="connection reset"):
         download_url("https://example.com/file.txt", tmp_path / "file.txt", show_progress=False)
     assert not list(tmp_path.iterdir())
+
+
+def test_download_url_concurrent_downloads_do_not_share_a_partial_file(tmp_path: Path) -> None:
+    file_path = tmp_path / "file.txt"
+
+    def read_inner(*args: object) -> bytes:
+        return next(inner_chunks)
+
+    def read_outer(*args: object) -> bytes:
+        chunk = next(outer_chunks)
+        if chunk == b"tent":
+            # A second download of the same file starts and finishes while the first one is half written.
+            with patch("torch_pointcloud.datasets.utils.urlopen") as inner_urlopen:
+                inner_urlopen.return_value.__enter__.return_value = Mock(read=read_inner, length=7)
+                download_url("https://example.com/file.txt", file_path, overwrite=True, show_progress=False)
+            assert file_path.read_bytes() == b"content"
+        return chunk
+
+    inner_chunks = iter([b"content", b""])
+    outer_chunks = iter([b"con", b"tent", b""])
+    with patch("torch_pointcloud.datasets.utils.urlopen") as outer_urlopen:
+        outer_urlopen.return_value.__enter__.return_value = Mock(read=read_outer, length=7)
+        download_url("https://example.com/file.txt", file_path, show_progress=False)
+
+    assert file_path.read_bytes() == b"content"
+    assert [path.name for path in tmp_path.iterdir()] == ["file.txt"]
+
+
+def test_download_url_incomplete_keeps_the_local_file_when_offline(tmp_path: Path) -> None:
+    file_path = tmp_path / "file.txt"
+    file_path.write_bytes(b"content")
+
+    with patch("torch_pointcloud.datasets.utils.urlopen", side_effect=URLError("network unreachable")):
+        result = download_url("https://example.com/file.txt", file_path, overwrite="incomplete", show_progress=False)
+
+    assert result == file_path.as_posix()
+    assert file_path.read_bytes() == b"content"
+
+
+def test_download_url_from_concurrent_processes(tmp_path: Path) -> None:
+    num_processes = 3
+    content = bytes(range(256)) * 4096
+    all_downloads_started = threading.Barrier(num_processes)
+
+    class HalfwayGatedHandler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(content)))
+            self.end_headers()
+            self.wfile.write(content[: len(content) // 2])
+            self.wfile.flush()
+            all_downloads_started.wait(timeout=120)
+            self.wfile.write(content[len(content) // 2 :])
+
+        def log_message(self, format: str, *args: object) -> None:
+            pass
+
+    script = (
+        "import sys; from torch_pointcloud.datasets.utils import download_url; "
+        "download_url(sys.argv[1], sys.argv[2], show_progress=False, chunk_size=4096, timeout=120.0)"
+    )
+    file_path = tmp_path / "cache" / "file.bin"
+    with ThreadingHTTPServer(("127.0.0.1", 0), HalfwayGatedHandler) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        url = f"http://127.0.0.1:{server.server_port}/file.bin"
+        command = [sys.executable, "-c", script, url, str(file_path)]
+        processes = [subprocess.Popen(command, stderr=subprocess.DEVNULL) for _ in range(num_processes)]
+        exit_codes = [process.wait() for process in processes]
+        server.shutdown()
+
+    assert exit_codes == [0] * num_processes
+    assert file_path.read_bytes() == content
+    assert [path.name for path in file_path.parent.iterdir()] == ["file.bin"]
+
+
+def test_download_url_truncated_body_raises_and_leaves_no_file(tmp_path: Path) -> None:
+    content = bytes(range(256)) * 256
+    with _serve_response({"Content-Length": str(len(content))}, content[: len(content) // 3]) as url:
+        with pytest.raises(ContentTooShortError, match=f"received {len(content) // 3} of {len(content)} bytes"):
+            download_url(url, tmp_path / "file.bin", show_progress=False)
+
+    assert not list(tmp_path.iterdir())
+
+
+def test_download_url_truncated_body_keeps_the_existing_file(
+    tmp_path: Path, mock_urlopen: Mock, mock_response: Mock
+) -> None:
+    file_path = tmp_path / "file.bin"
+    file_path.write_bytes(b"old content")
+    mock_response.read.side_effect = [b"con", b""]
+
+    with pytest.raises(ContentTooShortError, match="received 3 of 7 bytes"):
+        download_url("https://example.com/file.bin", file_path, show_progress=False, overwrite=True)
+
+    assert file_path.read_bytes() == b"old content"
+    assert [path.name for path in tmp_path.iterdir()] == ["file.bin"]
+
+
+def test_download_url_without_content_length_saves_the_body(
+    tmp_path: Path, mock_urlopen: Mock, mock_response: Mock
+) -> None:
+    mock_response.length = None
+
+    download_url("https://example.com/file.bin", tmp_path / "file.bin", show_progress=False)
+
+    assert (tmp_path / "file.bin").read_bytes() == b"content"
+
+
+def test_download_url_saves_a_chunked_body(tmp_path: Path) -> None:
+    body = b"3\r\ncon\r\n4\r\ntent\r\n0\r\n\r\n"
+    with _serve_response({"Transfer-Encoding": "chunked"}, body) as url:
+        download_url(url, tmp_path / "file.bin", show_progress=False)
+
+    assert (tmp_path / "file.bin").read_bytes() == b"content"
+    assert [path.name for path in tmp_path.iterdir()] == ["file.bin"]
+
+
+def test_atomic_path_replaces_a_file_and_keeps_it_on_failure(tmp_path: Path) -> None:
+    path = tmp_path / "data.txt"
+    with atomic_path(path) as tmp_file:
+        tmp_file.write_text("first")
+        assert not path.exists()
+    assert path.read_text() == "first"
+
+    with pytest.raises(RuntimeError, match="interrupted"):
+        with atomic_path(path) as tmp_file:
+            tmp_file.write_text("second")
+            raise RuntimeError("interrupted")
+    assert path.read_text() == "first"
+    assert [child.name for child in tmp_path.iterdir()] == ["data.txt"]
+
+
+def test_atomic_path_concurrent_directory_writers(tmp_path: Path) -> None:
+    path = tmp_path / "scene"
+    with atomic_path(path) as first_dir, atomic_path(path) as second_dir:
+        assert first_dir != second_dir
+        first_dir.mkdir()
+        second_dir.mkdir()
+        (first_dir / "pos.npy").write_text("first")
+        (second_dir / "pos.npy").write_text("second")
+
+    assert (path / "pos.npy").read_text() in ("first", "second")
+    assert [child.name for child in tmp_path.iterdir()] == ["scene"]
+
+
+def test_atomic_path_replaces_a_directory_holding_an_undeletable_entry(tmp_path: Path) -> None:
+    path = tmp_path / "scene"
+    locked_dir = path / "locked"
+    locked_dir.mkdir(parents=True)
+    (locked_dir / "old.npy").write_text("old")
+    (path / "pos.npy").write_text("old")
+    locked_dir.chmod(0o500)
+    try:
+        with atomic_path(path) as tmp_dir:
+            tmp_dir.mkdir()
+            (tmp_dir / "pos.npy").write_text("new")
+    finally:
+        for leftover in tmp_path.rglob("locked"):
+            leftover.chmod(0o700)
+
+    assert [child.name for child in path.iterdir()] == ["pos.npy"]
+    assert (path / "pos.npy").read_text() == "new"
+
+
+def test_atomic_path_raises_when_the_directory_cannot_be_replaced(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "scene"
+    path.mkdir()
+    (path / "pos.npy").write_text("old")
+    replace = Path.replace
+
+    def failing_replace(self: Path, target: Path) -> Path:
+        if self == path:
+            raise PermissionError("locked")
+        return replace(self, target)
+
+    monkeypatch.setattr(Path, "replace", failing_replace)
+    with pytest.raises(PermissionError, match="locked"):
+        with atomic_path(path) as tmp_dir:
+            tmp_dir.mkdir()
+            (tmp_dir / "pos.npy").write_text("new")
+
+    assert (path / "pos.npy").read_text() == "old"
+    assert [child.name for child in tmp_path.iterdir()] == ["scene"]
+
+
+def test_remove_stale_temporaries_keeps_recent_and_final_entries(tmp_path: Path) -> None:
+    stale_dir = tmp_path / "scene.0a1b.tmp"
+    stale_dir.mkdir()
+    (stale_dir / "pos.npy").write_text("partial")
+    live_dir = tmp_path / "scene.2c3d.tmp"
+    live_dir.mkdir()
+    final_dir = tmp_path / "scene"
+    final_dir.mkdir()
+    two_days_ago = time.time() - 2 * 24 * 3600
+    for old_path in (stale_dir, final_dir):
+        os.utime(old_path, (two_days_ago, two_days_ago))
+
+    remove_stale_temporaries(tmp_path)
+    assert sorted(child.name for child in tmp_path.iterdir()) == ["scene", "scene.2c3d.tmp"]
 
 
 def test_extract_zip(tmp_path: Path) -> None:
@@ -377,3 +618,33 @@ def test_check_terms_accepted_without_terminal_raises(monkeypatch: pytest.Monkey
     monkeypatch.setattr("builtins.input", Mock(side_effect=error))
     with pytest.raises(RuntimeError, match="accept_terms=True"):
         check_terms_accepted(False, "ScanObjectNN", "https://example.org/terms")
+
+
+def test_write_cache_meta_stamps_a_complete_cache_by_default(tmp_path: Path) -> None:
+    meta_path = tmp_path / "meta.json"
+    write_cache_meta(meta_path, {"format_version": 1})
+    assert json.loads(meta_path.read_text()) == {"format_version": 1}
+    assert not is_cache_incomplete(meta_path)
+
+
+def test_write_cache_meta_marks_an_incomplete_cache(tmp_path: Path) -> None:
+    meta_path = tmp_path / "meta.json"
+    write_cache_meta(meta_path, {"format_version": 1}, complete=False)
+    assert json.loads(meta_path.read_text()) == {"format_version": 1, "complete": False}
+    assert is_cache_incomplete(meta_path)
+
+
+def test_is_cache_incomplete_is_false_without_a_stamp(tmp_path: Path) -> None:
+    assert not is_cache_incomplete(tmp_path / "meta.json")
+
+
+def test_check_cache_meta_compares_the_parameters_of_an_incomplete_stamp(tmp_path: Path) -> None:
+    meta_path = tmp_path / "meta.json"
+    write_cache_meta(meta_path, {"format_version": 1, "classes": ["chair"]}, complete=False)
+    check_cache_meta(meta_path, {"format_version": 1, "classes": ["chair"]})
+    with pytest.raises(RuntimeError, match="force_process=True"):
+        check_cache_meta(meta_path, {"format_version": 1, "classes": ["table"]})
+
+
+def test_check_cache_meta_accepts_a_missing_stamp(tmp_path: Path) -> None:
+    check_cache_meta(tmp_path / "meta.json", {"format_version": 1})

@@ -87,13 +87,17 @@ def test_inlier_ratio_per_pair() -> None:
     assert inlier_ratio(src, ref, target, radius=0.1, batch=batch).tolist() == [0.5, 0.5]
 
 
-def test_inlier_ratio_empty_pair_is_nan() -> None:
+def test_inlier_ratio_of_a_pair_without_correspondences_is_zero() -> None:
     src = torch.zeros(2, 3)
     target = torch.eye(4).repeat(3, 1, 1)
     ratios = inlier_ratio(src, src, target, radius=0.1, batch=torch.tensor([0, 0]))
-    assert ratios.shape == (3,)
-    assert ratios[0].item() == 1.0
-    assert torch.isnan(ratios[1]) and torch.isnan(ratios[2])
+    assert ratios.tolist() == [1.0, 0.0, 0.0]
+
+
+def test_inlier_ratio_keeps_the_dtype_of_the_points() -> None:
+    src = torch.zeros(2, 3, dtype=torch.float64)
+    target = torch.eye(4, dtype=torch.float64).unsqueeze(0)
+    assert inlier_ratio(src, src, target, radius=0.1, batch=torch.tensor([0, 0])).dtype == torch.float64
 
 
 def test_alignment_error_per_pair() -> None:

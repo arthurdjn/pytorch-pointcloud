@@ -22,6 +22,7 @@ from torch_pointcloud.datasets.modelnet import (
     load_modelnet_data,
     load_modelnet_normal_resampled_data,
 )
+from torch_pointcloud.utils.data import DataKeys
 
 ModelNet10NormalResampled = functools.partial(ModelNetNormalResampled, variant="10")
 ModelNet10NormalResampled.__name__ = "ModelNetNormalResampled"  # type: ignore[attr-defined]
@@ -454,6 +455,45 @@ def test_modelnet_dataset_cache_meta_mismatch_raises(
     assert dataset.classes == (classes_b,)
 
 
+@pytest.mark.parametrize(
+    "dataset_cls",
+    [
+        pytest.param(ModelNet10, id="modelnet10"),
+        pytest.param(ModelNet40, id="modelnet40"),
+        pytest.param(ModelNet10NormalResampled, id="modelnet10-normal-resampled"),
+        pytest.param(ModelNet40NormalResampled, id="modelnet40-normal-resampled"),
+    ],
+)
+def test_modelnet_dataset_unknown_class_raises(
+    datasets_dir_factory: Callable[..., Path],
+    dataset_cls: Type[ModelNetDataset],
+) -> None:
+    """An unknown class name raises before anything is processed, instead of building an empty cache."""
+    datasets_dir = datasets_dir_factory(f"{dataset_cls.__name__}/raw/**/*")
+
+    with pytest.raises(ValueError, match="Invalid class: 'Chair'"):
+        _ = dataset_cls(root=datasets_dir, classes=["chair", "Chair"], show_progress=False)
+    assert not (datasets_dir / dataset_cls.__name__ / "processed").exists()
+
+
+def test_modelnet10_interrupted_rebuild_is_rebuilt_under_the_requested_classes(
+    datasets_dir_factory: Callable[..., Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A forced rebuild interrupted over a cache of other classes is rebuilt by the next construction, not served."""
+    datasets_dir = datasets_dir_factory("ModelNet10/raw/**/*")
+    subset = ModelNet10(root=datasets_dir, classes="chair", show_progress=False)
+
+    with monkeypatch.context() as context:
+        context.setattr("torch_pointcloud.datasets.modelnet.load_modelnet_data", Mock(side_effect=KeyboardInterrupt))
+        with pytest.raises(KeyboardInterrupt):
+            _ = ModelNet10(root=datasets_dir, show_progress=False, force_process=True)
+
+    dataset = ModelNet10(root=datasets_dir, show_progress=False)
+    assert len(dataset) > len(subset)
+    labels = {int(dataset[index][DataKeys.LABEL]) for index in range(len(dataset))}
+    assert labels == set(range(len(dataset.classes)))
+
+
 def test_modelnet_dataset_force_download_implies_download(
     datasets_dir_factory: Callable[..., Path], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -880,10 +920,10 @@ def test_modelnet10_stamp_without_format_version_is_version_one(datasets_dir_fac
     assert len(legacy) == len(dataset)
 
 
-def test_modelnet10_interrupted_rebuild_leaves_no_stamp(
+def test_modelnet10_interrupted_rebuild_leaves_incomplete_stamp(
     datasets_dir_factory: Callable[..., Path], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The stamp is removed before the cache is rewritten, so a failed forced rebuild is never served as complete."""
+    """The stamp is marked incomplete before the cache is rewritten, so a failed forced rebuild is never served."""
     datasets_dir = datasets_dir_factory("ModelNet10/**/*")
     dataset = ModelNet10(root=datasets_dir, train=True, show_progress=False, force_process=True)
     meta_path = Path(dataset.processed_dir, "train.meta.json")
@@ -894,13 +934,13 @@ def test_modelnet10_interrupted_rebuild_leaves_no_stamp(
     monkeypatch.setattr(ModelNet10, "write_processed_files", interrupted)
     with pytest.raises(KeyboardInterrupt):
         ModelNet10(root=datasets_dir, train=True, show_progress=False, force_process=True)
-    assert not meta_path.exists()
+    assert json.loads(meta_path.read_text()) == {**dataset.cache_meta, "complete": False}
 
 
-def test_modelnet10_incomplete_cache_is_not_stamped(
+def test_modelnet10_incomplete_cache_is_stamped_incomplete(
     datasets_dir_factory: Callable[..., Path], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """`write_processed_files` returning False leaves the cache unstamped."""
+    """`write_processed_files` returning False leaves the stamp marked incomplete."""
     datasets_dir = datasets_dir_factory("ModelNet10/**/*")
     dataset = ModelNet10(root=datasets_dir, train=True, show_progress=False, force_process=True)
     meta_path = Path(dataset.processed_dir, "train.meta.json")
@@ -910,7 +950,7 @@ def test_modelnet10_incomplete_cache_is_not_stamped(
 
     monkeypatch.setattr(ModelNet10, "write_processed_files", incomplete)
     ModelNet10(root=datasets_dir, train=True, show_progress=False, force_process=True)
-    assert not meta_path.exists()
+    assert json.loads(meta_path.read_text()) == {**dataset.cache_meta, "complete": False}
 
 
 def test_modelnet_normal_resampled_process_stamps_cache_meta(datasets_dir_factory: Callable[..., Path]) -> None:
@@ -979,10 +1019,10 @@ def test_modelnet_normal_resampled_stamp_without_format_version_is_version_one(
     assert len(legacy) == len(dataset)
 
 
-def test_modelnet_normal_resampled_interrupted_rebuild_leaves_no_stamp(
+def test_modelnet_normal_resampled_interrupted_rebuild_leaves_incomplete_stamp(
     datasets_dir_factory: Callable[..., Path], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The stamp is removed before the cache is rewritten, so a failed forced rebuild is never served as complete."""
+    """The stamp is marked incomplete before the cache is rewritten, so a failed forced rebuild is never served."""
     datasets_dir = datasets_dir_factory("ModelNetNormalResampled/**/*")
     dataset = ModelNetNormalResampled(
         root=datasets_dir, variant="10", train=True, show_progress=False, force_process=True
@@ -997,13 +1037,13 @@ def test_modelnet_normal_resampled_interrupted_rebuild_leaves_no_stamp(
     monkeypatch.setattr(ModelNetNormalResampled, "write_processed_files", interrupted)
     with pytest.raises(KeyboardInterrupt):
         ModelNetNormalResampled(root=datasets_dir, variant="10", train=True, show_progress=False, force_process=True)
-    assert not meta_path.exists()
+    assert json.loads(meta_path.read_text()) == {**dataset.cache_meta, "complete": False}
 
 
-def test_modelnet_normal_resampled_incomplete_cache_is_not_stamped(
+def test_modelnet_normal_resampled_incomplete_cache_is_stamped_incomplete(
     datasets_dir_factory: Callable[..., Path], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """`write_processed_files` returning False leaves the cache unstamped."""
+    """`write_processed_files` returning False leaves the stamp marked incomplete."""
     datasets_dir = datasets_dir_factory("ModelNetNormalResampled/**/*")
     dataset = ModelNetNormalResampled(
         root=datasets_dir, variant="10", train=True, show_progress=False, force_process=True
@@ -1017,7 +1057,22 @@ def test_modelnet_normal_resampled_incomplete_cache_is_not_stamped(
 
     monkeypatch.setattr(ModelNetNormalResampled, "write_processed_files", incomplete)
     ModelNetNormalResampled(root=datasets_dir, variant="10", train=True, show_progress=False, force_process=True)
-    assert not meta_path.exists()
+    assert json.loads(meta_path.read_text()) == {**dataset.cache_meta, "complete": False}
+
+
+def test_modelnet_dataset_process_ignores_archive_metadata(datasets_dir_factory: Callable[..., Path]) -> None:
+    datasets_dir = datasets_dir_factory("ModelNet10/raw/**/*")
+    raw_dir = datasets_dir / "ModelNet10" / "raw"
+    mesh_paths = sorted(raw_dir.rglob("test/*.off"))
+    mesh_path = mesh_paths[0]
+    resource_fork = b"\x00\x05\x16\x07\x00\x02\x00\x00Mac OS X        "
+    macosx_path = raw_dir / "__MACOSX" / mesh_path.relative_to(raw_dir).parent / f"._{mesh_path.name}"
+    macosx_path.parent.mkdir(parents=True)
+    macosx_path.write_bytes(resource_fork)
+    mesh_path.with_name(f"._{mesh_path.name}").write_bytes(resource_fork)
+
+    dataset = ModelNet10(root=datasets_dir, train=False, show_progress=False)
+    assert len(dataset) == len(mesh_paths)
 
 
 def test_modelnet40_registration_pairs(datasets_dir_factory: Callable[..., Path]) -> None:
@@ -1049,6 +1104,40 @@ def test_modelnet40_registration_pairs(datasets_dir_factory: Callable[..., Path]
     assert not torch.equal(random_pairs[0]["transform"], random_pairs[0]["transform"])
 
 
+def test_modelnet40_registration_deterministic_pair_is_the_benchmark_pair(
+    datasets_dir_factory: Callable[..., Path],
+) -> None:
+    """Pair $i$ of the test set is drawn from a NumPy generator seeded with $i$, in the order of the protocol."""
+    from torch_pointcloud.datasets import ModelNet40Registration
+
+    datasets_dir = datasets_dir_factory("ModelNet40Hdf5/**/*")
+    sample = ModelNet40Registration(root=datasets_dir, train=False, show_progress=False)[0]
+    expected = torch.tensor(
+        [
+            [0.768934, -0.353615, 0.532633, 0.044883],
+            [0.592490, 0.707150, -0.385869, -0.076345],
+            [-0.240202, 0.612287, 0.753264, 0.145894],
+            [0.0, 0.0, 0.0, 1.0],
+        ]
+    )
+    assert sample["pos"].shape == (717, 3) and sample["ref_pos"].shape == (717, 3)
+    assert torch.allclose(sample["transform"], expected, atol=1e-6)
+    assert torch.allclose(sample["pos"][0], torch.tensor([0.732140, -0.032235, 0.451560]), atol=1e-6)
+    assert torch.allclose(sample["ref_pos"][0], torch.tensor([-0.741356, -0.601711, -0.030739]), atol=1e-6)
+
+
+def test_modelnet40_registration_views_and_arguments(datasets_dir_factory: Callable[..., Path]) -> None:
+    from torch_pointcloud.datasets import ModelNet40Registration
+
+    datasets_dir = datasets_dir_factory("ModelNet40Hdf5/**/*")
+    whole = ModelNet40Registration(root=datasets_dir, train=False, num_points=2048, show_progress=False)[0]
+    assert whole["pos"].shape == (1434, 3) and whole["ref_pos"].shape == (1434, 3)
+    with pytest.raises(ValueError, match="keep_ratio"):
+        ModelNet40Registration(root=datasets_dir, train=False, keep_ratio=0.0, show_progress=False)
+    with pytest.raises(ValueError, match="num_points"):
+        ModelNet40Registration(root=datasets_dir, train=False, num_points=0, show_progress=False)
+
+
 def test_modelnet40_registration_class_subsets(datasets_dir_factory: Callable[..., Path]) -> None:
     from torch_pointcloud.datasets import ModelNet40Registration
     from torch_pointcloud.datasets.modelnet import (
@@ -1068,7 +1157,7 @@ def test_modelnet40_registration_class_subsets(datasets_dir_factory: Callable[..
     assert all(label in MODELNET40_ASYMMETRIC_LABELS for label in (21, 3, 29, 25))
     assert seen.classes == tuple(MODELNET40_SEEN_CLASSES) and len(unseen.classes) == 20
     assert seen.classes[int(seen[0]["label"])] == MODELNET40_CLASSES[3]
-    with pytest.raises(ValueError, match="classes"):
+    with pytest.raises(ValueError, match="Invalid class: 'unicorn'"):
         ModelNet40Registration(root=datasets_dir, train=False, classes=["unicorn"], show_progress=False)
 
 

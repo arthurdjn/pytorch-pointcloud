@@ -3,7 +3,6 @@
 {{ paper("kitti-2012") }}
 """
 
-import json
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Literal, Optional, Tuple
 
@@ -16,7 +15,7 @@ from torch_pointcloud.utils.types import PathLike
 
 from .pointcloud import PointCloudDataset
 from .semantickitti import load_semantickitti_scan
-from .utils import download_url, extract_zip
+from .utils import atomic_path, download_url, extract_zip
 
 KITTIOdometrySplit = Literal["train", "val", "test"]
 
@@ -34,9 +33,10 @@ class KITTIOdometry(PointCloudDataset):
     by Huang, Gojcic, Usvyatsov, Wieser, Schindler, on the velodyne scans of
     [KITTI odometry](https://www.cvlibs.net/datasets/kitti/eval_odometry.php) by Geiger, Lenz, Urtasun.
 
-    Every sample pairs two scans of one sequence at least 10 m apart, with the rigid transform moving the source into
-    the reference frame: the GPS/IMU pose refined by ICP, as published in the GeoTransformer pair lists. The splits
-    are sequences `00-05` (1 358 pairs), `06-07` (180 pairs) and `08-10` (555 test pairs).
+    Every sample pairs two scans of one sequence about 10 m apart (the source is the last scan before the GPS distance
+    to the reference passes 10 m), with the rigid transform moving the source into the reference frame: the GPS/IMU
+    pose refined by ICP, as published in the GeoTransformer pair lists. The splits are sequences `00-05` (1 358
+    pairs), `06-07` (180 pairs) and `08-10` (555 test pairs).
 
     | Key         | Shape    | Dtype   | Description                                |
     | ----------- | -------- | ------- | ------------------------------------------ |
@@ -50,7 +50,8 @@ class KITTIOdometry(PointCloudDataset):
     The scans are read as released, about 120k points each; the benchmark protocol averages them in 30 cm voxels,
     which `Voxelize(size=0.3, pos_reduce="mean", origin="min")` on `pos` and `ref_pos` does. The velodyne scans
     (80 GB) are downloaded by hand from the KITTI website into `raw/sequences/<sequence>/velodyne/`, the layout the
-    SemanticKITTI release shares; `download=True` fetches the pair lists.
+    SemanticKITTI release shares; `download=True` fetches the pair lists. The scans and the pair lists are used
+    directly (no separate processed cache): `force_process` is accepted for contract parity and is a no-op.
 
     Args:
         root: Root directory where the dataset is stored.
@@ -58,7 +59,8 @@ class KITTIOdometry(PointCloudDataset):
         transform: A callable that transforms the data when retrieved from the dataset.
         download: Whether to download the missing pair lists.
         force_download: Whether to force the download of the pair lists.
-        force_process: Whether to force the processing of the pair lists.
+        force_process: Accepted for contract parity; the scans and the pair lists are used directly, so this is a
+            no-op.
         show_progress: Whether to show a progress bar during the download.
 
     Example:
@@ -97,7 +99,6 @@ class KITTIOdometry(PointCloudDataset):
         if download or force_download:
             self.download(force=force_download)
 
-        self.process(force=force_process, show_progress=show_progress)
         self.pairs = self.load_pairs()
 
     @property
@@ -113,6 +114,11 @@ class KITTIOdometry(PointCloudDataset):
     def metadata_dir(self) -> str:
         return Path(self.raw_dir, "metadata").as_posix()
 
+    @property
+    def pairs_file(self) -> str:
+        """Path to the raw pair list of the split."""
+        return Path(self.metadata_dir, f"{self.split}.pkl").as_posix()
+
     def scans_exist(self) -> bool:
         """Whether a sequence of the split has velodyne scans on disk; the pairs name the scans they need."""
         sequences_dir = Path(self.sequences_dir)
@@ -120,16 +126,11 @@ class KITTIOdometry(PointCloudDataset):
 
     @override
     def raw_files_exist(self) -> bool:
-        return self.scans_exist() and Path(self.metadata_dir, f"{self.split}.pkl").exists()
-
-    @property
-    @override
-    def cache_meta_paths(self) -> List[str]:
-        return [Path(self.processed_dir, "pairs", f"{self.split}.meta.json").as_posix()]
+        return self.scans_exist() and Path(self.pairs_file).exists()
 
     @override
     def processed_files_exist(self) -> bool:
-        return Path(self.processed_dir, "pairs", f"{self.split}.json").exists()
+        return self.raw_files_exist()
 
     def download(self, force: bool = False) -> None:
         if self.raw_files_exist() and not force:
@@ -137,16 +138,17 @@ class KITTIOdometry(PointCloudDataset):
 
         raw_dir = Path(self.raw_dir)
         raw_dir.mkdir(parents=True, exist_ok=True)
-        if force or not Path(self.metadata_dir).is_dir():
+        if force or not Path(self.pairs_file).exists():
             archive = Path(raw_dir, "metadata.zip")
             download_url(self.metadata_url, archive, show_progress=self.show_progress, overwrite=True)
-            extract_zip(
-                archive,
-                self.metadata_dir,
-                relative_to=self.metadata_prefix,
-                show_progress=self.show_progress,
-                prefix=self.metadata_prefix,
-            )
+            with atomic_path(self.metadata_dir) as tmp_dir:
+                extract_zip(
+                    archive,
+                    tmp_dir,
+                    relative_to=self.metadata_prefix,
+                    show_progress=self.show_progress,
+                    prefix=self.metadata_prefix,
+                )
             archive.unlink()
 
         if not self.scans_exist():
@@ -156,7 +158,8 @@ class KITTIOdometry(PointCloudDataset):
                 f"tree under {self.raw_dir!r}."
             )
 
-    def write_processed_files(self, num_workers: Optional[int] = None, show_progress: bool = True) -> bool:
+    def load_pairs(self) -> List[Dict[str, Any]]:
+        """The pairs of the split, read from the GeoTransformer pair list."""
         if not self.raw_files_exist():
             raise RuntimeError(
                 f"Dataset not found at {self.raw_dir!r}. Pass `download=True` for the pair lists, and download the "
@@ -164,7 +167,17 @@ class KITTIOdometry(PointCloudDataset):
                 f"{self.raw_dir!r}."
             )
 
-        pairs = self.read_pairs_pickle()
+        pairs = []
+        for record in load_pickle(self.pairs_file):
+            pairs.append(
+                {
+                    "sequence": f"{int(record['seq_id']):02d}",
+                    "ref_frame": int(record["frame0"]),
+                    "src_frame": int(record["frame1"]),
+                    "transform": record["transform"].tolist(),
+                }
+            )
+
         missing = sorted(
             {
                 pair["sequence"]
@@ -179,32 +192,7 @@ class KITTIOdometry(PointCloudDataset):
                 f"odometry velodyne laser data from {self.data_url!r} and extract its `sequences/` tree under "
                 f"{self.raw_dir!r}."
             )
-
-        pairs_dir = Path(self.processed_dir, "pairs")
-        pairs_dir.mkdir(parents=True, exist_ok=True)
-        tmp_path = pairs_dir / f"{self.split}.json.tmp"
-        tmp_path.write_text(json.dumps(pairs))
-        tmp_path.replace(pairs_dir / f"{self.split}.json")
-        return True
-
-    def read_pairs_pickle(self) -> List[Dict[str, Any]]:
-        """The pairs of the split, read from the GeoTransformer pair list."""
-        records = load_pickle(Path(self.metadata_dir, f"{self.split}.pkl"))
-
-        pairs = []
-        for record in records:
-            pairs.append(
-                {
-                    "sequence": f"{int(record['seq_id']):02d}",
-                    "ref_frame": int(record["frame0"]),
-                    "src_frame": int(record["frame1"]),
-                    "transform": record["transform"].tolist(),
-                }
-            )
         return pairs
-
-    def load_pairs(self) -> List[Dict[str, Any]]:
-        return json.loads(Path(self.processed_dir, "pairs", f"{self.split}.json").read_text())
 
     def scan_path(self, sequence: str, frame: int) -> Path:
         """Path of the velodyne scan `frame` of `sequence`."""

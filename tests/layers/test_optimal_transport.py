@@ -40,3 +40,18 @@ def test_log_optimal_transport_keeps_the_half_precision_dtype(dtype: torch.dtype
     out = ot(scores.to(dtype), col_masks=col_masks)
     assert out.dtype == dtype
     assert torch.allclose(out.float().exp(), ot(scores, col_masks=col_masks).exp(), atol=1e-2)
+
+
+def test_log_optimal_transport_ignores_an_element_without_valid_entries() -> None:
+    torch.manual_seed(0)
+    ot = LogOptimalTransport(num_iterations=20)
+    scores = torch.randn(3, 5, 6, requires_grad=True)
+    row_masks = torch.tensor([[True] * 5, [False] * 5, [True] * 5])
+    col_masks = torch.tensor([[True] * 6, [False] * 6, [True] * 6])
+    out = ot(scores, row_masks, col_masks)
+    assert torch.isfinite(out).all()
+    assert torch.equal(out[[0, 2]], ot(scores[[0, 2]]))
+    assert torch.all(out[1].exp() == 0)
+    out[[0, 2]].exp().sum().backward()
+    assert scores.grad is not None and ot.alpha.grad is not None
+    assert torch.isfinite(scores.grad).all() and torch.isfinite(ot.alpha.grad)

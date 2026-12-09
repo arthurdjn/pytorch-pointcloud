@@ -6,12 +6,7 @@ import torch
 from torch import Tensor
 from torch_geometric.utils import scatter
 
-from torch_pointcloud.layers.kpconv_blocks import (
-    KPConv,
-    KPConvBlock,
-    KPResidualBlock,
-    create_kernel_points,
-)
+from torch_pointcloud.layers.kpconv_blocks import KPConv, KPConvBlock, KPResidualBlock, create_kernel_points
 from torch_pointcloud.layers.norms import GroupNorm
 
 
@@ -271,3 +266,16 @@ def test_strided_kp_residual_block_shortcut(
     out = block(-torch.ones(len(pos), 16), (pos, query_pos), edge_index, (batch, query_batch))
     assert out.shape == (len(query_pos), 16)
     assert torch.allclose(out, torch.full_like(out, expected))
+
+
+def test_create_kernel_points_with_a_read_only_cache_warns(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    cache_dir = tmp_path / "cache"
+    cache_dir.mkdir(mode=0o555)
+    monkeypatch.setattr("torch_pointcloud.layers.kpconv_blocks.CACHE_DIR", cache_dir)
+
+    with pytest.warns(UserWarning, match="Could not cache the kernel points"):
+        kernel_points = create_kernel_points(radius=0.1, num_points=15)
+
+    assert kernel_points.shape == (15, 3)
+    assert float(kernel_points.norm(dim=-1).max()) < 0.2
+    assert not list(cache_dir.iterdir())

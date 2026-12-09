@@ -5,7 +5,6 @@ from typing import TYPE_CHECKING, Any, Dict
 
 import torch
 from torch import Tensor, nn
-from torch_geometric.utils import to_dense_batch
 
 from torch_pointcloud.ops.geometry import transform_points
 from torch_pointcloud.ops.registration import pairwise_squared_distance
@@ -43,6 +42,23 @@ class GeoTransformerLoss(nn.Module):
         positive_overlap: Minimum ground-truth patch overlap of a positive superpoint pair.
         weight_coarse: Weight of the coarse matching loss.
         weight_fine: Weight of the fine matching loss.
+
+    Example:
+        ```python
+        import torch
+        from torch_pointcloud.losses import GeoTransformerLoss
+        from torch_pointcloud.models import create_model
+        from torch_pointcloud.utils.data import DataKeys
+
+        model = create_model("geotransformer.3dmatch.zheng-qin", task="registration").train()
+        criterion = GeoTransformerLoss(positive_radius=0.05)
+        pos = torch.rand(5000, 3)
+        batch = torch.zeros(5000, dtype=torch.long)
+        data = {DataKeys.TRANSFORM: torch.eye(4).unsqueeze(0)}
+        output = model(None, pos, batch, None, pos, batch, transform=data[DataKeys.TRANSFORM])
+        losses = criterion(output, data)
+        losses["loss"].backward()
+        ```
     """
 
     def __init__(
@@ -69,29 +85,34 @@ class GeoTransformerLoss(nn.Module):
         self.weight_fine = weight_fine
 
     def coarse_loss(self, output: "GeoTransformerOutput") -> Tensor:
+        gt_batch = output["gt_node_corr_batch"]
         batch_size = int(output["ref_batch_c"].max()) + 1
-        ref_feats, ref_valid = to_dense_batch(output["ref_feats_c"], output["ref_batch_c"], batch_size=batch_size)
-        src_feats, src_valid = to_dense_batch(output["src_feats_c"], output["src_batch_c"], batch_size=batch_size)
-        valid = ref_valid.unsqueeze(2) & src_valid.unsqueeze(1)  # (B, M_r, M_s)
-        gt_indices = output["gt_node_corr_indices"]
+        losses = []
+        for b in range(batch_size):
+            ref_feats = output["ref_feats_c"][output["ref_batch_c"] == b]
+            src_feats = output["src_feats_c"][output["src_batch_c"] == b]
+            gt_indices = output["gt_node_corr_indices"][gt_batch == b]
+            gt_overlaps = output["gt_node_corr_overlaps"][gt_batch == b]
 
-        distances = torch.sqrt(pairwise_squared_distance(ref_feats, src_feats, normalized=True))
-        overlaps = torch.zeros_like(distances)
-        overlaps[output["gt_node_corr_batch"], gt_indices[:, 1], gt_indices[:, 0]] = output["gt_node_corr_overlaps"]
-        positive_mask = overlaps > self.positive_overlap
-        losses = weighted_circle_loss(
-            distances,
-            positive_mask,
-            overlaps == 0,
-            torch.sqrt(overlaps * positive_mask.float()),
-            self.positive_margin,
-            self.negative_margin,
-            self.positive_optimal,
-            self.negative_optimal,
-            self.log_scale,
-            mask=valid,
-        )
-        return losses.mean()
+            squared_distances = pairwise_squared_distance(ref_feats, src_feats, normalized=True)
+            distances = torch.sqrt(squared_distances.clamp(min=1e-12))  # the square root has no gradient at 0
+            overlaps = torch.zeros_like(distances)
+            overlaps[gt_indices[:, 1], gt_indices[:, 0]] = gt_overlaps
+            positive_mask = overlaps > self.positive_overlap
+            losses.append(
+                weighted_circle_loss(
+                    distances,
+                    positive_mask,
+                    overlaps == 0,
+                    torch.sqrt(overlaps * positive_mask.float()),
+                    self.positive_margin,
+                    self.negative_margin,
+                    self.positive_optimal,
+                    self.negative_optimal,
+                    self.log_scale,
+                )
+            )
+        return torch.stack(losses).mean()
 
     def fine_loss(self, output: "GeoTransformerOutput", transform: Tensor) -> Tensor:
         src_points = transform_points(output["src_patch_points"], transform[output["node_corr_batch"]])

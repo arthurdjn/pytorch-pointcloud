@@ -25,6 +25,11 @@ def rotation_error(transform: Tensor, target: Tensor) -> Tensor:
     Returns:
         The errors in degrees, shape $(\ldots)$.
 
+    Shape:
+        - transform: $(\ldots, 4, 4)$
+        - target: $(\ldots, 4, 4)$
+        - output: $(\ldots)$
+
     Example:
         ```pycon
         >>> import torch
@@ -48,6 +53,11 @@ def translation_error(transform: Tensor, target: Tensor) -> Tensor:
 
     Returns:
         The errors, shape $(\ldots)$.
+
+    Shape:
+        - transform: $(\ldots, 4, 4)$
+        - target: $(\ldots, 4, 4)$
+        - output: $(\ldots)$
 
     Example:
         ```pycon
@@ -79,6 +89,12 @@ def root_mean_square_alignment_error(transform: Tensor, target: Tensor, informat
 
     Returns:
         The RMSE of each pair, shape $(\ldots)$.
+
+    Shape:
+        - transform: $(\ldots, 4, 4)$
+        - target: $(\ldots, 4, 4)$
+        - information: $(\ldots, 6, 6)$
+        - output: $(\ldots)$
 
     Example:
         ```pycon
@@ -115,7 +131,14 @@ def inlier_ratio(
         batch: Per-correspondence pair index, shape $(K,)$.
 
     Returns:
-        The inlier ratio of each pair, shape $(B,)$, `nan` for a pair without correspondences.
+        The inlier ratio of each pair, shape $(B,)$, 0 for a pair without correspondences.
+
+    Shape:
+        - src_points: $(K, 3)$
+        - ref_points: $(K, 3)$
+        - target: $(B, 4, 4)$
+        - batch: $(K,)$
+        - output: $(B,)$
 
     Example:
         ```pycon
@@ -130,9 +153,8 @@ def inlier_ratio(
     """
     batch_size = target.size(0)
     aligned = transform_points(src_points.unsqueeze(1), target[batch]).squeeze(1)
-    inliers = (torch.linalg.norm(ref_points - aligned, dim=-1) < radius).float()
-    counts = torch.bincount(batch, minlength=batch_size).float()
-    return scatter(inliers, batch, dim=0, dim_size=batch_size, reduce="sum") / counts
+    inliers = (torch.linalg.norm(ref_points - aligned, dim=-1) < radius).to(aligned.dtype)
+    return scatter(inliers, batch, dim=0, dim_size=batch_size, reduce="mean")
 
 
 def alignment_error(
@@ -152,6 +174,13 @@ def alignment_error(
 
     Returns:
         The mean displacement of each pair, shape $(B,)$.
+
+    Shape:
+        - src_points: $(N, 3)$
+        - transform: $(B, 4, 4)$
+        - target: $(B, 4, 4)$
+        - batch: $(N,)$
+        - output: $(B,)$
 
     Example:
         ```pycon
@@ -181,6 +210,10 @@ def feature_matching_recall(inlier_ratios: Tensor, threshold: float) -> float:
     Returns:
         The feature matching recall (FMR), in $[0, 1]$.
 
+    Shape:
+        - inlier_ratios: $(P,)$
+        - output: scalar
+
     Example:
         ```pycon
         >>> import torch
@@ -202,6 +235,10 @@ def registration_recall(errors: Tensor, threshold: float) -> float:
 
     Returns:
         The registration recall (RR), in $[0, 1]$.
+
+    Shape:
+        - errors: $(P,)$
+        - output: scalar
 
     Example:
         ```pycon

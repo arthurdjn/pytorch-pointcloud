@@ -1,5 +1,6 @@
 """The `create_model` factory, `register_model` and `deprecated_model` decorators, and pretrained weight registry."""
 
+import copy
 import difflib
 import fnmatch
 import warnings
@@ -71,7 +72,7 @@ class DeprecatedModelDict(TypedDict):
     Attributes:
         name: The former registry name.
         deprecated_in: Release that renamed the model (e.g. `0.0.17`).
-        removed_in: Release that drops the former name, or `None` when it is not scheduled.
+        removed_in: Release planned to drop the former name, or `None`. The warning does not name it.
         message: Sentence appended to the warning the former name raises, or `None`.
     """
 
@@ -287,13 +288,14 @@ def deprecated_model(
     """Keep a renamed model reachable under its former `name`, placed above its `register_model` decorator.
 
     `create_model` and `model_info` resolve `name` to the registered name under its task with a `FutureWarning` that
-    names both releases. `list_models` never lists former names, and a model of the same name registered under
-    another task is not affected. Stack one decorator per former name, and delete it in the `removed_in` release.
+    names the release of the rename and says the former name will be removed in a future release. `list_models` never
+    lists former names, and a model of the same name registered under another task is not affected. Stack one
+    decorator per former name.
 
     Args:
         name: Former registry name of the entry, under the task it is registered for.
         deprecated_in: Release that renamed the model (e.g. `0.0.17`).
-        removed_in: Release that drops the former name, named in the warning; `None` leaves it unscheduled.
+        removed_in: Release planned to drop the former name, or `None`. The warning does not name it.
         message: Sentence appended to the warning, e.g. what else changed with the rename.
 
     Returns:
@@ -305,13 +307,13 @@ def deprecated_model(
             belongs above `register_model`), or if `name` is the registered name itself, a registered model of its
             task or already a former name under its task.
 
-    Renaming a registered model while keeping its former name loadable for one release:
+    Renaming a registered model while keeping its former name loadable:
 
     ```python
     from torch_pointcloud.models import PointNetClassification, deprecated_model, register_model
 
 
-    @deprecated_model("pointnet.scanobjectnn", deprecated_in="0.0.17", removed_in="0.0.18")
+    @deprecated_model("pointnet.scanobjectnn", deprecated_in="0.0.17")
     @register_model("pointnet-base.scanobjectnn", task="classification", hparams=dict(in_channels=0, num_classes=15))
     def pointnet_base(**hparams):
         return PointNetClassification(**hparams)
@@ -511,7 +513,7 @@ def _resolve_entry(name: str, task: Optional[Task]) -> Tuple[str, Task, ModelDic
         suffix = f" {deprecation['message']}" if deprecation["message"] else ""
         warnings.warn(
             f"Model {name!r} was renamed to {new!r} in {deprecation['deprecated_in']}; the former name will be "
-            f"removed in {deprecation['removed_in'] or 'a future release'}.{suffix}",
+            f"removed in a future release.{suffix}",
             FutureWarning,
             stacklevel=3,
         )
@@ -546,7 +548,8 @@ def model_info(name: str, task: Optional[Task] = None) -> ModelInfoDict:
         task: Registry the model belongs to; optional when `name` is registered under a single task.
 
     Returns:
-        The entry as a `ModelInfoDict`, with the registered `hparams`.
+        The entry as a `ModelInfoDict`, with the registered `hparams`. Its `weights`, `transform` and `hparams` are
+        copies: changing them leaves the registry as it is.
 
     Raises:
         ValueError: If `task` or `name` is unknown, or if `task` is omitted for a name registered under several tasks.
@@ -563,10 +566,10 @@ def model_info(name: str, task: Optional[Task] = None) -> ModelInfoDict:
     return {
         "name": name,
         "task": task,
-        "weights": entry["weights"],
-        "transform": entry["transform"],
+        "weights": copy.deepcopy(entry["weights"]),
+        "transform": copy.deepcopy(entry["transform"]),
         "input_keys": entry["input_keys"],
-        "hparams": dict(entry["hparams"]),
+        "hparams": copy.deepcopy(entry["hparams"]),
         "deprecated_names": entry["deprecated_names"],
     }
 
@@ -764,7 +767,8 @@ def create_model(
 
     Registered weights load into the registered configuration, then an overridden `num_classes` rebuilds the head
     at its fresh initialization (`0` drops it). Other overrides (e.g. `in_channels`) keep the matching weights, and
-    the keys whose shape changed keep their initialization. Model keys missing from the checkpoint raise.
+    the keys whose shape changed keep their initialization. Without an override, a key whose shape differs from the
+    model's is skipped with a warning. Model keys missing from the checkpoint raise.
 
     Args:
         name: Registered model name (see `list_models`).
@@ -791,6 +795,8 @@ def create_model(
             requirement; the original error is chained.
         FileNotFoundError: If the checkpoint file does not exist, or if the registered weights are absent from
             the models cache and cannot be downloaded.
+        RuntimeError: If a registered weight file of the models cache cannot be read; the message names the file to
+            delete.
 
     Building a registered model, overriding its registered hparams, and inspecting its registry entry:
 
@@ -813,6 +819,9 @@ def create_model(
     # Registered weights load into the registered head; an overridden `num_classes` rebuilds it afterwards.
     rebuild_head = pretrained and task not in ("detection", "pretraining", "registration") and "num_classes" in kwargs
     overrides = {key: value for key, value in kwargs.items() if key != "num_classes"} if rebuild_head else kwargs
+    # A checkpoint is expected to differ from the model where the caller changed a registered hparam (or
+    # gave one the entry leaves open, such as `in_channels`): those shape mismatches load quietly.
+    overridden = any(key not in entry["hparams"] or entry["hparams"][key] != value for key, value in overrides.items())
     try:
         model = entry["fn"](**{**entry["hparams"], **overrides})
     except ImportError as err:
@@ -848,7 +857,16 @@ def create_model(
         state_dict: Dict[str, Any] = {}
         for url in urls:
             local_path = resolve_weights(name, url)
-            file_state_dict = read_state_dict(local_path)
+            try:
+                file_state_dict = read_state_dict(local_path)
+            except ValueError:
+                raise
+            except Exception as err:
+                raise RuntimeError(
+                    f"Could not read the weights of {name!r} cached at {local_path.as_posix()} "
+                    f"({type(err).__name__}: {err}). If the file is corrupt or incomplete, delete it and create the "
+                    "model again."
+                ) from err
             duplicates = sorted(key for key in file_state_dict if key in state_dict)
             if duplicates:
                 warnings.warn(
@@ -859,7 +877,7 @@ def create_model(
         if "pretrained_filter_fn" in weights:
             state_dict = weights["pretrained_filter_fn"](state_dict, model)
 
-        load_state_dict(model, state_dict, source=", ".join(urls))
+        load_state_dict(model, state_dict, source=", ".join(urls), allow_weights_mismatch=overridden)
         if rebuild_head and model.num_classes != kwargs["num_classes"]:
             model.reset_classifier(kwargs["num_classes"])
     elif checkpoint_path is not None:
@@ -867,16 +885,16 @@ def create_model(
         if not path.exists():
             raise FileNotFoundError(f"Checkpoint not found at {path.as_posix()}.")
 
-        load_state_dict(model, read_state_dict(path), source=path.as_posix())
+        load_state_dict(model, read_state_dict(path), source=path.as_posix(), allow_weights_mismatch=overridden)
 
     if return_info:
         info: ModelInfoDict = {
             "name": name,
             "task": task,
-            "weights": entry["weights"],
-            "transform": entry["transform"],
+            "weights": copy.deepcopy(entry["weights"]),
+            "transform": copy.deepcopy(entry["transform"]),
             "input_keys": entry["input_keys"],
-            "hparams": hparams,
+            "hparams": copy.deepcopy(hparams),
             "deprecated_names": entry["deprecated_names"],
         }
         return model, info

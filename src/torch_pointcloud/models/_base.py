@@ -5,6 +5,7 @@ from abc import ABCMeta, abstractmethod
 from typing import Any
 
 import torch.nn as nn
+from torch import Tensor
 
 
 class PretrainingModel(nn.Module, metaclass=ABCMeta):
@@ -211,6 +212,18 @@ class PartSegmentationModel(nn.Module, metaclass=ABCMeta):
         self.num_classes = num_classes
         self.num_categories = num_categories
 
+    def check_category(self, category: Tensor) -> None:
+        r"""Check that `category` is a one-hot $(B, \text{num\_categories})$ rather than category indices.
+
+        Raises:
+            ValueError: If `category` is not two-dimensional, or if its width is not `num_categories`.
+        """
+        if category.dim() != 2 or category.size(1) != self.num_categories:
+            raise ValueError(
+                f"`category` must be one-hot of shape (B, {self.num_categories}), got shape "
+                f"{tuple(category.shape)}; pass `F.one_hot(category, num_categories).float()` for category indices."
+            )
+
     @property
     @abstractmethod
     def num_features(self) -> int:
@@ -382,12 +395,11 @@ class RegistrationModel(nn.Module, metaclass=ABCMeta):
     def forward(self, *args: Any, **kwargs: Any) -> Any:
         r"""Run the model on a batch of point cloud pairs and return its raw matching output.
 
-        Canonical signature: `forward(x, pos, batch, ref_x, ref_pos, ref_batch, transform=None)` with the source
-        cloud as features `x` $(N, C)$ (or `None`), positions `pos` $(N, 3)$ and batch index `batch` $(N,)$, the
-        reference cloud as `ref_x` $(M, C)$ (or `None`), `ref_pos` $(M, 3)$ and `ref_batch` $(M,)$, and the
-        ground-truth `transform` $(B, 4, 4)$ of every pair, which training needs to build the matching targets.
-        The registered `input_keys` name the six inference inputs; the training loop passes `transform` by keyword.
-        Returns the output dict consumed by the training criterion and by `decode`.
+        Canonical signature: `forward(x, pos, batch, ref_x, ref_pos, ref_batch)` with the source cloud as features
+        `x` $(N, C)$ (or `None`), positions `pos` $(N, 3)$ and batch index `batch` $(N,)$, and the reference cloud
+        as `ref_x` $(M, C)$ (or `None`), `ref_pos` $(M, 3)$ and `ref_batch` $(M,)$: the six registered
+        `input_keys`. A model that builds its matching targets in the forward takes the ground-truth `transform`
+        $(B, 4, 4)$ as an extra keyword. Returns the output dict consumed by the training criterion and by `decode`.
         """
 
     @abstractmethod
@@ -402,14 +414,15 @@ class RegistrationModel(nn.Module, metaclass=ABCMeta):
     def forward_head(self, *args: Any, **kwargs: Any) -> Any:
         r"""Match the backbone features of the two clouds.
 
-        Canonical signature: `forward_head(*features, transform=None)`, taking what `forward_features` returns and
-        the optional ground-truth transform of `forward`, and returning the same output as `forward`.
+        Canonical signature: `forward_head(*features)`, taking what `forward_features` returns, with the extra
+        keywords of `forward`, and returning the same output as `forward`.
         """
 
     @abstractmethod
     def decode(self, *args: Any, **kwargs: Any) -> Any:
         r"""Estimate the rigid transform of every pair from the raw `forward` output.
 
-        Canonical signature: `decode(output)`, returning a `Registration3D` with `transform` $(B, 4, 4)$ and the
-        packed correspondences `src_points` $(K, 3)$, `ref_points` $(K, 3)$, `scores` $(K,)$ and `batch` $(K,)$.
+        Canonical signature: `decode(output)`, returning a `Registration3D` with `transform` $(B, 4, 4)$ and, for a
+        model that matches points, the packed correspondences `src_points` $(K, 3)$, `ref_points` $(K, 3)$,
+        `scores` $(K,)$ and `batch` $(K,)$.
         """

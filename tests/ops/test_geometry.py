@@ -16,6 +16,7 @@ from torch_pointcloud.ops.geometry import (
     rotation_matrix_to_quaternion,
     spherical_points_gradient,
     spherical_points_lloyd,
+    transform_points,
 )
 
 
@@ -459,3 +460,24 @@ def test_cartesian_to_cylindrical_round_trip() -> None:
     restored = torch.stack([rho * torch.cos(phi), rho * torch.sin(phi), z], dim=1)
     assert torch.allclose(restored, pos, atol=1e-5)
     assert (phi >= -math.pi).all() and (phi <= math.pi).all()
+
+
+def test_transform_points_broadcasts_one_transform_over_patches() -> None:
+    torch.manual_seed(0)
+    points = torch.rand(4, 5, 3)
+    transform = torch.eye(4)
+    transform[:3, :3] = torch.linalg.qr(torch.randn(3, 3)).Q
+    transform[:3, 3] = torch.tensor([0.5, -0.2, 0.1])
+    moved = transform_points(points, transform)
+    assert moved.shape == (4, 5, 3)
+    assert torch.allclose(moved, points @ transform[:3, :3].T + transform[:3, 3], atol=1e-6)
+
+
+def test_transform_points_applies_a_batch_of_transforms() -> None:
+    torch.manual_seed(0)
+    points = torch.rand(2, 6, 3)
+    offsets = torch.tensor([[1.0, 0.0, 0.0], [0.0, 2.0, 0.0]])
+    transforms = torch.eye(4).repeat(2, 1, 1)
+    transforms[:, :3, 3] = offsets
+    moved = transform_points(points, transforms)
+    assert torch.allclose(moved, points + offsets.unsqueeze(1))
