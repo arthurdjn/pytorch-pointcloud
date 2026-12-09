@@ -100,3 +100,24 @@ def test_spformer_unet_encoder_decoder_roundtrip(
     out = decoder(bottleneck, skips)
     assert len(skips) == len(CHANNELS) - 1
     assert out.features.shape[1] == CHANNELS[0]
+
+
+def test_spformer_unet_encoder_without_a_stem_convolves_the_input_features(
+    data: Dict[str, Tensor],
+    spconv_to_device: Callable[[nn.Module, str], None],
+) -> None:
+    encoder = SPFormerUNetEncoder(CHANNELS[0], CHANNELS, DEPTHS, stem_kernel_size=None, spatial_padding=64)
+    spconv_to_device(encoder, "cpu")
+    x = torch.randn(data["x"].size(0), CHANNELS[0])
+
+    bottleneck, skips = encoder(x, data["pos_grid"], data["batch"], return_intermediates=True)
+
+    assert isinstance(encoder.stem, nn.Identity)
+    assert not any(name.startswith("stem") for name in encoder.state_dict())
+    assert bottleneck.features.shape[1] == CHANNELS[-1]
+    assert skips[0]["x"].shape == (x.size(0), CHANNELS[0])
+
+
+def test_spformer_unet_encoder_without_a_stem_rejects_another_input_width() -> None:
+    with pytest.raises(ValueError, match="Without a stem"):
+        SPFormerUNetEncoder(6, CHANNELS, DEPTHS, stem_kernel_size=None)
