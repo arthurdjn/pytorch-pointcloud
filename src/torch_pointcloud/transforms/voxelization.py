@@ -512,8 +512,11 @@ def _grid_cells(pos: Tensor, size: float, origin: VoxelOrigin) -> Tensor:
     # Rounded in float, the start can land above the minimum, which then lies in the cell below.
     start = torch.where(grid_start > lowest, grid_start - step, grid_start)
     cells = torch.floor((pos - start) / step).long()
-    # A cell index never decreases with the position: the cell of the minimum is the lowest occupied one.
-    cells -= torch.floor((lowest - start) / step).long()
+    # A cell index never decreases with the position: the cell of the minimum is the lowest occupied one. It is above
+    # zero only when the start, rounded in float, lies a whole cell below the minimum.
+    lowest_cell = torch.floor((lowest - start) / step).long()
+    if lowest_cell.any():
+        cells -= lowest_cell
     return cells
 
 
@@ -527,8 +530,9 @@ def _voxel_cluster(cells: Tensor, method: VoxelMethod) -> Tensor:
     else:
         # Linear index of the cell, the first axis varying fastest.
         extent = cells.max(dim=0).values + 1
-        radix = torch.cat([extent.new_ones(1), extent[:-1].cumprod(0)])
-        key = (cells * radix).sum(dim=1)
+        key = cells[:, 0] if cells.shape[1] > 0 else cells.new_zeros(cells.shape[0])
+        for axis, radix in enumerate(extent[:-1].cumprod(0), start=1):
+            key = torch.addcmul(key, cells[:, axis], radix)
     return torch.unique(key, return_inverse=True)[1]
 
 
