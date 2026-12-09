@@ -1028,6 +1028,10 @@ def test_pretrained_registration_3dmatch(
 
     Predator's `decode` draws its sample points and RANSAC hypotheses at random, so its snapshot stops at `forward`;
     RegTR's weighted Procrustes is deterministic and its transform is part of the snapshot.
+
+    The fixture rooms lie on a 2.5 cm lattice, where many neighbors are equidistant and the last bit of a subsampled
+    point, which CUDA does not reproduce from one run to the next, picks the neighborhoods. A seeded millimetre of
+    noise on the pair breaks the ties.
     """
     if not _PYG_LIB_AVAILABLE:
         pytest.skip("pyg-lib is not installed")
@@ -1036,9 +1040,18 @@ def test_pretrained_registration_3dmatch(
     model = create_model(model_name, task="registration", pretrained=True).to(DEVICE).eval()
     dataset = dataset_factory("threedmatch")
     data = collate([dataset[0]], cat_keys=["ref_pos"], stack_keys=["transform"])
-    data = {k: v.to(DEVICE) if hasattr(v, "to") else v for k, v in data.items()}
+    generator = torch.Generator().manual_seed(0)
+    pos = data["pos"] + 1e-3 * torch.randn(data["pos"].shape, generator=generator)
+    ref_pos = data["ref_pos"] + 1e-3 * torch.randn(data["ref_pos"].shape, generator=generator)
     with torch.no_grad():
-        out = model(None, data["pos"], data["batch"], None, data["ref_pos"], data["batch_ref_pos"])
+        out = model(
+            None,
+            pos.to(DEVICE),
+            data["batch"].to(DEVICE),
+            None,
+            ref_pos.to(DEVICE),
+            data["batch_ref_pos"].to(DEVICE),
+        )
     _check_output(_registration_snapshot(model, out), model_name, force_regen, models_dir)
 
 
