@@ -133,6 +133,22 @@ def test_rotation_angle(degrees: float) -> None:
     assert rotation_angle(rotation, rotation).item() == pytest.approx(0.0, abs=1e-3)
 
 
+@pytest.mark.parametrize("degrees", [0.0, 0.01, 0.24, 179.99])
+def test_rotation_angle_is_accurate_in_single_precision(degrees: float) -> None:
+    torch.manual_seed(0)
+    base = torch.linalg.qr(torch.randn(64, 3, 3, dtype=torch.float64)).Q
+    moved = base @ _rotation("z", degrees).double()
+    angles = rotation_angle(base.float(), moved.float())
+    assert angles.dtype == torch.float32
+    assert (angles - degrees).abs().max().item() < 1e-4
+
+
+def test_rotation_angle_has_a_finite_gradient_at_the_identity() -> None:
+    rotation = torch.eye(3, requires_grad=True)
+    rotation_angle(rotation, torch.eye(3)).backward()
+    assert rotation.grad is not None and torch.isfinite(rotation.grad).all()
+
+
 def test_point_to_node_partition_pads_to_point_limit_with_few_points() -> None:
     points = torch.tensor([[0.0, 0, 0], [5.0, 0, 0]])
     nodes = torch.tensor([[0.0, 0, 0], [5.0, 0, 0]])
@@ -153,6 +169,31 @@ def test_mutual_topk_correspondences_keeps_mutual_entries_above_threshold() -> N
     masked = mutual_topk_correspondences(scores, k=2, threshold=0.05, col_mask=torch.tensor([[False, True, True]]))
     assert not masked[0, :, 0].any() and masked[0, 2, 1]
     assert mutual_topk_correspondences(scores, k=10, threshold=0.0).shape == (1, 3, 3)
+
+
+def test_mutual_topk_correspondences_ranks_the_valid_entries_only() -> None:
+    scores = torch.tensor([[[0.9, 0.5, 0.0], [0.8, 0.0, 0.0], [0.0, 0.3, 0.6]]])
+    # Without column 0, row 0 is matched through its second best entry.
+    masked = mutual_topk_correspondences(scores, k=1, threshold=0.05, col_mask=torch.tensor([[False, True, True]]))
+    assert masked.tolist() == [[[False, True, False], [False, False, False], [False, False, True]]]
+
+
+@pytest.mark.parametrize("threshold", [-1.0, -3.0])
+def test_mutual_topk_correspondences_ranks_log_scores(threshold: float) -> None:
+    scores = torch.tensor([[[0.9, 0.5, 0.01], [0.8, 0.2, 0.01], [0.01, 0.3, 0.6]]]).log()
+    selected = mutual_topk_correspondences(scores, k=1, threshold=threshold)
+    assert selected.tolist() == [[[True, False, False], [False, False, False], [False, False, True]]]
+
+
+def test_weighted_procrustes_does_not_depend_on_the_scale_of_the_weights() -> None:
+    torch.manual_seed(0)
+    transform = _transform(_rotation("z", 40.0), torch.tensor([1.0, -1.0, 0.7]))
+    src = torch.rand(50, 3)
+    ref = transform_points(src, transform)
+    for scale in (1.0, 1e-3):
+        estimated = weighted_procrustes(src, ref, torch.full((50,), scale))
+        assert torch.allclose(estimated, transform, atol=1e-5)
+    assert torch.equal(weighted_procrustes(src, ref, torch.zeros(50)), torch.eye(4))
 
 
 def test_local_to_global_registration_selects_the_consistent_hypothesis() -> None:

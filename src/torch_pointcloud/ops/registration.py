@@ -31,6 +31,11 @@ def pairwise_squared_distance(x: Tensor, y: Tensor, normalized: bool = False) ->
     Returns:
         The squared distances, shape $(\ldots, N, M)$.
 
+    Shape:
+        - x: $(\ldots, N, C)$
+        - y: $(\ldots, M, C)$
+        - output: $(\ldots, N, M)$
+
     Example:
         ```pycon
         >>> import torch
@@ -62,20 +67,26 @@ def weighted_procrustes(
 ) -> Tensor:
     r"""Rigid transform aligning `src_points` onto `ref_points` by weighted SVD (the Kabsch solution).
 
-    Weights below `weight_threshold` are zeroed, then normalized to sum to one per set. The rotation is the
-    closest proper rotation to the weighted cross-covariance, with the reflection corrected through the sign of
-    its determinant. The fit runs in at least float32, outside autocast, and the transforms come back in the dtype of
-    `src_points`.
+    Weights below `weight_threshold` are zeroed, then normalized to sum to one per set (a sum under `eps` is divided
+    by `eps`, so a set without any positive weight gets the identity). The rotation is the closest proper rotation to
+    the weighted cross-covariance, with the reflection corrected through the sign of its determinant. The fit runs in
+    at least float32, outside autocast, and the transforms come back in the dtype of `src_points`.
 
     Args:
         src_points: Source correspondences, shape $(\ldots, N, 3)$.
         ref_points: Reference correspondences aligned to `src_points`, same shape.
         weights: Per-correspondence weights, shape $(\ldots, N)$; `None` weights every pair equally.
         weight_threshold: Weights strictly below it are ignored.
-        eps: Added to the weight normalizer.
+        eps: Lower bound of the weight normalizer.
 
     Returns:
         The transforms mapping the source onto the reference, shape $(\ldots, 4, 4)$.
+
+    Shape:
+        - src_points: $(\ldots, N, 3)$
+        - ref_points: $(\ldots, N, 3)$
+        - weights: $(\ldots, N)$
+        - output: $(\ldots, 4, 4)$
 
     Example:
         ```pycon
@@ -100,7 +111,7 @@ def weighted_procrustes(
             weights = torch.ones_like(src_points[:, :, 0])
         weights = weights.reshape(num_sets, num_points).to(compute_dtype)
         weights = torch.where(weights < weight_threshold, torch.zeros_like(weights), weights)
-        weights = weights / (weights.sum(dim=1, keepdim=True) + eps)
+        weights = weights / weights.sum(dim=1, keepdim=True).clamp(min=eps)
         weights = weights.unsqueeze(2)  # (B, N, 1)
 
         src_centroid = torch.sum(src_points * weights, dim=1, keepdim=True)  # (B, 1, 3)
@@ -132,6 +143,8 @@ def mutual_topk_correspondences(
 ) -> Tensor:
     r"""Entries of score matrices among the top-$k$ of both their row and their column, and above `threshold`.
 
+    Masked rows and columns are left out of the ranking.
+
     Args:
         scores: Score matrices, shape $(B, N, M)$.
         k: Number of entries kept per row and per column; capped at the matrix size.
@@ -141,6 +154,12 @@ def mutual_topk_correspondences(
 
     Returns:
         The selected entries, a boolean tensor of shape $(B, N, M)$.
+
+    Shape:
+        - scores: $(B, N, M)$
+        - row_mask: $(B, N)$
+        - col_mask: $(B, M)$
+        - output: $(B, N, M)$
 
     Example:
         ```pycon
@@ -153,16 +172,15 @@ def mutual_topk_correspondences(
         ```
     """
     k = min(k, scores.size(1), scores.size(2))
-    row_topk_scores, row_topk_indices = scores.topk(k=k, dim=2)
-    row_selected = torch.zeros_like(scores).scatter_(2, row_topk_indices, row_topk_scores) > threshold
-    col_topk_scores, col_topk_indices = scores.topk(k=k, dim=1)
-    col_selected = torch.zeros_like(scores).scatter_(1, col_topk_indices, col_topk_scores) > threshold
-    selected = row_selected & col_selected
     if row_mask is not None:
-        selected = selected & row_mask.unsqueeze(2)
+        scores = scores.masked_fill(~row_mask.unsqueeze(2), -torch.inf)
     if col_mask is not None:
-        selected = selected & col_mask.unsqueeze(1)
-    return selected
+        scores = scores.masked_fill(~col_mask.unsqueeze(1), -torch.inf)
+
+    selected = torch.zeros_like(scores, dtype=torch.bool)
+    row_selected = selected.scatter(2, scores.topk(k=k, dim=2).indices, True)
+    col_selected = selected.scatter(1, scores.topk(k=k, dim=1).indices, True)
+    return row_selected & col_selected & (scores > threshold)
 
 
 @torch.no_grad()
@@ -194,6 +212,13 @@ def local_to_global_registration(
 
     Returns:
         The transform moving the source onto the reference, shape $(4, 4)$.
+
+    Shape:
+        - src_points: $(C, 3)$
+        - ref_points: $(C, 3)$
+        - scores: $(C,)$
+        - group: $(C,)$
+        - output: $(4, 4)$
 
     Example:
         ```pycon
@@ -258,6 +283,11 @@ def point_to_node_partition(
         A tuple `(point_to_node, node_masks, node_knn_indices, node_knn_masks)`: the node of every point $(N,)$,
         whether each node received at least one point $(M,)$, the patch point indices $(M, K)$ padded with $N$, and
         the validity of every patch slot $(M, K)$.
+
+    Shape:
+        - points: $(N, 3)$
+        - nodes: $(M, 3)$
+        - output: $(N,)$, $(M,)$, $(M, K)$ and $(M, K)$
 
     Example:
         ```pycon
@@ -327,6 +357,18 @@ def node_correspondences(
         A tuple `(corr_indices, corr_overlaps)`: the `(source node, reference node)` index pairs with a positive
         overlap, shape $(C, 2)$, ordered by reference node, and their overlap ratios, shape $(C,)$.
 
+    Shape:
+        - src_nodes: $(N, 3)$
+        - ref_nodes: $(M, 3)$
+        - src_knn_points: $(N, K, 3)$
+        - ref_knn_points: $(M, K, 3)$
+        - transform: $(4, 4)$
+        - src_masks: $(N,)$
+        - ref_masks: $(M,)$
+        - src_knn_masks: $(N, K)$
+        - ref_knn_masks: $(M, K)$
+        - output: $(C, 2)$ and $(C,)$
+
     Example:
         ```pycon
         >>> import torch
@@ -387,8 +429,10 @@ def node_correspondences(
 def rotation_angle(rotation: Tensor, other: Optional[Tensor] = None) -> Tensor:
     r"""Angle of a rotation, or of the relative rotation between two rotations, in degrees.
 
-    $\theta = \arccos\left(\frac{\operatorname{tr}(R_1^\top R_2) - 1}{2}\right)$, the isotropic rotation error of
-    registration benchmarks when `other` is the ground truth.
+    With $R = R_1^\top R_2$, $\theta = \operatorname{atan2}\left(\frac{\lVert R - R^\top \rVert_F}{2 \sqrt{2}},
+    \frac{\operatorname{tr}(R) - 1}{2}\right)$, the isotropic rotation error of registration benchmarks when `other`
+    is the ground truth. The sine keeps the angle accurate near $0$ and $180$ degrees, where the arccosine of the
+    trace alone loses most of its digits in single precision.
 
     Args:
         rotation: Rotation matrices, shape $(\ldots, 3, 3)$.
@@ -396,6 +440,11 @@ def rotation_angle(rotation: Tensor, other: Optional[Tensor] = None) -> Tensor:
 
     Returns:
         The angles in degrees, shape $(\ldots)$.
+
+    Shape:
+        - rotation: $(\ldots, 3, 3)$
+        - other: $(\ldots, 3, 3)$
+        - output: $(\ldots)$
 
     Example:
         ```pycon
@@ -410,5 +459,5 @@ def rotation_angle(rotation: Tensor, other: Optional[Tensor] = None) -> Tensor:
     """
     relative = rotation if other is None else rotation.transpose(-1, -2) @ other
     trace = relative[..., 0, 0] + relative[..., 1, 1] + relative[..., 2, 2]
-    cosine = (0.5 * (trace - 1.0)).clamp(min=-1.0, max=1.0)
-    return torch.rad2deg(torch.arccos(cosine))
+    sine = torch.linalg.norm(relative - relative.transpose(-1, -2), dim=(-2, -1)) / (2 * math.sqrt(2))
+    return torch.rad2deg(torch.atan2(sine, 0.5 * (trace - 1.0)))
