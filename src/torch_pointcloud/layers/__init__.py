@@ -120,6 +120,7 @@ from .spconv_blocks import (
     SubMConv3dBlock,
     SubMConv3dResidualBlock,
 )
+from .text_encoder import TextEncoder, load_text_model
 from .tnet import DynamicTNet, TNet
 from .torchsparse_blocks import TorchSparseConvBlock, TorchSparseResidualBlock
 from .transformer import (
@@ -262,6 +263,8 @@ __all__ = [
     "StridedSparseConv3d",
     "SubMConv3dBlock",
     "SubMConv3dResidualBlock",
+    "TextEncoder",
+    "load_text_model",
     "DynamicTNet",
     "TNet",
     "TorchSparseConvBlock",

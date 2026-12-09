@@ -98,6 +98,13 @@ def test_clip_text_encoder_is_frozen(text_encoder: CLIPTextEncoder) -> None:
     assert torch.equal(first, second)
 
 
+def test_clip_text_encoder_stays_in_eval_mode_under_train(text_encoder: CLIPTextEncoder) -> None:
+    parent = torch.nn.ModuleDict({"text_encoder": text_encoder})
+    parent.train()
+    assert text_encoder.training
+    assert not any(module.training for module in text_encoder.model.modules())
+
+
 def test_clip_text_encoder_embeds_a_bare_string_as_one_prompt(text_encoder: CLIPTextEncoder) -> None:
     with torch.no_grad():
         text = text_encoder("a chair")
@@ -134,5 +141,5 @@ def test_clip_text_encoder_truncates_long_prompts(text_encoder: CLIPTextEncoder)
 def test_clip_text_encoder_rejects_a_checkpoint_without_the_projection(tmp_path: Path) -> None:
     vocab_size = _write_tokenizer(tmp_path)
     transformers.CLIPTextModel(transformers.CLIPTextConfig(**_text_config(vocab_size))).save_pretrained(tmp_path)
-    with pytest.raises(ValueError, match="is not a CLIP checkpoint"):
+    with pytest.raises(ValueError, match="is not a checkpoint of `CLIPTextModelWithProjection`"):
         CLIPTextEncoder(str(tmp_path))

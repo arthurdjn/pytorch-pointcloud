@@ -111,6 +111,13 @@ def test_siglip_text_encoder_is_frozen(text_encoder: SigLIPTextEncoder) -> None:
     assert torch.equal(first, second)
 
 
+def test_siglip_text_encoder_stays_in_eval_mode_under_train(text_encoder: SigLIPTextEncoder) -> None:
+    parent = torch.nn.ModuleDict({"text_encoder": text_encoder})
+    parent.train()
+    assert text_encoder.training
+    assert not any(module.training for module in text_encoder.model.modules())
+
+
 def test_siglip_text_encoder_embeds_a_bare_string_as_one_prompt(text_encoder: SigLIPTextEncoder) -> None:
     with torch.no_grad():
         text = text_encoder("leg of a chair")
@@ -149,5 +156,5 @@ def test_siglip_text_encoder_rejects_a_checkpoint_without_the_pooling_head(tmp_p
     vocab_size = _write_tokenizer(tmp_path)
     clip_config = transformers.CLIPTextConfig(**_text_config(vocab_size))
     transformers.CLIPTextModel(clip_config).save_pretrained(tmp_path)
-    with pytest.raises(ValueError, match="is not a SigLIP checkpoint"):
+    with pytest.raises(ValueError, match="is not a checkpoint of `SiglipTextModel`"):
         SigLIPTextEncoder(str(tmp_path))

@@ -204,6 +204,7 @@ nav = [
             { "serialized_pool" = "api/layers/serialized_pool.md" },
             { "siglip_text_encoder" = "api/layers/siglip_text_encoder.md" },
             { "spconv_blocks" = "api/layers/spconv_blocks.md" },
+            { "text_encoder" = "api/layers/text_encoder.md" },
             { "tnet" = "api/layers/tnet.md" },
             { "torchsparse_blocks" = "api/layers/torchsparse_blocks.md" },
             { "transformer" = "api/layers/transformer.md" },
