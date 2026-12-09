@@ -821,7 +821,7 @@ class ModelNet40Registration(ModelNet40Hdf5):
             raise ValueError(f"`num_points` must be at least 1, got {num_points}.")
         if not 0.0 < keep_ratio <= 1.0:
             raise ValueError(f"`keep_ratio` must be in (0, 1], got {keep_ratio}.")
-        ensure_option(protocol, ("geotransformer", "rpm-net"), name="protocol")
+        ensure_option(protocol, ModelNet40RegistrationProtocol, name="protocol")
 
         names = MODELNET40_CLASSES if classes == "all" else ensure_options(classes, MODELNET40_CLASSES, name="class")
         super().__init__(
