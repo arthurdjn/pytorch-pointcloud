@@ -201,7 +201,7 @@ class RegionPLCOpenVocabularySegmentation(OpenVocabularySegmentationModel):
         return self.forward_head(sparse_x)
 
 
-def scannet_transforms() -> T.Compose:
+def _scannet_transforms() -> T.Compose:
     r"""The inference pipeline of the ScanNet RegionPLC checkpoints: color in $[-1, 1]$ and the position centered on
     the scene mean as features, averaged over 2 cm voxels.
 
@@ -249,7 +249,7 @@ def scannet_transforms() -> T.Compose:
         author="cvmi-lab",
         license="Apache-2.0",
     ),
-    transform=scannet_transforms(),
+    transform=_scannet_transforms(),
     hparams=dict(
         in_channels=6,
         embed_dim=512,
@@ -279,7 +279,7 @@ def regionplc_sparseunet16_scannet20(**hparams: Any) -> RegionPLCOpenVocabularyS
         author="cvmi-lab",
         license="Apache-2.0",
     ),
-    transform=scannet_transforms(),
+    transform=_scannet_transforms(),
     hparams=dict(
         in_channels=6,
         embed_dim=512,
@@ -309,7 +309,7 @@ def regionplc_sparseunet32_scannet20(**hparams: Any) -> RegionPLCOpenVocabularyS
         author="cvmi-lab",
         license="Apache-2.0",
     ),
-    transform=scannet_transforms(),
+    transform=_scannet_transforms(),
     hparams=dict(
         in_channels=6,
         embed_dim=512,
@@ -339,7 +339,7 @@ def regionplc_sparseunet16_openscene_scannet20(**hparams: Any) -> RegionPLCOpenV
         author="cvmi-lab",
         license="Apache-2.0",
     ),
-    transform=scannet_transforms(),
+    transform=_scannet_transforms(),
     hparams=dict(
         in_channels=6,
         embed_dim=512,
