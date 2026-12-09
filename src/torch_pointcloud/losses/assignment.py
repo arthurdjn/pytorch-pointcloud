@@ -33,6 +33,14 @@ def assignment_negative_log_likelihood(
     Returns:
         The scalar loss, zero when no entry is labeled.
 
+    Shape:
+        - log_assignment: $(B, N + 1, M + 1)$
+        - row_points: $(B, N, 3)$
+        - col_points: $(B, M, 3)$
+        - row_mask: $(B, N)$
+        - col_mask: $(B, M)$
+        - output: scalar
+
     Example:
         ```pycon
         >>> import torch

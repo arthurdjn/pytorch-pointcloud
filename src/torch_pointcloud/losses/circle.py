@@ -29,7 +29,8 @@ def weighted_circle_loss(
         distances: Distances between the elements of two sets, shape $(N, M)$.
         positive_mask: Positive pairs, shape $(N, M)$.
         negative_mask: Negative pairs, shape $(N, M)$.
-        positive_weights: Weight of every positive pair, shape $(N, M)$.
+        positive_weights: Weight of every positive pair, shape $(N, M)$; it is not detached, so a weight that
+            requires a gradient receives one.
         positive_margin: Distance under which a positive pair stops being penalized.
         negative_margin: Distance beyond which a negative pair stops being penalized.
         positive_optimal: Target distance of the positives in the self-paced weights.
@@ -38,6 +39,13 @@ def weighted_circle_loss(
 
     Returns:
         The scalar loss, zero when no row and no column has both a positive and a negative.
+
+    Shape:
+        - distances: $(N, M)$
+        - positive_mask: $(N, M)$
+        - negative_mask: $(N, M)$
+        - positive_weights: $(N, M)$
+        - output: scalar
 
     Example:
         ```pycon
@@ -81,6 +89,22 @@ class WeightedCircleLoss(nn.Module):
         positive_optimal: Target distance of the positives in the self-paced weights.
         negative_optimal: Target distance of the negatives in the self-paced weights.
         log_scale: Temperature of the log-sum-exp.
+
+    Shape:
+        - Input: $(N, M)$ distances, positive mask, negative mask and positive weights.
+        - Output: scalar.
+
+    Example:
+        ```pycon
+        >>> import torch
+        >>> from torch_pointcloud.losses import WeightedCircleLoss
+        >>> criterion = WeightedCircleLoss(0.1, 1.4, 0.1, 1.4, 24.0)
+        >>> distances = torch.tensor([[0.2, 1.0], [1.2, 0.3]])
+        >>> positive = torch.eye(2, dtype=torch.bool)
+        >>> criterion(distances, positive, ~positive, positive.float()).ndim
+        0
+
+        ```
     """
 
     def __init__(
