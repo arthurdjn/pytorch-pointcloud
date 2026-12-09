@@ -263,4 +263,4 @@ $RUN examples/regionplc/open_vocabulary_segmentation_scannet_benchmark.py --root
 $RUN examples/regionplc/open_vocabulary_segmentation_scannet_benchmark.py --root "$ROOT" --model regionplc-sparseunet32.scannet20.cvmi-lab
 $RUN examples/regionplc/open_vocabulary_segmentation_scannet_benchmark.py --root "$ROOT" --model regionplc-sparseunet16-openscene.scannet20.cvmi-lab
 $RUN examples/regionplc/open_vocabulary_segmentation_scannet_benchmark.py --root "$ROOT" --model regionplc-sparseunet32-openscene.scannet20.cvmi-lab
-$RUN examples/find3d/open_vocabulary_segmentation_objaverse_benchmark.py --root "$ROOT" --model find3d.objaverse.ziqi-ma --download
+$RUN examples/find3d/open_vocabulary_segmentation_objaverse_benchmark.py --root "$ROOT" --model find3d.objaverse.ziqi-ma
