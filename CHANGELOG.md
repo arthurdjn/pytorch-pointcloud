@@ -13,6 +13,7 @@ All notable changes to this project are documented in this file. The format is b
 - Added `ops.voxelization.fnv_hash`.
 - Fixed `sparse_voxelize`, `voxel_grid_fnv`, `VoxelGridPool(origin="grid")`, `quantize` and the blocks of `SlidingWindowInferer` putting a point on a cell boundary in another cell on CUDA than on CPU.
 - Fixed FCAF3D and TR3D putting a point on a voxel boundary in another voxel on CPU than on CUDA.
+- Fixed `draw_heatmap_targets` putting the peak of a box centered on a cell boundary in another cell on CUDA than on CPU.
 - Fixed half-precision positions falling in a neighbouring cell in `voxel_grid_fnv`, `quantize`, `local_grid`, `VoxelGridPool(origin="grid")` and `SlidingWindowInferer`.
 - Changed `ops.cluster.local_grid`: a point on a cell boundary can change cell.
 - Added `ops.voxelization.grid_cells`.
