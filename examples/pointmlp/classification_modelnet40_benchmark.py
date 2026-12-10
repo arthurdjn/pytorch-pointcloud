@@ -1,4 +1,8 @@
-"""Benchmark the PointMLP classifiers on ModelNet40 (single pass, no voting)."""
+"""Benchmark the PointMLP classifiers on ModelNet40 (single pass, no voting).
+
+The ModelNet40 weights normalize with one std over the whole batch (`std_mode="batch"`), so they are scored on
+batches of 16 in file order like the reference.
+"""
 
 import os
 from argparse import ArgumentParser, Namespace
@@ -13,7 +17,7 @@ import torch_pointcloud.transforms as T
 from torch_pointcloud.config import DATA_DIR
 from torch_pointcloud.datasets import ModelNet40Hdf5
 from torch_pointcloud.metrics import accuracy, confusion_matrix
-from torch_pointcloud.models import create_model, model_info
+from torch_pointcloud.models import create_model
 from torch_pointcloud.utils.data import DataKeys, PointCloudDataLoader
 from torch_pointcloud.utils.random import seed_everything, set_determinism
 
@@ -21,7 +25,7 @@ CUDA_AVAILABLE = torch.cuda.is_available()
 CPU_COUNT = os.cpu_count()
 DEVICE = "cuda" if CUDA_AVAILABLE else "cpu"
 NUM_WORKERS = CPU_COUNT // 2 if CPU_COUNT is not None else 0
-BATCH_SIZE = 32
+BATCH_SIZE = 16
 SEED = 42
 NUM_POINTS = 1024
 
@@ -79,14 +83,12 @@ def configure_dataset(args: Namespace) -> Dataset:
 
 def configure_dataloader(args: Namespace) -> DataLoader:
     dataset = configure_dataset(args)
-    std_mode = model_info(args.model)["hparams"].get("std_mode", "graph")
 
     return PointCloudDataLoader(
         dataset,
         batch_size=args.batch_size,
-        shuffle=std_mode == "batch",
+        shuffle=False,
         num_workers=args.num_workers,
-        generator=torch.Generator().manual_seed(args.seed),
     )
 
 

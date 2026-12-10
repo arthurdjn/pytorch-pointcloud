@@ -910,13 +910,16 @@ def pointmlp_elite_seg(**hparams: Any) -> PointMLPSegmentation:
     return PointMLPSegmentation(**hparams)
 
 
+# The ModelNet40 weights are the `pointMLP-demo` and `pointMLPElite-demo` checkpoints of ma-xu/pointMLP-pytorch
+# (d2b8dba), trained with one standard deviation over the whole batch like the ScanObjectNN ones below; their
+# accuracy holds on test batches of 16 in file order.
 @register_model(
     "pointmlp-base.modelnet40.xu-ma",
     task="classification",
     weights=WeightsDict(
         url="hf://torch-pointcloud/pointmlp-base.modelnet40.xu-ma/resolve/83c919b3592393cd8ba12cf7e6857c7fb96c60ba/model.safetensors",
         dataset="modelnet40",
-        metrics={"OA": 93.88, "mAcc": 90.51},
+        metrics={"OA": 94.17, "mAcc": 91.30},
         classes=MODELNET40_CLASSES,
         author="xu-ma",
         license="Apache-2.0",
@@ -933,7 +936,7 @@ def pointmlp_elite_seg(**hparams: Any) -> PointMLPSegmentation:
             ),
         ]
     ),
-    hparams=_pointmlp_base_clf_hparams(num_classes=40),
+    hparams=_pointmlp_base_clf_hparams(num_classes=40, std_mode="batch"),
 )
 def pointmlp_base_modelnet40_clf(**hparams: Any) -> PointMLPClassification:
     return PointMLPClassification(**hparams)
@@ -945,7 +948,7 @@ def pointmlp_base_modelnet40_clf(**hparams: Any) -> PointMLPClassification:
     weights=WeightsDict(
         url="hf://torch-pointcloud/pointmlp-elite.modelnet40.xu-ma/resolve/6722e099f5b988d1f974b792f5e7e9c2fad856bd/model.safetensors",
         dataset="modelnet40",
-        metrics={"OA": 92.79, "mAcc": 89.36},
+        metrics={"OA": 93.31, "mAcc": 90.29},
         classes=MODELNET40_CLASSES,
         author="xu-ma",
         license="Apache-2.0",
@@ -962,7 +965,7 @@ def pointmlp_base_modelnet40_clf(**hparams: Any) -> PointMLPClassification:
             ),
         ]
     ),
-    hparams=_pointmlp_elite_clf_hparams(num_classes=40),
+    hparams=_pointmlp_elite_clf_hparams(num_classes=40, std_mode="batch"),
 )
 def pointmlp_elite_modelnet40_clf(**hparams: Any) -> PointMLPClassification:
     return PointMLPClassification(**hparams)
