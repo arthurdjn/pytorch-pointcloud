@@ -7,6 +7,7 @@ import torch
 from torch import Tensor
 
 from torch_pointcloud.ops.cluster import knn
+from torch_pointcloud.ops.voxelization import grid_cells
 from torch_pointcloud.utils.conversion import ensure_tuple_size
 from torch_pointcloud.utils.types import KeyCollection, ValueCollection
 
@@ -385,8 +386,7 @@ def quantize(pos: Tensor, size: float, rounding: QuantizeRounding = "floor") -> 
     if rounding not in get_args(QuantizeRounding):
         raise ValueError(f"Invalid rounding: {rounding!r}. Expected one of {get_args(QuantizeRounding)}.")
 
-    scaled = pos / size
-    pos_grid = torch.round(scaled).long() if rounding == "nearest" else torch.floor(scaled).long()
+    pos_grid = grid_cells(pos, size, rounding=rounding)
     if pos_grid.shape[0] == 0:
         return pos_grid
     return pos_grid - pos_grid.min(dim=0).values

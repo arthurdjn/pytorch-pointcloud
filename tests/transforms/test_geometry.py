@@ -2,11 +2,12 @@ import math
 
 import pytest
 import torch
+from torch import Tensor
 
 import torch_pointcloud.transforms as T
 import torch_pointcloud.transforms.functional as F
 from torch_pointcloud.transforms import Voxelize
-from torch_pointcloud.utils.imports import _PYG_LIB_AVAILABLE
+from torch_pointcloud.utils.imports import _CUDA_AVAILABLE, _PYG_LIB_AVAILABLE
 
 
 def test_center_bbox() -> None:
@@ -293,6 +294,27 @@ def test_quantize_matches_voxelize_grid_representatives() -> None:
     grid = F.quantize(pos, size=0.1)
     voxelized = Voxelize(pos_key="pos", pos_reduce="grid", size=0.1, dst_inverse_key="inverse")({"pos": pos})
     assert torch.equal(voxelized["pos"][voxelized["inverse"]], grid)
+
+
+@pytest.mark.parametrize(
+    "device",
+    [
+        pytest.param("cpu", id="cpu"),
+        pytest.param(
+            "cuda",
+            id="cuda",
+            marks=pytest.mark.skipif(not _CUDA_AVAILABLE, reason="CUDA is not available"),
+        ),
+    ],
+)
+def test_quantize_rounds_the_true_quotient_on_every_device(boundary_cloud: Tensor, device: str) -> None:
+    """The expected cells are divided on CPU, where a division by a Python number is a true division."""
+    floored = torch.floor(boundary_cloud / 0.02).long()
+    assert torch.equal(F.quantize(boundary_cloud.to(device), size=0.02).cpu(), floored - floored.min(dim=0).values)
+
+    nearest = torch.round(boundary_cloud / 0.02).long()
+    quantized = F.quantize(boundary_cloud.to(device), size=0.02, rounding="nearest")
+    assert torch.equal(quantized.cpu(), nearest - nearest.min(dim=0).values)
 
 
 def test_quantize_empty_and_invalid_size() -> None:

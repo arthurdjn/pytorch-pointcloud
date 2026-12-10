@@ -12,6 +12,7 @@ from torch_pointcloud.ops.heatmap import (
     gaussian_radius,
     transpose_gather,
 )
+from torch_pointcloud.utils.imports import _CUDA_AVAILABLE
 
 
 def test_gaussian_radius_monotonic_in_size() -> None:
@@ -342,6 +343,71 @@ def test_draw_sparse_heatmap_targets_matches_per_object_loop(seed: int) -> None:
     for got, ref in zip(result, expected):
         assert torch.allclose(got.float(), ref.float(), atol=1e-6, rtol=1e-6), (got - ref).abs().max()
     assert torch.equal(result[2], expected[2]) and torch.equal(result[3], expected[3])
+
+
+@pytest.mark.skipif(not _CUDA_AVAILABLE, reason="CUDA is not available")
+@pytest.mark.parametrize(
+    ("voxel_size", "feature_map_stride"),
+    [
+        pytest.param(0.075, 8, id="stride-8"),
+        pytest.param(0.3, 3, id="stride-3"),
+    ],
+)
+def test_draw_heatmap_targets_is_the_same_on_cuda_and_cpu(voxel_size: float, feature_map_stride: int) -> None:
+    """Boxes centered on a cell boundary get the same peak cell and offset on both devices."""
+    g = torch.Generator().manual_seed(0)
+    width = 96
+    step = voxel_size * feature_map_stride
+    low = -0.5 * width * step
+    boxes = torch.zeros(400, 7)
+    boxes[:, :2] = low + torch.randint(0, width, (400, 2), generator=g) * step
+    boxes[:, 3:6] = 0.5 + 4.0 * torch.rand(400, 3, generator=g)
+    labels = torch.randint(0, 3, (400,), generator=g)
+    kwargs: Dict[str, Any] = dict(
+        num_classes=3,
+        feature_map_size=(width, width),
+        voxel_size=(voxel_size, voxel_size, 0.2),
+        point_cloud_range=(low, low, -3.0, -low, -low, 3.0),
+        feature_map_stride=feature_map_stride,
+    )
+    heatmap, reg_targets, inds, mask = draw_heatmap_targets(boxes, labels, **kwargs)
+    heatmap_cuda, reg_targets_cuda, inds_cuda, mask_cuda = draw_heatmap_targets(boxes.cuda(), labels.cuda(), **kwargs)
+    assert torch.equal(inds_cuda.cpu(), inds)
+    assert torch.equal(mask_cuda.cpu(), mask)
+    assert torch.equal(reg_targets_cuda[:, :2].cpu(), reg_targets[:, :2])
+    assert torch.equal(heatmap_cuda.cpu() == 1.0, heatmap == 1.0)
+
+
+@pytest.mark.skipif(not _CUDA_AVAILABLE, reason="CUDA is not available")
+def test_draw_sparse_heatmap_targets_projects_the_centers_the_same_on_cuda_and_cpu() -> None:
+    g = torch.Generator().manual_seed(0)
+    width = 48
+    step = 0.075 * 8
+    low = -0.5 * width * step
+    cells = torch.randint(0, width, (200, 2), generator=g)
+    quarter = torch.randint(0, 2, (200, 2), generator=g) * 0.25
+    boxes = torch.zeros(200, 7)
+    boxes[:, :2] = low + (cells + quarter) * step
+    boxes[:, 3:6] = 0.5 + 4.0 * torch.rand(200, 3, generator=g)
+    labels = torch.randint(0, 3, (200,), generator=g)
+    voxel_xy = torch.cartesian_prod(torch.arange(width), torch.arange(width)).float()
+    kwargs: Dict[str, Any] = dict(
+        num_classes=3,
+        feature_map_size=(width, width),
+        voxel_size=(0.075, 0.075, 0.2),
+        point_cloud_range=(low, low, -3.0, -low, -low, 3.0),
+        feature_map_stride=8,
+    )
+    _, reg_targets, inds, mask = draw_sparse_heatmap_targets(boxes, labels, voxel_xy=voxel_xy, **kwargs)
+    _, reg_targets_cuda, inds_cuda, mask_cuda = draw_sparse_heatmap_targets(
+        boxes.cuda(),
+        labels.cuda(),
+        voxel_xy=voxel_xy.cuda(),
+        **kwargs,
+    )
+    assert torch.equal(inds_cuda.cpu(), inds)
+    assert torch.equal(mask_cuda.cpu(), mask)
+    assert torch.equal(reg_targets_cuda[:, :2].cpu(), reg_targets[:, :2])
 
 
 _QUERY_GRID: Dict[str, Any] = dict(

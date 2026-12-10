@@ -16,10 +16,11 @@ from torch_pointcloud.ops.cluster import (
     knn_graph,
     knn_interpolate,
     knn_table,
+    local_grid,
     radius,
     radius_graph,
 )
-from torch_pointcloud.utils.imports import _PYG_LIB_AVAILABLE
+from torch_pointcloud.utils.imports import _CUDA_AVAILABLE, _PYG_LIB_AVAILABLE
 
 
 def test_fps_with_ratio_and_num_nodes() -> None:
@@ -447,3 +448,31 @@ def test_knn_table_sample_smaller_than_k_raises() -> None:
     batch = torch.tensor([0] * 7 + [1] * 3)
     with pytest.raises(ValueError, match="at least `k`"):
         knn_table(pos, pos, 4, batch_x=batch, batch_y=batch)
+
+
+def test_local_grid_starts_every_cloud_at_its_lowest_cell() -> None:
+    src = torch.tensor([[0.2, 1.4], [0.6, -0.3], [1.9, 0.1], [5.1, 5.2]])
+    assert local_grid(src, size=0.5).tolist() == [[0, 3], [1, 0], [3, 1], [10, 11]]
+    batch = torch.tensor([0, 0, 1, 1])
+    assert local_grid(src, size=0.5, batch=batch).tolist() == [[0, 3], [1, 0], [0, 0], [7, 10]]
+
+
+@pytest.mark.parametrize(
+    "device",
+    [
+        pytest.param("cpu", id="cpu"),
+        pytest.param(
+            "cuda",
+            id="cuda",
+            marks=pytest.mark.skipif(not _CUDA_AVAILABLE, reason="CUDA is not available"),
+        ),
+    ],
+)
+def test_local_grid_floors_the_true_quotient_on_every_device(boundary_cloud: Tensor, device: str) -> None:
+    """The expected cells are divided on CPU, where a division by a Python number is a true division."""
+    cells = torch.floor(boundary_cloud / 0.02).long()
+    assert torch.equal(local_grid(boundary_cloud.to(device), size=0.02).cpu(), cells - cells.min(dim=0).values)
+
+    batch = (torch.arange(len(boundary_cloud)) >= 1500).long()
+    expected = torch.cat([cells[:1500] - cells[:1500].min(dim=0).values, cells[1500:] - cells[1500:].min(dim=0).values])
+    assert torch.equal(local_grid(boundary_cloud.to(device), size=0.02, batch=batch.to(device)).cpu(), expected)

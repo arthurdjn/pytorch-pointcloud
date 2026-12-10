@@ -398,6 +398,16 @@ def single_point_scene() -> Dict[str, Any]:
 
 
 @pytest.fixture
+def boundary_cloud() -> torch.Tensor:
+    """4000 points of [-4, 8)^3, half on a centimetre lattice and half rounded to the millimetre, so that many lie on
+    the boundary of a grid cell whose size is a multiple of a centimetre."""
+    g = torch.Generator().manual_seed(0)
+    centimetres = torch.randint(-400, 800, (2000, 3), generator=g) / 100
+    millimetres = torch.randint(-4000, 8000, (2000, 3), generator=g) / 1000
+    return torch.cat([centimetres, millimetres])
+
+
+@pytest.fixture
 def spconv_to_device() -> Callable[[torch.nn.Module, str], None]:
     """Move a module to a device in place; on CPU, its spconv layers run the native algorithm, the only CPU one."""
 

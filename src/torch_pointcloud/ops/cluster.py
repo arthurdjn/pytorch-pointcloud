@@ -8,6 +8,7 @@ import torch_geometric.typing
 from torch import Tensor
 from torch_geometric.utils import scatter
 
+from torch_pointcloud.ops.voxelization import grid_cells
 from torch_pointcloud.utils.conversion import ensure_option
 from torch_pointcloud.utils.types import OptTensor
 
@@ -315,7 +316,7 @@ def local_grid(src: Tensor, size: float, batch: Tensor | None = None) -> Tensor:
         ```
     """
 
-    src_quantized = torch.div(src, size, rounding_mode="floor").long()
+    src_quantized = grid_cells(src, size)
 
     # If the batch is not provided we compute the global shift the source tensor to the origin (faster)
     # Otherwise we compute the local shifts for each graph contained in the batch (slower)

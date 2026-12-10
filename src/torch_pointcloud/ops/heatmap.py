@@ -210,17 +210,18 @@ def draw_heatmap_targets(
         return heatmap, reg_targets, inds, mask
 
     # Project the centers to the feature map and solve the splat radius of every box at once.
-    x, y, z = boxes[:, 0], boxes[:, 1], boxes[:, 2]
-    pos_x = (x - point_cloud_range[0]) / voxel_size[0] / feature_map_stride
-    pos_y = (y - point_cloud_range[1]) / voxel_size[1] / feature_map_stride
-    pos_x = torch.clamp(pos_x, min=0, max=width - 0.5)
-    pos_y = torch.clamp(pos_y, min=0, max=height - 0.5)
-    center = torch.stack([pos_x, pos_y], dim=-1)
+    center, footprint = _project_to_feature_map(
+        boxes,
+        feature_map_size,
+        voxel_size,
+        point_cloud_range,
+        feature_map_stride,
+    )
     center_int = center.int()
     center_int_float = center_int.float()
 
-    dx = boxes[:, 3] / voxel_size[0] / feature_map_stride
-    dy = boxes[:, 4] / voxel_size[1] / feature_map_stride
+    z = boxes[:, 2]
+    dx, dy = footprint[:, 0], footprint[:, 1]
     radius = gaussian_radius(dy, dx, min_overlap=gaussian_overlap)
     radius = torch.clamp_min(radius.int(), min_radius)
 
@@ -249,6 +250,30 @@ def draw_heatmap_targets(
     _splat_gaussians(heatmap, labels[valid], center_int[valid], radius[valid])
 
     return heatmap, reg_targets, inds, mask
+
+
+def _project_to_feature_map(
+    boxes: Tensor,
+    feature_map_size: Tuple[int, int],
+    voxel_size: Sequence[float],
+    point_cloud_range: Sequence[float],
+    feature_map_stride: int,
+) -> Tuple[Tensor, Tensor]:
+    r"""Centers, clamped to the map, and footprints $(d_x, d_y)$ of `boxes` in feature-map cells, both $(M, 2)$."""
+    width, height = feature_map_size
+    # Tensor divisors give the same cells on every device: by a Python number, CUDA multiplies by the inverse.
+    low, cell_size, stride, high = boxes.new_tensor(
+        [
+            [point_cloud_range[0], point_cloud_range[1]],
+            [voxel_size[0], voxel_size[1]],
+            [feature_map_stride, feature_map_stride],
+            [width - 0.5, height - 0.5],
+        ]
+    )
+    center = (boxes[:, :2] - low) / cell_size / stride
+    center = torch.minimum(center.clamp_min(0), high)
+    footprint = boxes[:, 3:5] / cell_size / stride
+    return center, footprint
 
 
 def _splat_gaussians(heatmap: Tensor, labels: Tensor, center_int: Tensor, radius: Tensor) -> None:
@@ -343,7 +368,6 @@ def draw_sparse_heatmap_targets(
 
         ```
     """
-    width, height = feature_map_size
     num_voxels = voxel_xy.shape[0]
     code_size = boxes.shape[-1] + 1
     heatmap = boxes.new_zeros(num_classes, num_voxels)
@@ -357,13 +381,16 @@ def draw_sparse_heatmap_targets(
         return heatmap, reg_targets, inds, mask
 
     # Project the centers to the feature map and solve the splat radius of every box at once.
-    x, y, z = boxes[:, 0], boxes[:, 1], boxes[:, 2]
-    pos_x = torch.clamp((x - point_cloud_range[0]) / voxel_size[0] / feature_map_stride, min=0, max=width - 0.5)
-    pos_y = torch.clamp((y - point_cloud_range[1]) / voxel_size[1] / feature_map_stride, min=0, max=height - 0.5)
-    center = torch.stack([pos_x, pos_y], dim=-1)
+    center, footprint = _project_to_feature_map(
+        boxes,
+        feature_map_size,
+        voxel_size,
+        point_cloud_range,
+        feature_map_stride,
+    )
 
-    dx = boxes[:, 3] / voxel_size[0] / feature_map_stride
-    dy = boxes[:, 4] / voxel_size[1] / feature_map_stride
+    z = boxes[:, 2]
+    dx, dy = footprint[:, 0], footprint[:, 1]
     radius = torch.clamp_min(gaussian_radius(dy, dx, min_overlap=gaussian_overlap).int(), min_radius)
     valid = (dx > 0) & (dy > 0)
 

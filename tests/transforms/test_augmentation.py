@@ -7,6 +7,7 @@ import torch
 
 import torch_pointcloud.transforms as T
 import torch_pointcloud.transforms.functional as F
+from torch_pointcloud.utils.imports import _CUDA_AVAILABLE
 
 
 def test_random_rotate_pos_and_normal_share_rotation() -> None:
@@ -412,6 +413,22 @@ def test_random_elastic_distortion_cell_size_matches_granularity() -> None:
     # pos_min sits on grid node (1, 1, 1); one step of `granularity` per axis lands on node (2, 2, 2).
     assert torch.allclose(out[0], pos[0] + noise[0, :, 1, 1, 1], atol=1e-4)
     assert torch.allclose(out[1], pos[1] + noise[0, :, 2, 2, 2], atol=1e-4)
+
+
+@pytest.mark.skipif(not _CUDA_AVAILABLE, reason="CUDA is not available")
+def test_random_elastic_distortion_draws_the_same_noise_grid_on_cuda_and_cpu() -> None:
+    """The extent divides to seven cells of 0.3: multiplied by the inverse of the granularity it would count eight."""
+    pos = torch.rand(200, 3, generator=torch.Generator().manual_seed(0)) * 2.1
+    pos[0] = 0.0
+    pos[1] = 2.1000001
+    out = F.random_elastic_distortion(pos, granularity=0.3, magnitude=0.4, generator=torch.Generator().manual_seed(1))
+    out_cuda = F.random_elastic_distortion(
+        pos.cuda(),
+        granularity=0.3,
+        magnitude=0.4,
+        generator=torch.Generator().manual_seed(1),
+    )
+    assert torch.allclose(out_cuda.cpu(), out, atol=1e-4)
 
 
 def test_random_elastic_distortion_empty_passthrough() -> None:

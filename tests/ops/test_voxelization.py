@@ -1,7 +1,8 @@
-from typing import Optional
+from typing import Literal, Optional
 
 import pytest
 import torch
+from torch import Tensor
 
 from torch_pointcloud.ops.voxelization import (
     _point_to_voxel_generator,
@@ -9,6 +10,7 @@ from torch_pointcloud.ops.voxelization import (
     dynamic_voxelize,
     first_permutation,
     fnv_hash,
+    grid_cells,
     hard_voxelize,
     lookup_coordinates,
     majority_label,
@@ -164,7 +166,76 @@ def test_sparse_voxelize_gives_each_voxel_the_cell_of_its_points(device: str) ->
     batch = torch.zeros(len(pos), dtype=torch.long, device=device)
     _, pos_voxel, _, inverse = sparse_voxelize(pos[:, :1], pos, batch, 0.02, "mean", return_inverse=True)
     assert len(torch.unique(pos_voxel, dim=0)) == len(pos_voxel)
-    assert torch.equal(pos_voxel[inverse].long(), torch.div(pos, 0.02, rounding_mode="trunc").long())
+    assert torch.equal(pos_voxel[inverse].long().cpu(), torch.floor(pos.cpu() / 0.02).long())
+
+
+@pytest.mark.skipif(not _PYG_LIB_AVAILABLE, reason="pyg-lib is not installed")
+@pytest.mark.skipif(not _CUDA_AVAILABLE, reason="CUDA is not available")
+@pytest.mark.parametrize(
+    "origin",
+    [
+        pytest.param("min", id="origin-min"),
+        pytest.param("grid", id="origin-grid"),
+    ],
+)
+@pytest.mark.parametrize(
+    "size",
+    [
+        pytest.param(0.02, id="one-point-per-cell"),
+        pytest.param(1.7, id="several-points-per-cell"),
+    ],
+)
+def test_sparse_voxelize_is_the_same_on_cuda_and_cpu(
+    boundary_cloud: Tensor,
+    origin: Literal["min", "grid"],
+    size: float,
+) -> None:
+    x = boundary_cloud[:, :2]
+    batch = (torch.arange(len(boundary_cloud)) >= 1500).long()
+    x_voxel, pos_voxel, batch_voxel, inverse = sparse_voxelize(
+        x,
+        boundary_cloud,
+        batch,
+        size,
+        return_inverse=True,
+        origin=origin,
+    )
+    x_voxel_cuda, pos_voxel_cuda, batch_voxel_cuda, inverse_cuda = sparse_voxelize(
+        x.cuda(),
+        boundary_cloud.cuda(),
+        batch.cuda(),
+        size,
+        return_inverse=True,
+        origin=origin,
+    )
+    assert torch.equal(pos_voxel_cuda.cpu(), pos_voxel)
+    assert torch.equal(batch_voxel_cuda.cpu(), batch_voxel)
+    assert torch.equal(inverse_cuda.cpu(), inverse)
+    assert torch.allclose(x_voxel_cuda.cpu(), x_voxel, atol=1e-6)
+
+
+@pytest.mark.skipif(not _PYG_LIB_AVAILABLE, reason="pyg-lib is not installed")
+def test_sparse_voxelize_min_origin_counts_the_cells_from_the_lowest_point() -> None:
+    x = torch.tensor([[1.0], [3.0], [5.0]])
+    pos = torch.tensor([[0.3, 0.0, 0.0], [0.9, 0.0, 0.0], [1.2, 0.0, 0.0]])
+    batch = torch.zeros(3, dtype=torch.long)
+    x_voxel, pos_voxel, _ = sparse_voxelize(x, pos, batch, 1.0)
+    assert x_voxel.view(-1).tolist() == [3.0]
+    assert pos_voxel.tolist() == [[0, 0, 0]]
+    x_voxel, pos_voxel, _ = sparse_voxelize(x, pos, batch, 1.0, origin="grid")
+    assert x_voxel.view(-1).tolist() == [2.0, 5.0]
+    assert pos_voxel.tolist() == [[0, 0, 0], [1, 0, 0]]
+
+
+def test_sparse_voxelize_returns_the_inverse_with_the_default_reduction() -> None:
+    x = torch.tensor([[1.0], [3.0], [5.0]])
+    pos = torch.tensor([[-0.3, 0.1, 0.0], [-0.4, 0.2, 0.0], [0.6, 0.1, 0.0]])
+    batch = torch.zeros(3, dtype=torch.long)
+    x_voxel, pos_voxel, batch_voxel, inverse = sparse_voxelize(x, pos, batch, 0.5, return_inverse=True, origin="grid")
+    assert x_voxel.view(-1).tolist() == [2.0, 5.0]
+    assert pos_voxel.tolist() == [[-1, 0, 0], [1, 0, 0]]
+    assert batch_voxel.tolist() == [0, 0]
+    assert inverse.tolist() == [0, 0, 1]
 
 
 def test_sparse_voxelize_grid_origin_reduces_the_points_of_a_cell() -> None:
@@ -261,6 +332,107 @@ def _two_voxel_cloud() -> torch.Tensor:
     )
 
 
+def test_grid_cells_known_values() -> None:
+    pos = torch.tensor([[0.2, 1.4], [0.6, -0.3], [1.9, 0.1]])
+    assert grid_cells(pos, 0.5).tolist() == [[0, 2], [1, -1], [3, 0]]
+    assert grid_cells(pos, 0.5, start=pos.min(dim=0).values).tolist() == [[0, 3], [0, 0], [3, 0]]
+    assert grid_cells(pos, torch.tensor([0.5, 1.0])).tolist() == [[0, 1], [1, -1], [3, 0]]
+    assert grid_cells(pos, 0.5, rounding="nearest").tolist() == [[0, 3], [1, -1], [4, 0]]
+    assert grid_cells(pos, 0.5, rounding="ceil").tolist() == [[1, 3], [2, 0], [4, 1]]
+    assert pos.tolist() == torch.tensor([[0.2, 1.4], [0.6, -0.3], [1.9, 0.1]]).tolist()
+
+
+def test_grid_cells_return_the_requested_type() -> None:
+    pos = torch.tensor([[0.2, 1.4], [0.6, -0.3], [1.9, 0.1]])
+    assert grid_cells(pos, 0.5).dtype == torch.long
+    cells = grid_cells(pos, 0.5, dtype=torch.int32)
+    assert cells.dtype == torch.int32
+    assert cells.tolist() == [[0, 2], [1, -1], [3, 0]]
+    rounded = grid_cells(pos, 0.5, dtype=torch.float32)
+    assert rounded.dtype == torch.float32
+    assert rounded.tolist() == [[0.0, 2.0], [1.0, -1.0], [3.0, 0.0]]
+
+
+@pytest.mark.parametrize(
+    "device",
+    [
+        pytest.param("cpu", id="cpu"),
+        pytest.param(
+            "cuda",
+            id="cuda",
+            marks=pytest.mark.skipif(not _CUDA_AVAILABLE, reason="CUDA is not available"),
+        ),
+    ],
+)
+@pytest.mark.parametrize(
+    "size",
+    [
+        pytest.param(0.02, id="size-0.02"),
+        pytest.param(0.05, id="size-0.05"),
+        pytest.param(0.3, id="size-0.3"),
+    ],
+)
+def test_grid_cells_round_the_true_quotient_on_every_device(boundary_cloud: Tensor, device: str, size: float) -> None:
+    """The expected cells are divided on CPU, where a division by a Python number is a true division."""
+    pos = boundary_cloud.to(device)
+    start = boundary_cloud.min(dim=0).values
+    assert torch.equal(grid_cells(pos, size).cpu(), torch.floor(boundary_cloud / size).long())
+    assert torch.equal(
+        grid_cells(pos, size, start=start.to(device)).cpu(),
+        torch.floor((boundary_cloud - start) / size).long(),
+    )
+    assert torch.equal(grid_cells(pos, size, rounding="nearest").cpu(), torch.round(boundary_cloud / size).long())
+    assert torch.equal(grid_cells(pos, size, rounding="ceil").cpu(), torch.ceil(boundary_cloud / size).long())
+    # A size held by a CPU tensor is divided on the device of the positions too.
+    assert torch.equal(grid_cells(pos, torch.tensor(size)).cpu(), torch.floor(boundary_cloud / size).long())
+
+
+def test_grid_cells_divide_half_precision_and_integer_positions_in_single_precision() -> None:
+    generator = torch.Generator().manual_seed(0)
+    pos = (torch.rand(1000, 3, generator=generator) * 4.0).half()
+    assert torch.equal(grid_cells(pos, 0.02), torch.floor(pos.float() / 0.02).long())
+    assert grid_cells(torch.arange(7).unsqueeze(1), 2.5).view(-1).tolist() == [0, 0, 0, 1, 1, 2, 2]
+
+
+def test_grid_cells_shift_integer_positions_before_the_division() -> None:
+    """Above $2^{24}$ a float no longer holds every integer: the shift by `start` has to come first."""
+    pos = (2**24 + torch.tensor([1, 3, 5, 7])).unsqueeze(1)
+    assert grid_cells(pos, 2, start=torch.tensor([2**24])).view(-1).tolist() == [0, 1, 2, 3]
+
+
+def test_grid_cells_cast_the_size_to_the_type_of_the_positions(boundary_cloud: Tensor) -> None:
+    size = torch.tensor([0.02, 0.05, 0.3], dtype=torch.float64)
+    assert torch.equal(grid_cells(boundary_cloud, size), torch.floor(boundary_cloud / size.float()).long())
+    assert not torch.equal(grid_cells(boundary_cloud, size), torch.floor(boundary_cloud / size).long())
+
+
+def test_grid_cells_keep_double_precision() -> None:
+    pos = torch.tensor([[0.06 - 1e-12]], dtype=torch.float64)
+    assert grid_cells(pos, 0.02).item() == 2
+    assert grid_cells(pos.float(), 0.02).item() == 3
+
+
+def test_grid_cells_empty_positions_and_invalid_rounding() -> None:
+    cells = grid_cells(torch.empty(0, 3), 0.5)
+    assert cells.shape == (0, 3)
+    assert cells.dtype == torch.long
+    with pytest.raises(ValueError, match="rounding"):
+        grid_cells(torch.zeros(2, 3), 0.5, rounding="trunc")  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    "size",
+    [
+        pytest.param(0.0, id="zero"),
+        pytest.param(-0.5, id="negative"),
+        pytest.param(float("nan"), id="nan"),
+    ],
+)
+def test_grid_cells_reject_a_size_that_is_not_positive(size: float) -> None:
+    with pytest.raises(ValueError, match="size"):
+        grid_cells(torch.zeros(2, 3), size)
+
+
 @pytest.mark.parametrize(
     "device",
     ["cpu", pytest.param("cuda", marks=pytest.mark.skipif(not _CUDA_AVAILABLE, reason="CUDA is not available"))],
@@ -281,6 +453,53 @@ def test_fnv_hash_matches_the_recurrence_on_python_integers(device: str) -> None
 def test_voxel_grid_fnv_hashes_the_cells_counted_from_the_lowest() -> None:
     hashed = voxel_grid_fnv(_two_voxel_cloud() + 3.0, size=1.0)
     assert torch.equal(hashed, fnv_hash(torch.tensor([[0, 0, 0]] * 4 + [[1, 0, 0]] * 2)))
+
+
+def test_voxel_grid_fnv_counts_the_cells_from_the_start() -> None:
+    pos = torch.tensor([[0.2, 0.0, 0.0], [0.7, 0.0, 0.0], [1.2, 0.0, 0.0], [1.7, 0.0, 0.0]])
+    assert torch.equal(voxel_grid_fnv(pos, size=1.0), fnv_hash(torch.tensor([[0, 0, 0]] * 2 + [[1, 0, 0]] * 2)))
+    hashed = voxel_grid_fnv(pos, size=1.0, start=torch.tensor([0.5, 0.0, 0.0]))
+    assert torch.equal(hashed, fnv_hash(torch.tensor([[0, 0, 0], [1, 0, 0], [1, 0, 0], [2, 0, 0]])))
+
+
+@pytest.mark.skipif(not _CUDA_AVAILABLE, reason="CUDA is not available")
+@pytest.mark.parametrize(
+    "from_the_minimum",
+    [
+        pytest.param(False, id="grid-through-the-origin"),
+        pytest.param(True, id="grid-from-the-minimum"),
+    ],
+)
+@pytest.mark.parametrize(
+    "size",
+    [
+        pytest.param(0.02, id="one-point-per-cell"),
+        pytest.param(1.7, id="several-points-per-cell"),
+    ],
+)
+def test_voxel_grid_fnv_is_the_same_on_cuda_and_cpu(
+    boundary_cloud: Tensor,
+    from_the_minimum: bool,
+    size: float,
+) -> None:
+    start = boundary_cloud.min(dim=0).values if from_the_minimum else None
+    hashed, inverse, count = voxel_grid_fnv(
+        boundary_cloud,
+        size,
+        start,
+        return_inverse=True,
+        return_counts=True,
+    )
+    hashed_cuda, inverse_cuda, count_cuda = voxel_grid_fnv(
+        boundary_cloud.cuda(),
+        size,
+        None if start is None else start.cuda(),
+        return_inverse=True,
+        return_counts=True,
+    )
+    assert torch.equal(hashed_cuda.cpu(), hashed)
+    assert torch.equal(inverse_cuda.cpu(), inverse)
+    assert torch.equal(count_cuda.cpu(), count)
 
 
 def test_voxel_grid_fnv_default_returns_only_hashed() -> None:
