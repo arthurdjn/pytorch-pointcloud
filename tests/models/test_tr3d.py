@@ -153,7 +153,16 @@ def test_tr3d_voxelizes_the_positions_times_the_inverse_voxel_size_on_every_devi
     device: str,
     spconv_to_device: Callable[[torch.nn.Module, str], None],
 ) -> None:
-    model = TR3DDetection(3, 18, voxel_size=0.01, oriented_boxes=False).eval()
+    model = TR3DDetection(
+        3,
+        18,
+        voxel_size=0.01,
+        oriented_boxes=False,
+        stem_channels=8,
+        encoder_channels=(8, 16, 24, 32),
+        encoder_depths=(1, 1, 1, 1),
+        neck_channels=16,
+    ).eval()
     spconv_to_device(model, device)
     x = torch.rand(len(boundary_cloud), 3, device=device)
     batch = torch.zeros(len(boundary_cloud), dtype=torch.long, device=device)
