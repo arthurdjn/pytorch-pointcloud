@@ -1263,3 +1263,31 @@ def test_registered_transform_runs_without_labels(model_name: str) -> None:
 
     assert "segment" not in out
     assert out["x"].shape == (out["pos_grid"].size(0), 9)
+
+
+@pytest.mark.skipif(not _SPCONV_AVAILABLE, reason="spconv is not installed")
+@pytest.mark.parametrize(
+    "model_name",
+    [
+        pytest.param("centerpoint-pillar02.nuscenes.mmdet3d", id="centerpoint-pillar02"),
+        pytest.param("pointpillars-multihead.nuscenes.openpcdet", id="pointpillars-multihead"),
+        pytest.param("second-multihead.nuscenes.openpcdet", id="second-multihead"),
+    ],
+)
+def test_registered_transform_fills_a_voxel_from_several_sweeps(model_name: str) -> None:
+    """A voxel over its point cap keeps a random draw of its points: the first ones all belong to the keyframe."""
+    transform = model_info(model_name, task="detection")["transform"]
+    assert transform is not None
+    torch.manual_seed(0)
+    num_sweeps, points_per_sweep = 10, 40
+    time_lag = 0.05 * torch.arange(num_sweeps).repeat_interleave(points_per_sweep).float()
+    data = {
+        "pos": 0.02 + 0.06 * torch.rand(num_sweeps * points_per_sweep, 3),
+        "intensity": torch.rand(num_sweeps * points_per_sweep, 1),
+        "timestamp": time_lag.unsqueeze(1),
+    }
+
+    out = transform(data)
+
+    assert out["voxel"].shape[0] == 1
+    assert out["voxel"][0, :, 4].unique().numel() > 1
