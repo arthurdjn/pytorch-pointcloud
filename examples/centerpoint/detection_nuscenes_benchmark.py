@@ -1,4 +1,9 @@
-"""Benchmark CenterPoint on nuScenes with the official detection metrics."""
+"""Benchmark CenterPoint on nuScenes with the official detection metrics.
+
+NOTE: the references are the validation scores of the released files in their training logs, with circle NMS; this
+script runs the rotated NMS of the configs without `circlenms`. We ran the pillar02 file through MMDetection3D
+v1.4.0's `tools/test.py` with that rotated NMS: 48.31 mAP / 59.24 NDS.
+"""
 
 import os
 from argparse import ArgumentParser, Namespace
