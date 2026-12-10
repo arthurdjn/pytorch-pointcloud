@@ -65,7 +65,7 @@ pointnet.modelnet40.jiawei-ren,pointnet,classification,modelnet40,true,Apache-2.
 pointnet.scanobjectnn-hardest.openpoints,pointnet,classification,scanobjectnn-hardest,true,MIT,3.47,OA,75.2,75.16,OA 75.16 · mAcc 71.44
 pointnet2-msg.modelnet40.xu-yan,pointnet2,classification,modelnet40,true,MIT,1.75,OA,92.8,92.67,OA 92.67 · mAcc 90.60
 pointnet2-ssg.modelnet40.xu-yan,pointnet2,classification,modelnet40,true,MIT,1.48,OA,92.0,92.30,OA 92.30 · mAcc 88.23
-pointnet2.modelnet40.openpoints,pointnet2,classification,modelnet40,true,MIT,1.48,OA,93.0,91.90,OA 91.90 · mAcc 88.88
+pointnet2.modelnet40.openpoints,pointnet2,classification,modelnet40,true,MIT,1.48,OA,93.0,92.87,OA 92.87 · mAcc 89.83
 pointnet2.scanobjectnn-hardest.openpoints,pointnet2,classification,scanobjectnn-hardest,true,MIT,1.47,OA,86.2,86.16,OA 86.16 · mAcc 84.36
 pointnext-base,pointnext,classification,,false,,,OA,,,
 pointnext-lg,pointnext,classification,,false,,,OA,,,

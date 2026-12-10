@@ -14,6 +14,7 @@ import pytest
 import torch
 from torch import Tensor, nn
 
+from torch_pointcloud.datasets import ModelNet40Hdf5, ModelNetNormalResampled
 from torch_pointcloud.utils.data import DataKeys, collate
 from torch_pointcloud.utils.imports import (
     _CUDA_AVAILABLE,
@@ -106,6 +107,12 @@ BENCHMARKS = [
         ("--model", "pointnet2-msg.modelnet40.xu-yan", "--limit", "8"),
         marks=_CLUSTER,
         id="pointnet2/modelnet40",
+    ),
+    pytest.param(
+        "pointnet2/classification_modelnet40_benchmark.py",
+        ("--model", "pointnet2.modelnet40.openpoints", "--limit", "4"),
+        marks=_CLUSTER,
+        id="pointnet2/modelnet40-openpoints",
     ),
     pytest.param(
         "pointnet2/classification_scanobjectnn_benchmark.py",
@@ -1628,3 +1635,33 @@ def test_s3dis_benchmark_defaults_to_the_held_out_area_of_the_checkpoint(
     module = _import(script)
     monkeypatch.setattr(sys, "argv", [script, "--model", model])
     assert module.parse_args().areas == expected
+
+
+def test_pointnet2_modelnet40_benchmark_scores_the_openpoints_checkpoint_on_the_first_points_of_the_hdf5_shapes(
+    examples_datasets_dir: Path,
+) -> None:
+    module = _import("pointnet2/classification_modelnet40_benchmark.py")
+    args = Namespace(model="pointnet2.modelnet40.openpoints", root=examples_datasets_dir, limit=None, download=False)
+    dataset = module.configure_dataset(args)
+    shapes = ModelNet40Hdf5(root=examples_datasets_dir, train=False)
+
+    assert isinstance(dataset, ModelNet40Hdf5)
+    assert shapes[0][DataKeys.POS].shape[0] == 2048
+    assert torch.equal(dataset[0][DataKeys.POS], shapes[0][DataKeys.POS][:1024])
+
+
+@pytest.mark.parametrize(
+    "model",
+    [
+        pytest.param("pointnet2-ssg.modelnet40.xu-yan", id="ssg"),
+        pytest.param("pointnet2-msg.modelnet40.xu-yan", id="msg"),
+    ],
+)
+def test_pointnet2_modelnet40_benchmark_scores_the_xu_yan_checkpoints_on_the_resampled_shapes(
+    model: str,
+    examples_datasets_dir: Path,
+) -> None:
+    module = _import("pointnet2/classification_modelnet40_benchmark.py")
+    args = Namespace(model=model, root=examples_datasets_dir, limit=None, download=False)
+    assert isinstance(module.configure_dataset(args), ModelNetNormalResampled)
+
