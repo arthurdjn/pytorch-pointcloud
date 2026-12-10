@@ -13,6 +13,7 @@ from typing import Any, Dict, Iterator, List, Optional, Tuple
 import pytest
 import torch
 from torch import Tensor, nn
+from torch.utils.data import SequentialSampler
 
 from torch_pointcloud.datasets import ModelNet40Hdf5, ModelNetNormalResampled
 from torch_pointcloud.utils.data import DataKeys, collate
@@ -119,6 +120,12 @@ BENCHMARKS = [
         ("--model", "pointnet2.scanobjectnn-hardest.openpoints", "--limit", "8"),
         marks=_CLUSTER,
         id="pointnet2/scanobjectnn",
+    ),
+    pytest.param(
+        "pointmlp/classification_modelnet40_benchmark.py",
+        ("--model", "pointmlp-elite.modelnet40.xu-ma", "--limit", "4"),
+        marks=_CLUSTER,
+        id="pointmlp/modelnet40",
     ),
     pytest.param("pvcnn/segmentation_s3dis_benchmark.py", ("--limit", "1"), marks=_CLUSTER, id="pvcnn/s3dis"),
     pytest.param(
@@ -1276,7 +1283,6 @@ def test_every_script_has_a_row() -> None:
         "point_transformer_v3/segmentation_scannet200_benchmark.py",
         "point2vec/classification_modelnet40_benchmark.py",
         "pointgpt/classification_modelnet40_benchmark.py",
-        "pointmlp/classification_modelnet40_benchmark.py",
         "pointnext/classification_modelnet40_benchmark.py",
         "sphereformer/segmentation_semantickitti_benchmark.py",
     }
@@ -1665,3 +1671,15 @@ def test_pointnet2_modelnet40_benchmark_scores_the_xu_yan_checkpoints_on_the_res
     args = Namespace(model=model, root=examples_datasets_dir, limit=None, download=False)
     assert isinstance(module.configure_dataset(args), ModelNetNormalResampled)
 
+
+def test_pointmlp_modelnet40_benchmark_scores_batches_of_sixteen_in_file_order(
+    examples_datasets_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    script = "pointmlp/classification_modelnet40_benchmark.py"
+    module = _import(script)
+    monkeypatch.setattr(sys, "argv", [script, "--root", str(examples_datasets_dir), "--num-workers", "0"])
+    dataloader = module.configure_dataloader(module.parse_args())
+
+    assert dataloader.batch_size == 16
+    assert isinstance(dataloader.sampler, SequentialSampler)

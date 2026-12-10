@@ -4,6 +4,7 @@ import pytest
 import torch
 from torch import Tensor
 
+from torch_pointcloud.models import model_info
 from torch_pointcloud.models.pointmlp import (
     PointMLPClassification,
     PointMLPDecoder,
@@ -228,3 +229,16 @@ def test_pointmlp_classification_num_classes_zero_returns_features(data: Dict[st
 
 def test_pointmlp_segmentation_interpolates_every_level_from_three_neighbors(model_seg: PointMLPSegmentation) -> None:
     assert [block.k for block in model_seg.decoder.blocks] == [3] * len(model_seg.decoder.blocks)
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        pytest.param("pointmlp-base.modelnet40.xu-ma", id="base-modelnet40"),
+        pytest.param("pointmlp-elite.modelnet40.xu-ma", id="elite-modelnet40"),
+        pytest.param("pointmlp-base.scanobjectnn-hardest.xu-ma", id="base-scanobjectnn"),
+        pytest.param("pointmlp-elite.scanobjectnn-hardest.xu-ma", id="elite-scanobjectnn"),
+    ],
+)
+def test_pointmlp_released_checkpoints_normalize_with_one_std_over_the_batch(name: str) -> None:
+    assert model_info(name, task="classification")["hparams"]["std_mode"] == "batch"
