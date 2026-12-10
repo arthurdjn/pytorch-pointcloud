@@ -589,9 +589,10 @@ class SphereFormerSegmentation(SemanticSegmentationModel):
         ```pycon
         >>> import torch
         >>> from torch_pointcloud.models import create_model
+        >>> from torch_pointcloud.ops.voxelization import grid_cells
         >>> model = create_model("sphereformer.semantickitti", task="semantic-segmentation").eval()  # doctest: +SKIP
         >>> pos = torch.rand(1000, 3) * 10  # doctest: +SKIP
-        >>> pos_grid = (pos / 0.05).floor().long()  # doctest: +SKIP
+        >>> pos_grid = grid_cells(pos, 0.05)  # doctest: +SKIP
         >>> x = torch.cat([pos, torch.rand(1000, 1)], dim=1)  # doctest: +SKIP
         >>> batch = torch.zeros(1000, dtype=torch.long)  # doctest: +SKIP
         >>> logits = model(x, pos, pos_grid, batch)  # doctest: +SKIP

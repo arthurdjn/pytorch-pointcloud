@@ -27,6 +27,7 @@ import torch
 from torch import Tensor
 from tqdm import tqdm
 
+from torch_pointcloud.ops.voxelization import grid_cells
 from torch_pointcloud.utils.conversion import ensure_tuple
 from torch_pointcloud.utils.data import DataKeys, collate
 from torch_pointcloud.utils.types import KeyCollection
@@ -112,9 +113,9 @@ def _assign_point_blocks(
         # A point of the shifted block also lies in up to K regular blocks below it.
         K += 1
         last_lo = lo + (extent - block_size).clamp_min(0)
-        n_per_dim = (((extent - block_size) / step).ceil().long() + 1).clamp_min(1)
+        n_per_dim = (grid_cells(extent - block_size, step, rounding="ceil") + 1).clamp_min(1)
     else:
-        n_per_dim = ((extent / step).ceil().long() + 1).clamp_min(1)
+        n_per_dim = (grid_cells(extent, step, rounding="ceil") + 1).clamp_min(1)
 
     strides = torch.ones(n_tiled, device=pos.device, dtype=torch.long)
     for d in range(n_tiled - 2, -1, -1):
@@ -185,7 +186,7 @@ def _point_block_pairs(
     into the preallocated pair tensors.
     """
     # Block indices are int32: the grids stay far below 2^31 blocks per axis.
-    i_hi = ((pos_tiled - lo + padding) / step).floor().to(torch.int32).clamp_min(0)  # (N, D_t)
+    i_hi = grid_cells(pos_tiled - lo + padding, step, dtype=torch.int32).clamp_min(0)  # (N, D_t)
     i_last = (n_per_dim - 1).to(torch.int32)
     i_hi = torch.minimum(i_hi, i_last)
     if last_lo is not None:

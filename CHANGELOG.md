@@ -11,7 +11,11 @@ All notable changes to this project are documented in this file. The format is b
 - Fixed voxel coordinates that disagreed with the voxels: `Voxelize` and `voxelize` with `origin="grid"` gave voxels of one cell different grid coordinates when the grid start, rounded in float, landed above the minimum point, and `ops.voxelization.sparse_voxelize(origin="min")` gave distinct voxels the same coordinates on CUDA. The grid start stays at or below the minimum, and `sparse_voxelize` groups the points by the cells it reads the voxel coordinates from.
 - Fixed `Voxelize` and `voxelize` giving distinct voxels the same grid coordinates on CUDA, and on integer positions with a fractional `size`.
 - Added `ops.voxelization.fnv_hash`.
+- Fixed `sparse_voxelize`, `voxel_grid_fnv`, `VoxelGridPool(origin="grid")`, `quantize` and the blocks of `SlidingWindowInferer` putting a point on a cell boundary in another cell on CUDA than on CPU.
 - Fixed FCAF3D and TR3D putting a point on a voxel boundary in another voxel on CPU than on CUDA.
+- Fixed half-precision positions falling in a neighbouring cell in `voxel_grid_fnv`, `quantize`, `local_grid`, `VoxelGridPool(origin="grid")` and `SlidingWindowInferer`.
+- Changed `ops.cluster.local_grid`: a point on a cell boundary can change cell.
+- Added `ops.voxelization.grid_cells`.
 - Fixed the type hints of `sparse_voxelize(return_inverse=True)` called without `reduce`.
 - Fixed `allow_missing_keys=True` still raising on an absent optional key: the feature and attribute keys of `PasteBoxes`, the `ignore_fields` keys of `RelabelBoxes` and the `feature_key` of `HardVoxelize` and `DynamicVoxelize`.
 - Added `BuildOctree(allow_missing_keys=...)`.

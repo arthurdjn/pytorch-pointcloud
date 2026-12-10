@@ -6,6 +6,7 @@ from typing import Any, Dict, Literal, Optional, Sequence, Tuple, Union
 import torch
 from torch import Tensor
 
+from torch_pointcloud.ops.voxelization import grid_cells
 from torch_pointcloud.utils.conversion import ensure_tuple, ensure_tuple_size
 from torch_pointcloud.utils.random import Randomizable, generator_device
 from torch_pointcloud.utils.types import KeyCollection
@@ -1209,7 +1210,7 @@ def random_elastic_distortion(
     extent = (pos_max - pos_min).clamp(min=granularity)
 
     # Noise grid with node spacing `granularity` and one pad node on each side for safe interpolation
-    grid_int = (extent / granularity).ceil().to(torch.long) + 3
+    grid_int = grid_cells(extent, granularity, rounding="ceil") + 3
     grid_x, grid_y, grid_z = (int(grid_int[i].item()) for i in range(3))
 
     # Sample noise on the coarse grid: (N, C, D, H, W) for grid_sample input

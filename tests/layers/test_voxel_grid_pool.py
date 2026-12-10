@@ -2,9 +2,10 @@ from typing import Literal
 
 import pytest
 import torch
+from torch import Tensor
 
 from torch_pointcloud.layers.voxel_grid_pool import VoxelGridPool
-from torch_pointcloud.utils.imports import _PYG_LIB_AVAILABLE
+from torch_pointcloud.utils.imports import _CUDA_AVAILABLE, _PYG_LIB_AVAILABLE
 
 
 @pytest.mark.skipif(not _PYG_LIB_AVAILABLE, reason="pyg-lib is not installed")
@@ -80,3 +81,74 @@ def test_voxel_grid_pool_unsorted_batch_matches_sorted(origin: Literal["grid", "
     cells_shuffled = torch.cat([pos_shuffled, x_shuffled], dim=1)
     assert cells.shape == cells_shuffled.shape
     assert torch.allclose(cells[cells[:, 0].argsort()], cells_shuffled[cells_shuffled[:, 0].argsort()], atol=1e-5)
+
+
+@pytest.mark.skipif(not _PYG_LIB_AVAILABLE, reason="pyg-lib is not installed")
+@pytest.mark.parametrize(
+    "device",
+    [
+        pytest.param("cpu", id="cpu"),
+        pytest.param(
+            "cuda",
+            id="cuda",
+            marks=pytest.mark.skipif(not _CUDA_AVAILABLE, reason="CUDA is not available"),
+        ),
+    ],
+)
+def test_voxel_grid_pool_grid_origin_groups_the_points_of_a_cell_on_every_device(
+    boundary_cloud: Tensor,
+    device: str,
+) -> None:
+    """The expected cells are divided on CPU, where a division by a Python number is a true division."""
+    batch = (torch.arange(len(boundary_cloud)) >= 1500).long()
+    cells = torch.cat([batch.view(-1, 1), torch.floor(boundary_cloud / 1.7).long()], dim=1)
+    expected = torch.unique(cells, dim=0, return_inverse=True)[1]
+
+    pool = VoxelGridPool(grid_size=1.7, reduce="max", origin="grid")
+    _, _, _, inverse = pool(boundary_cloud.to(device), boundary_cloud.to(device), batch.to(device), True)
+    pairs = torch.unique(torch.stack([inverse.cpu(), expected], dim=1), dim=0)
+    assert len(pairs) == int(expected.max()) + 1 == int(inverse.max()) + 1
+
+
+@pytest.mark.skipif(not _PYG_LIB_AVAILABLE, reason="pyg-lib is not installed")
+def test_voxel_grid_pool_grid_origin_keeps_double_precision() -> None:
+    """In single precision the second point rounds up into the cell of the third."""
+    pos = torch.tensor([[0.05, 0.0, 0.0], [0.06 - 1e-12, 0.0, 0.0], [0.07, 0.0, 0.0]], dtype=torch.float64)
+    batch = torch.zeros(3, dtype=torch.long)
+    pool = VoxelGridPool(grid_size=0.02, reduce="max", origin="grid")
+    _, _, _, inverse = pool(pos, pos, batch, True)
+    assert inverse.tolist() == [0, 0, 1]
+    _, _, _, inverse = pool(pos.float(), pos.float(), batch, True)
+    assert inverse.tolist() == [0, 1, 1]
+
+
+@pytest.mark.skipif(not _PYG_LIB_AVAILABLE, reason="pyg-lib is not installed")
+@pytest.mark.skipif(not _CUDA_AVAILABLE, reason="CUDA is not available")
+@pytest.mark.parametrize(
+    "origin",
+    [
+        pytest.param("grid", id="grid"),
+        pytest.param("min", id="min"),
+    ],
+)
+@pytest.mark.parametrize(
+    "size",
+    [
+        pytest.param(0.02, id="one-point-per-cell"),
+        pytest.param(1.7, id="several-points-per-cell"),
+    ],
+)
+def test_voxel_grid_pool_is_the_same_on_cuda_and_cpu(
+    boundary_cloud: Tensor,
+    origin: Literal["grid", "min"],
+    size: float,
+) -> None:
+    x = boundary_cloud[:, :2]
+    batch = (torch.arange(len(boundary_cloud)) >= 1500).long()
+    pool = VoxelGridPool(grid_size=size, reduce="max", origin=origin)
+    x_pooled, pos_pooled, batch_pooled, inverse = pool(x, boundary_cloud, batch, True)
+    x_cuda, pos_cuda, batch_cuda, inverse_cuda = pool(x.cuda(), boundary_cloud.cuda(), batch.cuda(), True)
+    assert torch.equal(inverse_cuda.cpu(), inverse)
+    assert torch.equal(batch_cuda.cpu(), batch_pooled)
+    assert torch.equal(x_cuda.cpu(), x_pooled)
+    assert torch.allclose(pos_cuda.cpu(), pos_pooled, atol=1e-5)

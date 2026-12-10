@@ -6,7 +6,13 @@ import torch
 from torch import Tensor
 from torch_geometric.utils import scatter
 
-from torch_pointcloud.ops.voxelization import dynamic_voxelize, first_permutation, fnv_hash, hard_voxelize
+from torch_pointcloud.ops.voxelization import (
+    dynamic_voxelize,
+    first_permutation,
+    fnv_hash,
+    grid_cells,
+    hard_voxelize,
+)
 from torch_pointcloud.utils.conversion import ensure_tuple, ensure_tuple_size
 from torch_pointcloud.utils.data import DataKeys
 from torch_pointcloud.utils.random import Randomizable, generator_device
@@ -498,23 +504,22 @@ class DynamicVoxelize(DictTransform):
         return d
 
 
-def _grid_cells(pos: Tensor, size: float, origin: VoxelOrigin) -> Tensor:
+def _cells_from_lowest(pos: Tensor, size: float, origin: VoxelOrigin) -> Tensor:
     """Return the integer grid cell of every point, counted from the lowest occupied cell of each axis."""
     # Half-precision positions would round points into the neighbouring cell.
     pos = pos.to(torch.promote_types(pos.dtype, torch.float32))
-    # Dividing by a tensor gives the same cells on every device: by a Python number, CUDA multiplies by the inverse.
-    step = torch.as_tensor(size, dtype=pos.dtype, device=pos.device)
     lowest = pos.min(dim=0).values
     if origin == "min":
-        return torch.floor((pos - lowest) / step).long()
+        return grid_cells(pos, size, start=lowest)
 
-    grid_start = torch.floor(lowest / step) * step
+    step = torch.as_tensor(size, dtype=pos.dtype, device=pos.device)
+    grid_start = grid_cells(lowest, step, dtype=pos.dtype) * step
     # Rounded in float, the start can land above the minimum, which then lies in the cell below.
     start = torch.where(grid_start > lowest, grid_start - step, grid_start)
-    cells = torch.floor((pos - start) / step).long()
+    cells = grid_cells(pos, step, start=start)
     # A cell index never decreases with the position: the cell of the minimum is the lowest occupied one. It is above
     # zero only when the start, rounded in float, lies a whole cell below the minimum.
-    lowest_cell = torch.floor((lowest - start) / step).long()
+    lowest_cell = grid_cells(lowest, step, start=start)
     if lowest_cell.any():
         cells -= lowest_cell
     return cells
@@ -631,7 +636,7 @@ def voxelize(
         voxels = pos.new_empty(pos.shape, dtype=torch.long) if reduce == "grid" else pos
         inverse = torch.empty(0, dtype=torch.long, device=pos.device)
     else:
-        cells = _grid_cells(pos, size, origin)
+        cells = _cells_from_lowest(pos, size, origin)
         inverse = _voxel_cluster(cells, method)
         perm = first_permutation(inverse)
         if reduce == "grid":
@@ -777,7 +782,7 @@ class Voxelize(DictTransform, Randomizable):
                 data[self.dst_pos_grid_key] = torch.empty(0, pos.shape[-1], dtype=torch.long, device=pos.device)
             return data
 
-        cells = _grid_cells(pos, self.size, self.origin)
+        cells = _cells_from_lowest(pos, self.size, self.origin)
         cluster = _voxel_cluster(cells, self.method)
         num_clusters = int(cluster.max().item()) + 1
 

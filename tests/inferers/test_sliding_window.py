@@ -11,7 +11,7 @@ import torch_pointcloud.transforms as T
 from torch_pointcloud.inferers import SlidingWindowInferer, sliding_window_inference
 from torch_pointcloud.inferers.sliding_window import _assign_point_blocks
 from torch_pointcloud.utils.data import DataKeys
-from torch_pointcloud.utils.imports import _PYG_LIB_AVAILABLE
+from torch_pointcloud.utils.imports import _CUDA_AVAILABLE, _PYG_LIB_AVAILABLE
 
 
 def _grid_data(steps: int = 4, spacing: float = 1.0) -> Dict[str, Any]:
@@ -748,6 +748,50 @@ def test_sliding_window_integer_boundary_points_match_interior_vote_count() -> N
     interior = counts[(pos[:, 0] == 1.0) & (pos[:, 1] == 1.0)]
     assert torch.equal(boundary, interior)
     assert float(counts.min()) >= 1
+
+
+def test_sliding_window_padding_reaches_the_points_below_the_block_past_the_extent() -> None:
+    """Blocks start at 0, 0.4, 0.8 and 1.2: padded by 0.25, the last one reaches back to the point at 1.0."""
+    pos = torch.tensor([[0.0], [0.5], [1.0]])
+    point_groups, _, _ = _assign_point_blocks(
+        pos,
+        block_size=0.4,
+        overlap=0.0,
+        mode="constant",
+        sigma_scale=0.125,
+        padding=0.25,
+    )
+    assert [sorted(group.tolist()) for group in point_groups] == [[0, 1], [1, 2], [2], [2]]
+
+
+@pytest.mark.skipif(not _CUDA_AVAILABLE, reason="CUDA is not available")
+@pytest.mark.parametrize(
+    "shift_last_block",
+    [
+        pytest.param(False, id="regular-blocks"),
+        pytest.param(True, id="shifted-last-block"),
+    ],
+)
+def test_sliding_window_blocks_are_the_same_on_cuda_and_cpu(boundary_cloud: Tensor, shift_last_block: bool) -> None:
+    """Blocks 0.15 apart over a centimetre lattice: many points sit on a block boundary."""
+    blocks, blocks_cuda = (
+        _assign_point_blocks(
+            pos,
+            block_size=0.3,
+            overlap=0.5,
+            mode="constant",
+            sigma_scale=0.125,
+            dims=(0, 1),
+            shift_last_block=shift_last_block,
+        )
+        for pos in (boundary_cloud, boundary_cloud.cuda())
+    )
+    point_groups, _, bbox_groups = blocks
+    point_groups_cuda, _, bbox_groups_cuda = blocks_cuda
+    assert len(point_groups_cuda) == len(point_groups)
+    assert torch.equal(torch.cat(point_groups_cuda).cpu(), torch.cat(point_groups))
+    assert [len(group) for group in point_groups_cuda] == [len(group) for group in point_groups]
+    assert torch.allclose(torch.stack(bbox_groups_cuda).cpu(), torch.stack(bbox_groups), atol=1e-5)
 
 
 def test_sliding_window_non_representable_grid_covers_every_point_exactly_once() -> None:

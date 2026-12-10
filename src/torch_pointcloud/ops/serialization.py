@@ -71,9 +71,10 @@ def serialize_pos(
 
     Examples:
         ```pycon
+        >>> from torch_pointcloud.ops.voxelization import grid_cells
         >>> pos = torch.randn(10, 3)
         >>> grid_size = 0.1
-        >>> pos_grid = torch.div(pos - pos.min(0).values, grid_size, rounding_mode="trunc")
+        >>> pos_grid = grid_cells(pos, grid_size, start=pos.min(0).values)
         >>> batch = torch.zeros(10, dtype=torch.long)
         >>> code = serialize_pos(pos_grid, batch, depth=5, order="z")  # doctest: +SKIP
 

@@ -1,5 +1,5 @@
-"""Dense and sparse voxelization, FNV voxel hashing, coordinate lookup, the first point and the majority label per
-voxel, voxel patches and devoxelization."""
+"""Grid cells, dense and sparse voxelization, FNV voxel hashing, coordinate lookup, the first point and the majority
+label per voxel, voxel patches and devoxelization."""
 
 import functools
 from typing import TYPE_CHECKING, Literal, Optional, Sequence, Tuple, Union, overload
@@ -270,6 +270,83 @@ def trilinear_sparse_devoxelize(
     return (gathered * weights.unsqueeze(2).to(x_voxel.dtype)).sum(1)
 
 
+def grid_cells(
+    pos: Tensor,
+    size: Union[float, Tensor],
+    start: Optional[Tensor] = None,
+    rounding: Literal["floor", "nearest", "ceil"] = "floor",
+    dtype: torch.dtype = torch.long,
+) -> Tensor:
+    r"""Integer cell of every position in a regular grid, the same on CPU and on CUDA.
+
+    A position $p$ lies in the cell $\lfloor (p - \text{start}) / \text{size} \rfloor$. The quotient is a true
+    division on both devices, so a position on a cell boundary gets the same cell on both. It is computed in the type
+    of $p - \text{start}$, in single precision for half-precision and integer positions (integers are exact up to
+    $2^{24}$), and `size` is cast to that type.
+
+    Args:
+        pos: Positions, $(*, D)$.
+        size: Positive cell edge length in the units of `pos`: one number, or a tensor $(D,)$ with one length per
+            axis.
+        start: Corner of cell zero, $(D,)$ or broadcastable to `pos`. `None` is the origin of `pos`.
+        rounding: How the quotient becomes an integer: `floor` (the default), `nearest`, which rounds halves to
+            even and gives the cells centred on the multiples of `size`, or `ceil`, the number of cells it takes to
+            reach the position from `start`.
+        dtype: Type of the returned cells. A floating point type keeps the rounded quotients as they are.
+
+    Returns:
+        The cell of every position as a tensor $(*, D)$ of type `dtype`, negative below `start`.
+
+    Raises:
+        ValueError: If `rounding` is not `floor`, `nearest` or `ceil`, or if `size` is a number that is not positive.
+
+    Shape:
+        - pos: $(*, D)$
+        - output: $(*, D)$
+
+    Example:
+        ```pycon
+        >>> import torch
+        >>> from torch_pointcloud.ops.voxelization import grid_cells
+        >>> pos = torch.tensor([[0.2, 1.4], [0.6, -0.3], [1.9, 0.1]])
+        >>> grid_cells(pos, size=0.5)
+        tensor([[ 0,  2],
+                [ 1, -1],
+                [ 3,  0]])
+        >>> grid_cells(pos, size=0.5, start=pos.min(dim=0).values)
+        tensor([[0, 3],
+                [0, 0],
+                [3, 0]])
+
+        ```
+    """
+    if rounding not in ("floor", "nearest", "ceil"):
+        raise ValueError(f"Invalid rounding: {rounding!r}. Expected 'floor', 'nearest' or 'ceil'.")
+
+    if not isinstance(size, Tensor) and not size > 0:
+        raise ValueError(f"Invalid size: {size}. Expected a positive number.")
+
+    # Half-precision positions would round points into the neighbouring cell.
+    if pos.is_floating_point():
+        pos = pos.to(torch.promote_types(pos.dtype, torch.float32))
+    if start is not None:
+        pos = pos - start
+    # Integer positions are shifted as integers, which a float holds exactly only up to 2^24.
+    pos = pos.to(torch.promote_types(pos.dtype, torch.float32))
+    # Dividing by a tensor gives the same cells on every device: by a Python number, CUDA multiplies by the inverse.
+    if isinstance(size, Tensor):
+        step = size.to(dtype=pos.dtype, device=pos.device)
+    else:
+        step = torch.full((), size, dtype=pos.dtype, device=pos.device)
+    quotient = pos / step
+    if rounding == "nearest":
+        return quotient.round_().to(dtype)
+
+    if rounding == "ceil":
+        return quotient.ceil_().to(dtype)
+    return quotient.floor_().to(dtype)
+
+
 @overload
 def sparse_voxelize(
     x: Tensor,
@@ -329,17 +406,16 @@ def sparse_voxelize(
     # Ensure the position is float
     pos = pos.float()
     if origin == "grid":
-        cells = torch.cat([batch.view(-1, 1), torch.floor(pos / voxel_size).long()], dim=1)
+        cells = torch.cat([batch.view(-1, 1), grid_cells(pos, voxel_size)], dim=1)
         voxels, cluster = torch.unique(cells, dim=0, return_inverse=True)
         pos_voxel, batch_voxel = voxels[:, 1:].int(), voxels[:, 0]
     else:
-        start = pos.min(0)[0]
         # The points are grouped by the integer cells the voxel coordinates are read from, so that no two voxels
-        # share their coordinates.
-        cells = torch.div(pos - start, voxel_size, rounding_mode="trunc")
+        # share their coordinates. The cells stay floats, which the kernel groups faster than 64-bit integers.
+        cells = grid_cells(pos, voxel_size, start=pos.min(0)[0], dtype=pos.dtype)
         cluster = voxel_grid(cells, batch=batch, size=1.0, start=0.0)
         cluster, perm = consecutive_cluster(cluster)
-        pos_voxel = cells[perm].int()
+        pos_voxel = cells.index_select(0, perm).int()
         batch_voxel = batch[perm]
 
     if reduce == "first":
@@ -594,10 +670,7 @@ def voxel_grid_fnv(
         `inverse` of shape $(N,)$; with `return_counts=True` adds `count` of shape $(V,)$; both
         flags enabled returns `(hashed, inverse, count)`.
     """
-    if start is not None:
-        pos_grid = torch.floor((pos - start) / size).int()
-    else:
-        pos_grid = torch.floor(pos / size).int()
+    pos_grid = grid_cells(pos, size, start=start, dtype=torch.int32)
     pos_grid -= pos_grid.min(0).values
 
     hashed_tensor = fnv_hash(pos_grid)

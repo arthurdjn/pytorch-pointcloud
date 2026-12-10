@@ -9,6 +9,8 @@ from torch_geometric.nn.pool import voxel_grid
 from torch_geometric.nn.pool.consecutive import consecutive_cluster
 from torch_geometric.utils import scatter
 
+from torch_pointcloud.ops.voxelization import grid_cells
+
 
 class VoxelGridPool(nn.Module):
     r"""Voxel grid subsampling: the points falling in the same `grid_size` cell are reduced to a single point.
@@ -78,8 +80,9 @@ class VoxelGridPool(nn.Module):
         return_inverse: bool = False,
     ) -> Tuple[Tensor, ...]:
         if self.origin == "grid":
-            cell = torch.floor(pos / self.grid_size)
-            cluster = voxel_grid(cell - cell.min(dim=0).values, size=1.0, batch=batch, start=0.0)
+            # Float cells: the kernel groups them faster than 64-bit integers.
+            cells = grid_cells(pos, self.grid_size, dtype=torch.promote_types(pos.dtype, torch.float32))
+            cluster = voxel_grid(cells - cells.min(dim=0).values, size=1.0, batch=batch, start=0.0)
         else:
             start = scatter(pos, batch, dim=0, reduce="min")
             cluster = voxel_grid(pos - start[batch], size=self.grid_size, batch=batch, start=0)
