@@ -11,6 +11,7 @@ All notable changes to this project are documented in this file. The format is b
 - Fixed voxel coordinates that disagreed with the voxels: `Voxelize` and `voxelize` with `origin="grid"` gave voxels of one cell different grid coordinates when the grid start, rounded in float, landed above the minimum point, and `ops.voxelization.sparse_voxelize(origin="min")` gave distinct voxels the same coordinates on CUDA. The grid start stays at or below the minimum, and `sparse_voxelize` groups the points by the cells it reads the voxel coordinates from.
 - Fixed `Voxelize` and `voxelize` giving distinct voxels the same grid coordinates on CUDA, and on integer positions with a fractional `size`.
 - Added `ops.voxelization.fnv_hash`.
+- Fixed the type hints of `sparse_voxelize(return_inverse=True)` called without `reduce`.
 - Fixed `allow_missing_keys=True` still raising on an absent optional key: the feature and attribute keys of `PasteBoxes`, the `ignore_fields` keys of `RelabelBoxes` and the `feature_key` of `HardVoxelize` and `DynamicVoxelize`.
 - Added `BuildOctree(allow_missing_keys=...)`.
 - Changed `RandomRotate(vector_keys=...)`, `EstimateNormals(batch_key=...)` and the `box_key` of `RandomRotate`, `RandomScale`, `RandomFlip` and `RandomTranslate` to raise a `KeyError` on an absent key unless `allow_missing_keys=True`.
