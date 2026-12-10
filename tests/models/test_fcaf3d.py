@@ -196,6 +196,28 @@ def test_fcaf3d_forward_and_decode_shapes(
 
 @SPCONV
 @DEVICES
+def test_fcaf3d_voxelizes_the_positions_times_the_inverse_voxel_size_on_every_device(
+    boundary_cloud: Tensor,
+    device: str,
+    spconv_to_device: Callable[[torch.nn.Module, str], None],
+) -> None:
+    model = FCAF3DDetection(3, 18, voxel_size=0.01, oriented_boxes=False, max_voxels_per_scene=100000).eval()
+    spconv_to_device(model, device)
+    x = torch.rand(len(boundary_cloud), 3, device=device)
+    batch = torch.zeros(len(boundary_cloud), dtype=torch.long, device=device)
+    with torch.no_grad():
+        stages, origin = model.forward_features(x, boundary_cloud.to(device), batch)
+
+    # The finest stage holds the parents of the input voxels.
+    stride = model.encoder.strides[0]
+    cells = torch.floor(boundary_cloud * (1.0 / model.voxel_size)).long()
+    expected = torch.div(cells, stride, rounding_mode="floor").unique(dim=0)
+    parents = stages[0].indices[:, 1:].long().cpu() + torch.div(origin.cpu(), stride, rounding_mode="floor")
+    assert torch.equal(parents.unique(dim=0), expected)
+
+
+@SPCONV
+@DEVICES
 def test_fcaf3d_scenes_are_independent_in_a_batch(
     device: str,
     spconv_to_device: Callable[[torch.nn.Module, str], None],
