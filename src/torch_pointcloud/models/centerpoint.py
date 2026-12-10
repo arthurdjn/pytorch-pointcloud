@@ -449,13 +449,15 @@ def centerpoint_voxel0075_mmdet3d_nuscenes(**hparams: Any) -> CenterPointDetecti
     weights=WeightsDict(
         url="hf://torch-pointcloud/centerpoint-pillar02.nuscenes.mmdet3d/resolve/666739133fc99a231a7e8f0100823921bf2318f2/model.safetensors",
         dataset="nuscenes",
-        metrics={"mAP": 48.40, "NDS": 58.85},
+        metrics={"mAP": 48.80, "NDS": 59.82},
         classes=NUSCENES_DETECTION_CLASSES,
         author="mmdet3d",
         license="Apache-2.0",
     ),
     transform=T.Compose(
         [
+            # Random order: a voxel over its point cap keeps points of every sweep.
+            T.ShufflePoint(keys=[DataKeys.POS, DataKeys.INTENSITY, DataKeys.TIMESTAMP]),
             T.Cat(keys=[DataKeys.INTENSITY, DataKeys.TIMESTAMP], dst_key=DataKeys.X, dim=1),
             T.HardVoxelize(
                 pos_key=DataKeys.POS,

@@ -1226,7 +1226,7 @@ def second_dynamic_voxel_mmdet3d_kitti(**hparams: Any) -> SECONDDetection:
     weights=WeightsDict(
         url="hf://torch-pointcloud/second-multihead.nuscenes.openpcdet/resolve/56430268ff66a20c9ad8f8ecd239421d6dfb3742/model.safetensors",
         dataset="nuscenes",
-        metrics={"mAP": 50.44, "NDS": 61.90},
+        metrics={"mAP": 50.60, "NDS": 62.32},
         classes=NUSCENES_DETECTION_CLASSES,
         author="openpcdet",
         license="Apache-2.0",
@@ -1234,6 +1234,8 @@ def second_dynamic_voxel_mmdet3d_kitti(**hparams: Any) -> SECONDDetection:
     # nuScenes inference: lidar reflectance + sweep timestamp are the model's point features.
     transform=T.Compose(
         [
+            # Random order: a voxel over its point cap keeps points of every sweep.
+            T.ShufflePoint(keys=[DataKeys.POS, DataKeys.INTENSITY, "timestamp"]),
             T.Cat(keys=[DataKeys.INTENSITY, "timestamp"], dst_key=DataKeys.X, dim=1),
             T.HardVoxelize(
                 pos_key=DataKeys.POS,
