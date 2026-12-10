@@ -1265,6 +1265,7 @@ def test_registered_transform_runs_without_labels(model_name: str) -> None:
     assert out["x"].shape == (out["pos_grid"].size(0), 9)
 
 
+@pytest.mark.skipif(not _SPCONV_AVAILABLE, reason="spconv is not installed")
 @pytest.mark.parametrize(
     "model_name",
     [
