@@ -72,6 +72,9 @@ uv pip install pyg-lib \
 - The point-based families (PointNet, PointNet++, DGCNN, PointNeXt, RandLA-Net, ...) run on CPU. The sparse-voxel and
   flash-attention families (Point Transformer V3, Sonata, Concerto, Utonia, LitePT, SpUNet, SPVCNN, OctFormer, the
   voxel-based detectors) need a CUDA device.
+- The CPU-only `spconv` wheel returns wrong convolution outputs when torch runs on several threads
+  ([spconv#781](https://github.com/traveller59/spconv/issues/781)): call `torch.set_num_threads(1)` before a forward
+  on CPU. The `spconv-cu*` wheels are not affected.
 
 To work on the library itself, see
 [`CONTRIBUTING.md`](https://github.com/arthurdjn/pytorch-pointcloud/blob/main/CONTRIBUTING.md).
