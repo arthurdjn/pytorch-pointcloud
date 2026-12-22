@@ -9,11 +9,10 @@ from torch.nn import Module
 from torch.utils.data import DataLoader, Dataset, Subset
 from tqdm import tqdm
 
-import torch_pointcloud.transforms as T
 from torch_pointcloud.config import DATA_DIR
 from torch_pointcloud.datasets import ModelNet40Hdf5
 from torch_pointcloud.metrics import accuracy, confusion_matrix
-from torch_pointcloud.models import create_model
+from torch_pointcloud.models import create_model, model_info
 from torch_pointcloud.utils.data import DataKeys, PointCloudDataLoader
 from torch_pointcloud.utils.random import seed_everything, set_determinism
 
@@ -23,7 +22,6 @@ DEVICE = "cuda" if CUDA_AVAILABLE else "cpu"
 NUM_WORKERS = CPU_COUNT // 2 if CPU_COUNT is not None else 0
 BATCH_SIZE = 32
 SEED = 42
-NUM_POINTS = 1024
 
 MODELS = ("pointnext-sm-c64.modelnet40.openpoints",)
 
@@ -58,11 +56,13 @@ def parse_args() -> Namespace:
 
 
 def configure_dataset(args: Namespace) -> Dataset:
+    entry = model_info(args.model)
+
     dataset: Dataset
     dataset = ModelNet40Hdf5(
         root=args.root,
         train=False,
-        transform=T.Slice(keys=[DataKeys.POS, DataKeys.NORMAL], stop=NUM_POINTS),
+        transform=entry["transform"],
         download=args.download,
     )
 
