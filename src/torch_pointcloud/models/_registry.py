@@ -59,9 +59,8 @@ class WeightsDict(TypedDict):
             (e.g. `{"OA": 88.20}`, `{"mIoU": 0.7604}`).
         classes: Label names in prediction-channel order, so `classes[i]` names class $i$ of the head.
         text_model: Hub id of the text encoder the embeddings of an open-vocabulary checkpoint are aligned with
-            (e.g. `openai/clip-vit-large-patch14-336`, read by `layers.CLIPTextEncoder`).
-        text_revision: Commit sha of `text_model` the checkpoint was scored with, passed as the `revision` of
-            `layers.CLIPTextEncoder`.
+            (e.g. `openai/clip-vit-large-patch14-336`).
+        text_revision: Commit sha of `text_model` the checkpoint was scored with.
         prompt_template: Prompt an open-vocabulary checkpoint was scored with, `{}` standing for the class name
             (e.g. `a {} in a scene`).
         author: Tag identifying who trained the original checkpoint (e.g. `openpcdet`, `fair`).
@@ -834,7 +833,7 @@ def create_model(
     # Registered weights load into the registered head; an overridden `num_classes` rebuilds it afterwards.
     rebuild_head = (
         pretrained
-        and task in ("classification", "semantic-segmentation", "part-segmentation")
+        and task not in ("detection", "pretraining", "open-vocabulary-segmentation")
         and "num_classes" in kwargs
     )
     overrides = {key: value for key, value in kwargs.items() if key != "num_classes"} if rebuild_head else kwargs
