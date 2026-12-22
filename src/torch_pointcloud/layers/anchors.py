@@ -676,7 +676,9 @@ class MultiGroupAnchorHead(nn.Module):
             anchors = torch.cat([anchors, pad], dim=-1)
             per_class_anchors.append(anchors.permute(3, 4, 0, 1, 2, 5).reshape(-1, self.code_size))
 
-        self.register_buffer("anchors", torch.cat(per_class_anchors, dim=0), persistent=False)
+        # The group heads predict in the order of the groups.
+        anchors = torch.cat([per_class_anchors[i] for group in head_class_groups for i in group], dim=0)
+        self.register_buffer("anchors", anchors, persistent=False)
 
         self.shared_conv = Conv2dBlock(
             input_channels,

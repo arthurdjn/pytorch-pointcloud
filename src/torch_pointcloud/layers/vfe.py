@@ -153,7 +153,7 @@ class DynamicMeanVFE(nn.Module):
     def forward(self, x: OptTensor, pos: Tensor, batch: Tensor) -> Tuple[Tensor, Tensor]:
         point_feats = pos if x is None else torch.cat([pos, x], dim=1)
 
-        pos_grid = torch.floor((pos - self.point_cloud_range[:3]) / self.voxel_size).int()
+        pos_grid = torch.floor((pos - self.point_cloud_range[:3]) / self.voxel_size).long()
         mask = ((pos_grid >= 0) & (pos_grid < self.grid_size)).all(dim=1)
         pos_grid = pos_grid[mask]
         pos = pos[mask]
@@ -161,7 +161,7 @@ class DynamicMeanVFE(nn.Module):
         batch = batch[mask]
 
         merge = (
-            batch.int() * self.scale_xyz
+            batch.long() * self.scale_xyz
             + pos_grid[:, 0] * self.scale_yz
             + pos_grid[:, 1] * self.scale_z
             + pos_grid[:, 2]
@@ -177,7 +177,6 @@ class DynamicMeanVFE(nn.Module):
         for pfn in self.pfn_layers:
             features = pfn(features, unq_inv)
 
-        unq_indices = unq_indices.int()
         voxel_indices = torch.stack(
             [
                 torch.div(unq_indices, self.scale_xyz, rounding_mode="floor"),
@@ -187,7 +186,7 @@ class DynamicMeanVFE(nn.Module):
             ],
             dim=1,
         )
-        voxel_indices = voxel_indices[:, [0, 3, 2, 1]]
+        voxel_indices = voxel_indices[:, [0, 3, 2, 1]].int()
         return features, voxel_indices
 
 
