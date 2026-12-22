@@ -1421,18 +1421,18 @@ class PointTransformerV3Segmentation(SemanticSegmentationModel):
     `condition` argument of `forward`. The heads are linear (`ConditionalLinear`), or score fixed embeddings of the
     class names with `text_embed_dim` (`CosineSimilarityHead`).
 
-    A registered checkpoint predicts the classes of its default `condition`. Pass another one to `create_model` to
-    predict the classes of that dataset, e.g. `create_model("ptv3-ppt.scannet20.labelmaker", pretrained=True,
-    condition="ScanNet200")`. The registered conditions score these label sets, in this order:
+    A registered checkpoint predicts the classes of its default `condition`. Pass another one to `create_model`, e.g.
+    `condition="ScanNet200"` with `ptv3-ppt.scannet20.labelmaker`, to predict the classes of that dataset, in the order
+    of these constants:
 
-    | Condition        | Classes                                                                  |
-    | ---------------- | ------------------------------------------------------------------------ |
-    | `"ScanNet"`      | `SCANNET20_CLASSES`                                                      |
-    | `"ScanNet200"`   | `SCANNET200_CLASSES`                                                     |
-    | `"S3DIS"`        | `S3DIS_CLASSES`                                                          |
-    | `"Structured3D"` | `STRUCTURED3D_CLASSES`                                                   |
-    | `"ScanNet++"`    | the 100 classes of the ScanNet++ benchmark, not listed in this package   |
-    | `"ALC"`          | the 185 classes of ARKit LabelMaker, not listed in this package          |
+    | Condition        | Classes                                               |
+    | ---------------- | ----------------------------------------------------- |
+    | `"ScanNet"`      | `SCANNET20_CLASSES`                                   |
+    | `"ScanNet200"`   | `SCANNET200_CLASSES`                                  |
+    | `"S3DIS"`        | `S3DIS_CLASSES`                                       |
+    | `"Structured3D"` | `STRUCTURED3D_CLASSES`                                |
+    | `"ScanNet++"`    | 100 classes of the ScanNet++ benchmark, no constant   |
+    | `"ALC"`          | 185 classes of ARKit LabelMaker, no constant          |
 
     Args:
         in_channels: Number of input channels.
