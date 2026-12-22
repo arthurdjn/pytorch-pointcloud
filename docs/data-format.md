@@ -14,7 +14,7 @@ clouds of different sizes batch together, and `pos[batch == i]` is cloud $i$.
 
 Models take packed tensors, `model(x, pos, batch)` for most of them, never a $(B, N, 3)$ tensor. Outputs follow the
 same layout: $(B, \text{num\_classes})$ logits for classification, $(N, \text{num\_classes})$ for segmentation, and
-packed boxes from `decode` for detection.
+packed boxes or instance masks from `decode` for detection and instance segmentation.
 
 ## Keys
 
@@ -32,6 +32,7 @@ Per-point tensors have one row per point.
 | `number_of_returns` | $(N, 1)$ | int64    | Number of returns of the LiDAR pulse                                         |
 | `segment`   | $(N,)$   | int64            | Semantic label, see [ignore index](#ignore-index)                            |
 | `instance`  | $(N,)$   | int64            | Instance id, $-1$ when none                                                  |
+| `superpoint` | $(N,)$  | int64            | Superpoint id within the cloud, from `ScanNet(return_superpoint=True)`       |
 
 Per-sample values have no point axis: `label` (int64 scalar, the class of the cloud), `category` (int64 scalar, the
 object category in part segmentation) and `name` (str).
@@ -88,6 +89,7 @@ A transform that changes the number of points can record how to get back to the 
 | `origin_pos`     | $(N_\text{origin}, 3)$ | Copy of the input cloud, made by `CopyItems` at the head of the pipeline                                  |
 | `origin_segment` | $(N_\text{origin},)$   | Copy of the input labels                                                                                  |
 | `inverse`        | $(N_\text{origin},)$   | Input row to output row, from `Voxelize` and `DivisiblePad` (`dst_inverse_key`): `preds[inverse]` scores every input point |
+| `batch_inverse`  | $(N_\text{origin},)$   | Cloud index of each input row, written by `collate(cat_keys=["inverse"])`                                 |
 | `index`          | $(N,)$                 | Output row to input row, from the samplers (`dst_index_key`): `origin_pos[index]` is `pos`                |
 
 The registered pipelines set them. Chained samplers compose them, so they always point at the input of the pipeline.

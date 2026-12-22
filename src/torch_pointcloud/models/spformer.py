@@ -161,7 +161,7 @@ class SPFormerInstanceSegmentation(InstanceSegmentationModel):
 
     Reference: :github: [sunjiahao1999/SPFormer](https://github.com/sunjiahao1999/SPFormer).
     The SPFormer sparse U-Net (`SPFormerUNetEncoder` and `SPFormerUNetDecoder`) encodes the voxels; the voxel
-    features are gathered back to the points and averaged over each superpoint. A [`SPFormerQueryDecoder`](#)
+    features are gathered back to the points and averaged over each superpoint. A `SPFormerQueryDecoder`
     predicts `num_queries` instance candidates per scene, each a class, a mask quality score and a mask over the
     superpoints. `decode` keeps the `num_instances` best (query, class) pairs of every scene and expands their masks
     to the points.
