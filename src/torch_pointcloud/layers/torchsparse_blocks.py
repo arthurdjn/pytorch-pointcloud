@@ -105,7 +105,7 @@ class TorchSparseResidualBlock(nn.Module):
         if self.norm_skip is not None:
             x_skip.F = self.norm_skip(x_skip.F)
         if self.drop_path is not None:
-            x_skip.F = self.drop_path(x_skip.F)
+            x.F = self.drop_path(x.F)
 
         x.F = self.act(x.F + x_skip.F)
         return x

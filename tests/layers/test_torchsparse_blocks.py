@@ -37,3 +37,14 @@ def test_torchsparse_residual_block_projects_skip() -> None:
     same = TorchSparseResidualBlock(8, 8, kernel_size=3).cuda()
     assert same.conv_skip is None
     assert same(x).F.shape == x.F.shape
+
+
+def test_torchsparse_residual_block_drop_path_drops_the_residual_branch() -> None:
+    x = _sparse_tensor()
+    features = x.F.clone()
+    block = TorchSparseResidualBlock(8, 8, kernel_size=3, drop_path=1.0).cuda().train()
+
+    out = block(x)
+
+    assert torch.equal(out.F, features.relu())
+    assert torch.equal(x.F, features)
