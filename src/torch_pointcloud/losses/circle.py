@@ -23,7 +23,8 @@ def weighted_circle_loss(
 
     The positives of a row are pushed under `positive_margin` and the negatives beyond `negative_margin`, with the
     self-paced weights of the circle loss scaled by `positive_weights` on the positives; the row and column losses
-    are averaged over the rows and columns that have both a positive and a negative.
+    are averaged over the rows and columns that have both a positive and a negative. As in the registration models
+    trained with it, an entry outside a mask keeps a zero logit in the log-sum-exp of that mask.
 
     Args:
         distances: Distances between the elements of two sets, shape $(N, M)$.

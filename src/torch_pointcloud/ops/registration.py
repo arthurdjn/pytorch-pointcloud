@@ -1,5 +1,5 @@
-r"""Rigid registration primitives: pairwise distances, the weighted Procrustes fit, correspondence selection, the
-local-to-global registration, and coarse-to-fine patch partitions.
+r"""Rigid registration primitives: the weighted Procrustes fit, correspondence selection, the local-to-global
+registration, and coarse-to-fine patch partitions.
 
 A rigid transform is a $4 \times 4$ matrix $T = \begin{bmatrix} R & t \\ 0 & 1 \end{bmatrix}$ mapping the source cloud
 into the reference frame, $q = R p + t$; `ops.geometry.transform_points` applies it.
@@ -17,67 +17,25 @@ from torch_pointcloud.ops.geometry import transform_points
 from torch_pointcloud.utils.types import OptTensor
 
 
-def pairwise_squared_distance(x: Tensor, y: Tensor, normalized: bool = False) -> Tensor:
-    r"""Squared Euclidean distance between every row of `x` and every row of `y`.
-
-    Expanded as $\lVert x \rVert^2 - 2 x \cdot y + \lVert y \rVert^2$ and clamped at $0$; for unit-norm rows
-    (`normalized=True`) the squared norms are known and only the inner product is computed.
-
-    Args:
-        x: Points or features, shape $(\ldots, N, C)$.
-        y: Points or features, shape $(\ldots, M, C)$.
-        normalized: Whether every row of `x` and `y` has unit norm.
-
-    Returns:
-        The squared distances, shape $(\ldots, N, M)$.
-
-    Shape:
-        - x: $(\ldots, N, C)$
-        - y: $(\ldots, M, C)$
-        - output: $(\ldots, N, M)$
-
-    Example:
-        ```pycon
-        >>> import torch
-        >>> from torch_pointcloud.ops.registration import pairwise_squared_distance
-        >>> x = torch.tensor([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]])
-        >>> pairwise_squared_distance(x, x)
-        tensor([[0., 1.],
-                [1., 0.]])
-
-        ```
-    """
-    xy = torch.matmul(x, y.transpose(-1, -2))
-    if normalized:
-        sq_distances = 2.0 - 2.0 * xy
-    else:
-        x2 = torch.sum(x**2, dim=-1).unsqueeze(-1)
-        y2 = torch.sum(y**2, dim=-1).unsqueeze(-2)
-        sq_distances = x2 - 2 * xy + y2
-    return sq_distances.clamp(min=0.0)
-
-
 # inspired by: https://github.com/XuyangBai/PointDSC/blob/5ca8ce5e2a4f9d0cec4b8e4dd46ce7a1be2d8e52/models/common.py#L36
 def weighted_procrustes(
     src_points: Tensor,
     ref_points: Tensor,
     weights: OptTensor = None,
     weight_threshold: float = 0.0,
-    eps: float = 1e-5,
 ) -> Tensor:
     r"""Rigid transform aligning `src_points` onto `ref_points` by weighted SVD (the Kabsch solution).
 
-    Weights below `weight_threshold` are zeroed, then normalized to sum to one per set (a sum under `eps` is divided
-    by `eps`, so a set without any positive weight gets the identity). The rotation is the closest proper rotation to
-    the weighted cross-covariance, with the reflection corrected through the sign of its determinant. The fit runs in
-    at least float32, outside autocast, and the transforms come back in the dtype of `src_points`.
+    Weights below `weight_threshold` are zeroed, then normalized to sum to one per set; a set without any positive
+    weight gets the identity. The rotation is the closest proper rotation to the weighted cross-covariance, with the
+    reflection corrected through the sign of its determinant. The fit runs in at least float32, outside autocast, and
+    the transforms come back in the dtype of `src_points`.
 
     Args:
         src_points: Source correspondences, shape $(\ldots, N, 3)$.
         ref_points: Reference correspondences aligned to `src_points`, same shape.
         weights: Per-correspondence weights, shape $(\ldots, N)$; `None` weights every pair equally.
         weight_threshold: Weights strictly below it are ignored.
-        eps: Lower bound of the weight normalizer.
 
     Returns:
         The transforms mapping the source onto the reference, shape $(\ldots, 4, 4)$.
@@ -111,7 +69,8 @@ def weighted_procrustes(
             weights = torch.ones_like(src_points[:, :, 0])
         weights = weights.reshape(num_sets, num_points).to(compute_dtype)
         weights = torch.where(weights < weight_threshold, torch.zeros_like(weights), weights)
-        weights = weights / weights.sum(dim=1, keepdim=True).clamp(min=eps)
+        total = weights.sum(dim=1, keepdim=True)
+        weights = weights / torch.where(total > 0, total, 1.0)
         weights = weights.unsqueeze(2)  # (B, N, 1)
 
         src_centroid = torch.sum(src_points * weights, dim=1, keepdim=True)  # (B, 1, 3)
@@ -147,7 +106,7 @@ def mutual_topk_correspondences(
 
     Args:
         scores: Score matrices, shape $(B, N, M)$.
-        k: Number of entries kept per row and per column; capped at the matrix size.
+        k: Number of entries kept per row and per column.
         threshold: Minimum score of a kept entry, exclusive.
         row_mask: Valid rows, shape $(B, N)$; every row when `None`.
         col_mask: Valid columns, shape $(B, M)$; every column when `None`.
@@ -171,15 +130,14 @@ def mutual_topk_correspondences(
 
         ```
     """
-    k = min(k, scores.size(1), scores.size(2))
     if row_mask is not None:
         scores = scores.masked_fill(~row_mask.unsqueeze(2), -torch.inf)
     if col_mask is not None:
         scores = scores.masked_fill(~col_mask.unsqueeze(1), -torch.inf)
 
     selected = torch.zeros_like(scores, dtype=torch.bool)
-    row_selected = selected.scatter(2, scores.topk(k=k, dim=2).indices, True)
-    col_selected = selected.scatter(1, scores.topk(k=k, dim=1).indices, True)
+    row_selected = selected.scatter(2, scores.topk(k=min(k, scores.size(2)), dim=2).indices, True)
+    col_selected = selected.scatter(1, scores.topk(k=min(k, scores.size(1)), dim=1).indices, True)
     return row_selected & col_selected & (scores > threshold)
 
 
@@ -301,17 +259,17 @@ def point_to_node_partition(
 
         ```
     """
-    sq_dist_mat = pairwise_squared_distance(nodes, points)  # (M, N)
-    point_to_node = sq_dist_mat.min(dim=0)[1]  # (N,)
+    dist_mat = torch.cdist(nodes, points)  # (M, N)
+    point_to_node = dist_mat.min(dim=0)[1]  # (N,)
     node_masks = index_to_mask(point_to_node, size=nodes.size(0))
 
-    matching_masks = torch.zeros_like(sq_dist_mat, dtype=torch.bool)
+    matching_masks = torch.zeros_like(dist_mat, dtype=torch.bool)
     point_indices = torch.arange(points.size(0), device=points.device)
     matching_masks[point_to_node, point_indices] = True
-    sq_dist_mat.masked_fill_(~matching_masks, 1e12)
+    dist_mat.masked_fill_(~matching_masks, torch.inf)
 
     k = min(point_limit, points.size(0))
-    node_knn_indices = sq_dist_mat.topk(k=k, dim=1, largest=False)[1]  # (M, k)
+    node_knn_indices = dist_mat.topk(k=k, dim=1, largest=False)[1]  # (M, k)
     node_knn_node_indices = point_to_node[node_knn_indices]  # (M, k)
     node_indices = torch.arange(nodes.size(0), device=nodes.device).unsqueeze(1).expand(-1, k)
     node_knn_masks = node_knn_node_indices == node_indices
@@ -401,7 +359,7 @@ def node_correspondences(
     src_knn_dists = torch.linalg.norm(src_knn_points - src_nodes.unsqueeze(1), dim=-1)  # (N, K)
     src_knn_dists.masked_fill_(~src_knn_masks, 0.0)
     src_max_dists = src_knn_dists.max(1)[0]
-    dist_mat = torch.sqrt(pairwise_squared_distance(ref_nodes, src_nodes))  # (M, N)
+    dist_mat = torch.cdist(ref_nodes, src_nodes)  # (M, N)
     intersect_mat = (ref_max_dists.unsqueeze(1) + src_max_dists.unsqueeze(0) + radius - dist_mat) > 0
     intersect_mat = intersect_mat & node_mask_mat
     sel_ref_indices, sel_src_indices = torch.nonzero(intersect_mat, as_tuple=True)
@@ -412,9 +370,7 @@ def node_correspondences(
     src_knn_points = src_knn_points[sel_src_indices]  # (P, K, 3)
     point_mask_mat = ref_knn_masks.unsqueeze(2) & src_knn_masks.unsqueeze(1)  # (P, K, K)
 
-    dist_mat = pairwise_squared_distance(ref_knn_points, src_knn_points)  # (P, K, K)
-    dist_mat.masked_fill_(~point_mask_mat, 1e12)
-    point_overlap_mat = dist_mat < radius**2
+    point_overlap_mat = (torch.cdist(ref_knn_points, src_knn_points) < radius) & point_mask_mat  # (P, K, K)
     ref_overlap_counts = torch.count_nonzero(point_overlap_mat.sum(-1), dim=-1).float()
     src_overlap_counts = torch.count_nonzero(point_overlap_mat.sum(-2), dim=-1).float()
     ref_overlaps = ref_overlap_counts / ref_knn_masks.sum(-1).float()
