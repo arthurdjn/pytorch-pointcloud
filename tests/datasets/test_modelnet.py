@@ -22,6 +22,7 @@ from torch_pointcloud.datasets.modelnet import (
     load_modelnet_data,
     load_modelnet_normal_resampled_data,
 )
+from torch_pointcloud.datasets.utils import extract_zip
 from torch_pointcloud.utils.data import DataKeys
 
 ModelNet10NormalResampled = functools.partial(ModelNetNormalResampled, variant="10")
@@ -1073,3 +1074,22 @@ def test_modelnet_dataset_process_ignores_archive_metadata(datasets_dir_factory:
 
     dataset = ModelNet10(root=datasets_dir, train=False, show_progress=False)
     assert len(dataset) == len(mesh_paths)
+
+
+def test_modelnet_download_when_another_process_removed_the_archive(
+    datasets_dir_factory: Callable[..., Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    datasets_dir = datasets_dir_factory("ModelNet10/processed/**/*")
+    dataset = ModelNet10(root=datasets_dir, show_progress=False)
+    archive = _zip_bytes("ModelNet10/dummy.off")
+    monkeypatch.setattr(dataset, "md5", hashlib.md5(archive).hexdigest())
+
+    def extract_then_remove(path: Path, *args: Any, **kwargs: Any) -> None:
+        extract_zip(path, *args, **kwargs)
+        path.unlink()
+
+    monkeypatch.setattr("torch_pointcloud.datasets.modelnet.extract_zip", extract_then_remove)
+    with _serve_download(archive):
+        dataset.download()
+
+    assert Path(dataset.raw_dir, "dummy.off").exists()

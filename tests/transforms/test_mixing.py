@@ -144,3 +144,14 @@ def test_polar_mix_without_instance_points() -> None:
     b = {"pos": torch.randn(60, 3), "segment": torch.zeros(60, dtype=torch.long)}
     out = T.PolarMix(keys=("pos", "segment"), instance_classes=(1, 2), swap_ratio=0.0, seed=0)(a, b)
     assert torch.equal(out["pos"], a["pos"]) and torch.equal(out["segment"], a["segment"])
+
+
+def test_mix3d_raises_when_one_scene_has_no_instances() -> None:
+    a, b = _mix_pair()
+    del b["instance"]
+    mix = T.Mix3D(keys=("pos", "segment"))
+    with pytest.raises(KeyError, match="in one scene only"):
+        mix(a, b)
+    with pytest.raises(KeyError, match="in one scene only"):
+        mix(b, a)
+    assert "instance" not in mix(b, b)

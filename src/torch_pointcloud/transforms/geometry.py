@@ -646,13 +646,18 @@ class Translate(DictTransform):
     ) -> None:
         super().__init__(keys, allow_missing_keys)
         self.offset = torch.as_tensor(offset)
+        if self.offset.is_floating_point():
+            # The default float32 rounds a geographic offset to half a meter.
+            self.offset = torch.as_tensor(offset, dtype=torch.float64)
         self.dst_keys = ensure_tuple_size(dst_keys or self.keys, len(self.keys))
 
     def transform(self, data: Dict[str, Any]) -> Dict[str, Any]:
         data = dict(data)
         for key, dst_key in self.iter_keys(data, self.dst_keys):
             x = data[key]
-            data[dst_key] = x + _cast_like(self.offset, x)
+            if self.offset.is_floating_point() and not x.is_floating_point():
+                x = x.float()
+            data[dst_key] = x + self.offset.to(x)
         return data
 
     def extra_repr(self) -> str:

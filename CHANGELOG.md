@@ -6,6 +6,17 @@ All notable changes to this project are documented in this file. The format is b
 
 ## Unreleased
 
+- Fixed a seeded `mix` of `PointCloudDataLoader` drawing the same numbers in every worker and epoch.
+- Fixed `box_mask`, `cube_mask` and `RandomRotate` truncating a fractional bound or center on integer positions.
+- Fixed `Mix3D` returning wrong instance ids when only one scene has them: it raises a `KeyError`.
+- Fixed `Translate` rounding its offset to float32 on float64 positions.
+- Fixed `color_auto_contrast` darkening a constant channel.
+- Fixed `SphereCrop(dst_center_key=...)` not storing the center when the crop is skipped.
+- Fixed `tile_s3dis_room` returning no block for a room smaller than a block.
+- Fixed `Semantic3D(download=True)` keeping an interrupted extraction as a complete scene, and not finding the file of `neugasse_station1`.
+- Fixed `SunRGBD(download=True)` failing on every run once an archive is damaged, and fetching two files it does not read.
+- Fixed the ModelNet, ScanObjectNN and S3DIS HDF5 downloads failing when another process removes the archive first.
+
 ## 0.0.23 (2026-12-22)
 
 - Fixed a fresh install failing at import with torch 2.16, which `torch-geometric` 2.8.1 does not support: the requirement is `torch<2.16`.

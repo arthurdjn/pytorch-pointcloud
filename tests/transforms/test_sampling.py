@@ -610,3 +610,10 @@ def test_random_sample_face_vertices_draws_on_the_generator_device() -> None:
     assert multinomial.call_args.args[0].device == generator.device
     assert rand.call_args.kwargs["device"] == generator.device
     assert points.device == vertices.device
+
+
+def test_sphere_crop_stores_its_center_when_skipped() -> None:
+    pos = torch.tensor([[0, 0, 0], [2, 4, 6]])
+    out = T.SphereCrop(pos_key="pos", radius=1.0, p=0.0, dst_center_key="center")({"pos": pos})
+    assert torch.equal(out["pos"], pos)
+    assert torch.equal(out["center"], torch.tensor([1.0, 2.0, 3.0]))

@@ -369,8 +369,13 @@ def seed_worker(worker_id: int) -> None:
         set_random_states(info.dataset, seed=int(draw.item()))
 
 
-def _worker_init_fn(worker_init_fn: Optional[Callable[[int], None]], worker_id: int) -> None:
+def _worker_init_fn(worker_init_fn: Optional[Callable[[int], None]], mix: Optional[Callable], worker_id: int) -> None:
     seed_worker(worker_id)
+    if mix is not None:
+        # `seed_worker` seeds the dataset from the first draw of this generator: the second one keeps the streams apart.
+        generator = torch.Generator().manual_seed(torch.initial_seed())
+        draws = torch.randint(2**62, (2,), generator=generator)
+        set_random_states(mix, seed=int(draws[1].item()))
     if worker_init_fn is not None:
         worker_init_fn(worker_id)
 
@@ -387,7 +392,7 @@ class PointCloudDataLoader(DataLoader):
     must stack or cat. Passing `collate_fn=...` via the usual `DataLoader` kwarg overrides the spec.
 
     Workers are re-seeded with [`seed_worker`][torch_pointcloud.utils.data.seed_worker] before any `worker_init_fn`
-    passed in `kwargs`, so seeded random transforms draw different numbers in every worker and epoch.
+    passed in `kwargs`, and so is `mix`: seeded random transforms draw different numbers in every worker and epoch.
 
     Args:
         dataset: The dataset to load from.
@@ -423,7 +428,7 @@ class PointCloudDataLoader(DataLoader):
         if mix is not None and mix_prob > 0:
             collate_fn = functools.partial(_mix_then_collate, mix=mix, mix_prob=mix_prob, collate_fn=collate_fn)
         kwargs.setdefault("collate_fn", collate_fn)
-        kwargs["worker_init_fn"] = functools.partial(_worker_init_fn, kwargs.get("worker_init_fn"))
+        kwargs["worker_init_fn"] = functools.partial(_worker_init_fn, kwargs.get("worker_init_fn"), mix)
         super().__init__(dataset, **kwargs)
 
 

@@ -400,3 +400,10 @@ def test_rotate_vectors_promotes_integer_input() -> None:
     out = F.rotate_vectors(x, rotation)
     assert out.is_floating_point()
     assert torch.allclose(out, F.rotate_vectors(x.float(), rotation))
+
+
+def test_translate_applies_a_geographic_offset_in_float64() -> None:
+    pos = torch.tensor([[650000.123, 6862345.678, 35.25]], dtype=torch.float64)
+    offset = [-value for value in pos[0].tolist()]
+    out = T.Translate(keys="pos", offset=offset)({"pos": pos})["pos"]
+    assert torch.equal(out, torch.zeros(1, 3, dtype=torch.float64))

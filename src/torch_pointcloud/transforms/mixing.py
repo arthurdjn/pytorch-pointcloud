@@ -26,9 +26,10 @@ class Mix3D(Transform, Randomizable):
     :arxiv: [Mix3D: Out-of-Context Data Augmentation for 3D Scenes](https://arxiv.org/abs/2110.02210)
 
     Every point-aligned key in `keys` is concatenated along the point dimension, so the mixed scene
-    holds all points of both inputs. When `instance_key` is present in both scenes, the second
-    scene's instance ids are shifted past the first scene's maximum id so the merged instances stay
-    disjoint; points labeled `ignore_index` keep that label and are excluded from the offset.
+    holds all points of both inputs. When both scenes hold `instance_key`, the second scene's instance
+    ids are shifted past the first scene's maximum id so the merged instances stay disjoint; points
+    labeled `ignore_index` keep that label and are excluded from the offset. A key held by one scene
+    only raises a `KeyError`.
 
     Unlike the other pairwise mixes, `Mix3D` keeps all points of both scenes, so the mixed scene has
     roughly twice as many points as either input.
@@ -88,10 +89,15 @@ class Mix3D(Transform, Randomizable):
         if torch.rand(1, generator=self.R).item() >= self.p:
             return d
 
+        ik = self.instance_key
+        if ik is not None and (ik in data) != (ik in other):
+            raise KeyError(
+                f"`Mix3D` found {ik!r} in one scene only. Pass `instance_key=None` to mix without instances."
+            )
+
         for key in self.keys:
             d[key] = torch.cat([data[key], other[key]], dim=0)
-        ik = self.instance_key
-        if ik is not None and ik in data and ik in other:
+        if ik is not None and ik in data:
             d[ik] = self._merge_instances(data[ik], other[ik])
         return d
 

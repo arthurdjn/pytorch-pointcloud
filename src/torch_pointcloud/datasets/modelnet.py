@@ -237,7 +237,7 @@ class _ModelNet(PointCloudDataset):
             ds_store.unlink()
 
         # Remove the downloaded resource
-        resource_path.unlink()
+        resource_path.unlink(missing_ok=True)
 
     def write_processed_files(self, num_workers: Optional[int] = None, show_progress: bool = True) -> bool:
         if not self.raw_files_exist():
@@ -489,7 +489,7 @@ class ModelNetNormalResampled(PointCloudDataset):
         extract_tar(resource_path, self.raw_dir, relative_to=archive_stem, show_progress=self.show_progress)
 
         # Remove the downloaded resource
-        resource_path.unlink()
+        resource_path.unlink(missing_ok=True)
 
     def write_processed_files(self, num_workers: Optional[int] = None, show_progress: bool = True) -> bool:
         if not self.raw_files_exist():
@@ -664,7 +664,7 @@ class ModelNet40Hdf5(PointCloudDataset):
         extract_zip(resource_path, self.raw_dir, relative_to=resource_path.stem, show_progress=self.show_progress)
 
         # Remove the downloaded resource
-        resource_path.unlink()
+        resource_path.unlink(missing_ok=True)
 
     def load(self) -> None:
         if not self.raw_files_exist():

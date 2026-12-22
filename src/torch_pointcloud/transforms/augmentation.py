@@ -174,7 +174,7 @@ class RandomRotate(DictTransform, Randomizable):
         for key, dst_key in self.iter_keys(data, self.dst_keys):
             value = data[key]
             if center is not None:
-                shift = center.to(value).repeat(value.shape[-1] // 3)
+                shift = _cast_like(center, value).repeat(value.shape[-1] // 3)
                 data[dst_key] = rotate_vectors(value - shift, rotation) + shift
             else:
                 data[dst_key] = rotate_vectors(value, rotation)
@@ -946,7 +946,7 @@ class RandomColorGrayScale(DictTransform, Randomizable):
 def color_auto_contrast(color: Tensor, blend: float = 0.5, int_color: bool = False) -> Tensor:
     """Stretch per-cloud color range to the full `[0, max]` interval, then blend.
 
-    For each channel, the min becomes 0 and the max becomes `max_val`. The
+    For each channel, the min becomes 0 and the max becomes `max_val`; a constant channel is left unchanged. The
     output is then linearly blended with the original by `blend`
     (`blend=1.0` is the fully stretched version, `blend=0.0` is the input).
 
@@ -974,7 +974,7 @@ def color_auto_contrast(color: Tensor, blend: float = 0.5, int_color: bool = Fal
 
     scale = max_val / (hi - lo).clamp(min=1e-6)
     stretched = (out - lo) * scale
-    blended = blend * stretched + (1.0 - blend) * out
+    blended = torch.where(hi > lo, blend * stretched + (1.0 - blend) * out, out)
     return blended.clamp(0.0, max_val).to(color.dtype)
 
 

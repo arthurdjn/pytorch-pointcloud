@@ -185,8 +185,9 @@ def box_mask(x: Tensor, bbox: tuple[float, ...], dim: int = -1, strict: bool = F
     # A longer row is tested by its leading coordinates: a box row (c_x, c_y, c_z, ...) by its center.
     x = x.narrow(dim, 0, size // 2)
 
-    bbmin = torch.tensor(bbox[: size // 2], device=x.device, dtype=x.dtype)
-    bbmax = torch.tensor(bbox[size // 2 :], device=x.device, dtype=x.dtype)
+    dtype = x.dtype if x.is_floating_point() else torch.float64
+    bbmin = torch.tensor(bbox[: size // 2], device=x.device, dtype=dtype)
+    bbmax = torch.tensor(bbox[size // 2 :], device=x.device, dtype=dtype)
     if strict:
         return (x > bbmin).all(dim=dim) & (x < bbmax).all(dim=dim)
     return (x >= bbmin).all(dim=dim) & (x <= bbmax).all(dim=dim)
@@ -478,7 +479,8 @@ def cube_mask(
     Returns:
         The boolean mask, with `dim` reduced.
     """
-    center_t = torch.as_tensor(center, device=x.device, dtype=x.dtype)
+    dtype = x.dtype if x.is_floating_point() else torch.float64
+    center_t = torch.as_tensor(center, device=x.device, dtype=dtype)
     return (x - center_t).abs().amax(dim=dim) <= radius
 
 

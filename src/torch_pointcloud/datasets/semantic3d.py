@@ -15,6 +15,7 @@ Each scene is distributed as a pair of plain-text files:
   `reduced-8` and `training` splits.
 """
 
+import tempfile
 from pathlib import Path
 from typing import Any, Callable, Dict, Literal, Optional, Sequence, Tuple, get_args
 from urllib.parse import urljoin
@@ -30,7 +31,7 @@ from torch_pointcloud.utils.imports import optional_import
 from torch_pointcloud.utils.types import PathLike
 
 from .pointcloud import PointCloudDataset
-from .utils import check_terms_accepted, download_url
+from .utils import atomic_path, check_terms_accepted, download_url
 
 py7zr, _PY7ZR_AVAILABLE = optional_import("py7zr", url="https://github.com/miurahr/py7zr")
 
@@ -231,11 +232,16 @@ class Semantic3D(PointCloudDataset):
             RuntimeError: If the licence is not accepted.
             ImportError: If `py7zr` is not installed.
         """
-        if self.raw_files_exist() and not force:
+        raw_dir = Path(self.raw_dir)
+        missing_labels = [
+            scene
+            for scene in self.scenes
+            if scene in self.train_scenes and (force or not Path(raw_dir, f"{scene}.labels").exists())
+        ]
+        if self.raw_files_exist() and not missing_labels and not force:
             return
 
         check_terms_accepted(self.accept_terms, type(self).__name__, self.terms_url)
-        raw_dir = Path(self.raw_dir)
         raw_dir.mkdir(parents=True, exist_ok=True)
         overwrite: Literal[True, "incomplete"] = True if force else "incomplete"
 
@@ -250,14 +256,11 @@ class Semantic3D(PointCloudDataset):
                 show_progress=self.show_progress,
                 overwrite=overwrite,
             )
-            with py7zr.SevenZipFile(archive, mode="r") as reader:
-                reader.extractall(path=raw_dir)
+            with atomic_path(txt) as tmp_path, py7zr.SevenZipFile(archive, mode="r") as reader:
+                # The archive of `neugasse_station1` names its file `station1_xyz_intensity_rgb.txt`.
+                reader.extractall(path=tmp_path.parent)
+                Path(tmp_path.parent, reader.getnames()[0]).rename(tmp_path)
 
-        missing_labels = [
-            scene
-            for scene in self.scenes
-            if scene in self.train_scenes and (force or not Path(raw_dir, f"{scene}.labels").exists())
-        ]
         if missing_labels:
             archive = raw_dir / self.labels_archive
             download_url(
@@ -267,8 +270,10 @@ class Semantic3D(PointCloudDataset):
                 show_progress=self.show_progress,
                 overwrite=overwrite,
             )
-            with py7zr.SevenZipFile(archive, mode="r") as reader:
-                reader.extract(path=raw_dir, targets=[f"{scene}.labels" for scene in missing_labels])
+            with tempfile.TemporaryDirectory(dir=raw_dir) as tmp_dir, py7zr.SevenZipFile(archive, mode="r") as reader:
+                reader.extract(path=tmp_dir, targets=[f"{scene}.labels" for scene in missing_labels])
+                for scene in missing_labels:
+                    Path(tmp_dir, f"{scene}.labels").replace(raw_dir / f"{scene}.labels")
 
     def __len__(self) -> int:
         return len(self.scenes)

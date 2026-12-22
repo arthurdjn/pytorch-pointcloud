@@ -98,7 +98,7 @@ def rescale(
     concatenated clouds.
 
     Args:
-        points: Tensor of shape $(\ldots, N, C)$ with $C \geq 1$; min/max and means are over $N$.
+        points: Tensor of shape $(N, C)$ with $C \geq 1$; min/max and means are over $N$.
         eps: Small constant added to the scale denominator for numerical stability.
         method:
 

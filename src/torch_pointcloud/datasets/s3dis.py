@@ -255,8 +255,8 @@ def tile_s3dis_room(
     pos_shifted = pos - pos_min
     room_max = pos_shifted.max(dim=0).values
 
-    num_block_x = math.ceil((room_max[0].item() - block_size) / block_stride) + 1
-    num_block_y = math.ceil((room_max[1].item() - block_size) / block_stride) + 1
+    num_block_x = max(math.ceil((room_max[0].item() - block_size) / block_stride) + 1, 1)
+    num_block_y = max(math.ceil((room_max[1].item() - block_size) / block_stride) + 1, 1)
 
     x = pos_shifted[:, 0]
     y = pos_shifted[:, 1]
@@ -852,7 +852,7 @@ class S3DISHdf5(PointCloudDataset):
         extract_zip(resource_path, self.raw_dir, relative_to=resource_path.stem, show_progress=show_progress)
 
         # Cleanup the downloaded zipped file
-        resource_path.unlink()
+        resource_path.unlink(missing_ok=True)
 
     def load(self, show_progress: bool = True) -> None:
         if not self.processed_files_exist():

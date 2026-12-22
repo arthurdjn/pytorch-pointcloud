@@ -224,7 +224,7 @@ class ScanObjectNN(PointCloudDataset):
         extract_zip(resource_path, self.raw_dir, relative_to=resource_path.stem, show_progress=show_progress)
 
         # Cleanup the downloaded zipped file
-        resource_path.unlink()
+        resource_path.unlink(missing_ok=True)
 
     def write_processed_files(self, num_workers: Optional[int] = None, show_progress: bool = True) -> bool:
         if not self.raw_files_exist():
