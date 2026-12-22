@@ -374,6 +374,11 @@ class CenterPointPillarsDetection(DetectionModel):
     # nuScenes inference: lidar reflectance + sweep timestamp are the model's point features.
     transform=T.Compose(
         [
+            # Random order: a voxel over its point cap keeps points of any sweep, not only of the most recent ones.
+            T.ShufflePoint(
+                keys=[DataKeys.POS, DataKeys.INTENSITY, DataKeys.TIMESTAMP, DataKeys.SEGMENT],
+                allow_missing_keys=True,
+            ),
             T.Cat(keys=[DataKeys.INTENSITY, DataKeys.TIMESTAMP], dst_key=DataKeys.X, dim=1),
             T.HardVoxelize(
                 pos_key=DataKeys.POS,
@@ -416,6 +421,11 @@ def centerpoint_voxel01_mmdet3d_nuscenes(**hparams: Any) -> CenterPointDetection
     ),
     transform=T.Compose(
         [
+            # Random order: a voxel over its point cap keeps points of any sweep, not only of the most recent ones.
+            T.ShufflePoint(
+                keys=[DataKeys.POS, DataKeys.INTENSITY, DataKeys.TIMESTAMP, DataKeys.SEGMENT],
+                allow_missing_keys=True,
+            ),
             T.Cat(keys=[DataKeys.INTENSITY, DataKeys.TIMESTAMP], dst_key=DataKeys.X, dim=1),
             T.HardVoxelize(
                 pos_key=DataKeys.POS,
@@ -456,8 +466,11 @@ def centerpoint_voxel0075_mmdet3d_nuscenes(**hparams: Any) -> CenterPointDetecti
     ),
     transform=T.Compose(
         [
-            # Random order: a voxel over its point cap keeps points of every sweep.
-            T.ShufflePoint(keys=[DataKeys.POS, DataKeys.INTENSITY, DataKeys.TIMESTAMP]),
+            # Random order: a voxel over its point cap keeps points of any sweep, not only of the most recent ones.
+            T.ShufflePoint(
+                keys=[DataKeys.POS, DataKeys.INTENSITY, DataKeys.TIMESTAMP, DataKeys.SEGMENT],
+                allow_missing_keys=True,
+            ),
             T.Cat(keys=[DataKeys.INTENSITY, DataKeys.TIMESTAMP], dst_key=DataKeys.X, dim=1),
             T.HardVoxelize(
                 pos_key=DataKeys.POS,
