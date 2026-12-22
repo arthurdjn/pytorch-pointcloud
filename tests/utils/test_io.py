@@ -5,7 +5,15 @@ import pytest
 import torch
 from safetensors.torch import save_file
 
-from torch_pointcloud.utils.io import load_json, load_off, load_ply, load_safetensors, save_ply, save_safetensors
+from torch_pointcloud.utils.io import (
+    load_json,
+    load_obj,
+    load_off,
+    load_ply,
+    load_safetensors,
+    save_ply,
+    save_safetensors,
+)
 
 OFF_CONTENT = """OFF
 # a full-line comment
@@ -16,6 +24,17 @@ OFF_CONTENT = """OFF
 0.0 1.0 0.0
 3 0 1 2
 4 0 1 2 3
+"""
+
+OBJ_CONTENT = """# a comment
+v 0.0 0.0 0.0 0.5 0.5 0.5
+v 1.0 0.0 0.0 0.5 0.5 0.5
+v 1.0 1.0 0.0 0.5 0.5 0.5
+v 0.0 1.0 0.0 0.5 0.5 0.5
+vn 0.0 0.0 1.0
+f 1 2 3
+f 1/1/1 2/2/1 3/3/1 4/4/1
+f -4//1 -2//1 -1//1
 """
 
 
@@ -48,6 +67,32 @@ def test_load_off_empty_file_raises(tmp_path: Path) -> None:
     file_path.write_text("OFF\n")
     with pytest.raises(ValueError, match="empty"):
         load_off(file_path)
+
+
+def test_load_obj_parses_vertices_and_triangulates_quads(tmp_path: Path) -> None:
+    file_path = tmp_path / "mesh.obj"
+    file_path.write_text(OBJ_CONTENT)
+    nodes, faces = load_obj(file_path)
+    expected_nodes = np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 1.0, 0.0], [0.0, 1.0, 0.0]])
+    # the quad splits into two triangles, and negative indices count back from the last vertex
+    expected_faces = np.array([[0, 1, 2], [0, 1, 2], [0, 2, 3], [0, 2, 3]])
+    np.testing.assert_array_equal(nodes, expected_nodes)
+    np.testing.assert_array_equal(faces, expected_faces)
+
+
+def test_load_obj_without_faces(tmp_path: Path) -> None:
+    file_path = tmp_path / "points.obj"
+    file_path.write_text("v 0.0 1.0 2.0\nv 3.0 4.0 5.0\n")
+    nodes, faces = load_obj(file_path)
+    assert nodes.shape == (2, 3)
+    assert faces.shape == (0, 3)
+
+
+def test_load_obj_without_vertices_raises(tmp_path: Path) -> None:
+    file_path = tmp_path / "empty.obj"
+    file_path.write_text("# nothing\n")
+    with pytest.raises(ValueError, match="no vertex"):
+        load_obj(file_path)
 
 
 def test_safetensors_roundtrip(tmp_path: Path) -> None:

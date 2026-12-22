@@ -6,6 +6,9 @@ All notable changes to this project are documented in this file. The format is b
 
 ## Unreleased
 
+- Added the aerial LiDAR survey and dental scan tutorials.
+- Added `load_obj`, which reads the vertices and faces of an OBJ mesh.
+
 ## 0.0.23 (2026-12-22)
 
 - Fixed a fresh install failing at import with torch 2.16, which `torch-geometric` 2.8.1 does not support: the requirement is `torch<2.16`.
