@@ -38,7 +38,8 @@ def dice_loss(logits: Tensor, targets: Tensor, *, smooth: float = 1.0) -> Tensor
 
         ```
     """
-    prob = logits.sigmoid()
+    prob = logits.to(torch.promote_types(logits.dtype, torch.float32)).sigmoid()
+    targets = targets.to(prob.dtype)
     numerator = 2 * (prob * targets).sum(dim=-1)
     denominator = prob.sum(dim=-1) + targets.sum(dim=-1)
     return 1 - (numerator + smooth) / (denominator + smooth)
@@ -154,9 +155,11 @@ def pairwise_dice_loss(logits: Tensor, targets: Tensor, *, smooth: float = 1.0) 
 
         ```
     """
-    prob = logits.sigmoid()
+    prob = logits.to(torch.promote_types(logits.dtype, torch.float32)).sigmoid()
     targets = targets.to(prob.dtype)
-    numerator = 2 * prob @ targets.T
+    # `autocast` would run the product, a sum over the mask, in half precision.
+    with torch.autocast(prob.device.type, enabled=False):
+        numerator = 2 * prob @ targets.T
     denominator = prob.sum(dim=-1)[:, None] + targets.sum(dim=-1)[None, :]
     return 1 - (numerator + smooth) / (denominator + smooth)
 
@@ -190,10 +193,12 @@ def pairwise_binary_cross_entropy_with_logits(logits: Tensor, targets: Tensor) -
 
         ```
     """
+    logits = logits.to(torch.promote_types(logits.dtype, torch.float32))
     targets = targets.to(logits.dtype)
     positive = F.binary_cross_entropy_with_logits(logits, logits.new_ones(()).expand_as(logits), reduction="none")
     negative = F.binary_cross_entropy_with_logits(logits, logits.new_zeros(()).expand_as(logits), reduction="none")
-    return (positive @ targets.T + negative @ (1 - targets).T) / logits.shape[-1]
+    with torch.autocast(logits.device.type, enabled=False):
+        return (positive @ targets.T + negative @ (1 - targets).T) / logits.shape[-1]
 
 
 def mask_matching_cost(

@@ -7,6 +7,8 @@ import torch.nn.functional as F
 from torch_pointcloud.losses import SPFormerLoss
 from torch_pointcloud.utils.data import DataKeys
 
+_REQUIRES_CUDA = pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA is not available")
+
 
 def _output(mask_logits: torch.Tensor, class_logits: torch.Tensor) -> Dict[str, Any]:
     """Two scenes of 3 and 2 superpoints (one point each), 3 queries, 2 classes."""
@@ -164,17 +166,30 @@ def test_spformer_loss_runs_in_the_precision_of_the_criterion() -> None:
     torch.testing.assert_close(losses["loss"].float(), expected["loss"])
 
 
-def test_spformer_loss_half_precision_predictions() -> None:
-    """The predictions of an autocast forward are scored in single precision."""
-    torch.manual_seed(0)
-    mask_logits, class_logits, scores = torch.randn(3, 5).half(), torch.randn(2, 3, 3).half(), torch.rand(2, 3).half()
-    output = _output(mask_logits, class_logits)
-    output["scores"] = output["aux_outputs"][0]["scores"] = scores
-    single = _output(mask_logits.float(), class_logits.float())
-    single["scores"] = single["aux_outputs"][0]["scores"] = scores.float()
-    losses = SPFormerLoss(num_classes=2)(output, _data())
+@pytest.mark.parametrize(
+    ("device", "dtype"),
+    [
+        pytest.param("cpu", torch.bfloat16, id="cpu-bfloat16"),
+        pytest.param("cuda", torch.float16, id="cuda-float16", marks=_REQUIRES_CUDA),
+    ],
+)
+def test_spformer_loss_in_an_autocast_region(device: str, dtype: torch.dtype) -> None:
+    """A scene of 4000 superpoints with large logits, whose matching cost overflows in float16."""
+    generator = torch.Generator().manual_seed(0)
+    prediction = {
+        "class_logits": torch.randn(1, 8, 3, generator=generator).to(device, dtype),
+        "scores": torch.rand(1, 8, generator=generator).to(device, dtype),
+        "mask_logits": (60 * torch.randn(8, 4000, generator=generator)).to(device, dtype),
+    }
+    index = torch.arange(4000, device=device)
+    output = {**prediction, "superpoint_index": index, "superpoint_batch": index * 0, "aux_outputs": [prediction]}
+    data = {DataKeys.INSTANCE: index % 5, DataKeys.SEGMENT: index % 5 % 2}
+    criterion = SPFormerLoss(num_classes=2).to(device)
+    expected = criterion(output, data)
+    with torch.autocast(device, dtype=dtype):
+        losses = criterion(output, data)
     assert losses["loss"].dtype == torch.float32
-    torch.testing.assert_close(losses, SPFormerLoss(num_classes=2)(single, _data()))
+    torch.testing.assert_close(losses, expected)
 
 
 def test_spformer_loss_scene_without_instance_supervises_its_classes_only() -> None:

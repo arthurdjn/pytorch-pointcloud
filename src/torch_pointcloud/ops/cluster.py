@@ -723,110 +723,6 @@ def gather_neighbors(x: Tensor, table: Tensor) -> Tensor:
     return padded.index_select(0, table.reshape(-1)).view(table.size(0), table.size(1), x.size(1))
 
 
-@torch.no_grad()
-def nearest(x: Tensor, y: Tensor, batch_x: OptTensor = None, batch_y: OptTensor = None) -> Tensor:
-    r"""Index of the nearest point of $y$ for each point of $x$.
-
-    The assignment of `torch_geometric.nn.pool.nearest`, computed with `knn`.
-
-    Important:
-        If provided, the `batch_x` and `batch_y` tensors must be sorted in non-decreasing order.
-
-    Args:
-        x: Query points, shape $(N, D)$.
-        y: Points to assign the queries to, shape $(M, D)$.
-        batch_x: Scene index of every point of `x`, shape $(N,)$. `None` treats the points as one scene.
-        batch_y: Scene index of every point of `y`, shape $(M,)$. `None` treats the points as one scene.
-
-    Returns:
-        The index into `y` of the nearest point of every point of `x`, shape $(N,)$ long; $-1$ for the points whose
-        scene holds no point of `y`.
-
-    Shape:
-        - x: $(N, D)$
-        - y: $(M, D)$
-        - output: $(N,)$
-
-    Example:
-        ```pycon
-        >>> import torch
-        >>> from torch_pointcloud.ops.cluster import nearest
-        >>> x = torch.tensor([[0.1, 0.0], [0.9, 0.0], [0.4, 0.0]])
-        >>> y = torch.tensor([[1.0, 0.0], [0.0, 0.0]])
-        >>> nearest(x, y).tolist()  # doctest: +SKIP
-        [1, 0, 1]
-
-        ```
-    """
-    index = torch.full((x.size(0),), -1, dtype=torch.long, device=x.device)
-    if x.size(0) == 0 or y.size(0) == 0:
-        return index
-
-    query, neighbor = knn(y, x, 1, batch_y, batch_x)
-    return index.scatter_(0, query, neighbor)
-
-
-@torch.no_grad()
-def nearest_label(
-    label: Tensor,
-    pos: Tensor,
-    query: Tensor,
-    batch: OptTensor = None,
-    batch_query: OptTensor = None,
-    *,
-    max_distance: Optional[float] = None,
-) -> Tensor:
-    r"""Label of every query point: the label of its nearest labelled point.
-
-    Carries per-point labels, such as instance ids, from the points they were predicted on to other points of the
-    same scenes, e.g. from a subsampled cloud back to the full one. The points with a negative label are unlabelled
-    and take no part in the search.
-
-    Important:
-        If provided, the `batch` and `batch_query` tensors must be sorted in non-decreasing order.
-
-    Args:
-        label: Label of every point, shape $(N,)$ long; negative for unlabelled points.
-        pos: Point positions, shape $(N, D)$.
-        query: Query positions, shape $(M, D)$.
-        batch: Scene index of every point, shape $(N,)$. `None` treats the points as one scene.
-        batch_query: Scene index of every query point, shape $(M,)$. `None` treats the queries as one scene.
-        max_distance: Largest distance to the nearest labelled point for a query to take its label. `None` sets no
-            limit.
-
-    Returns:
-        The label of every query point, shape $(M,)$ long; $-1$ where its scene holds no labelled point or the
-        nearest one lies farther than `max_distance`.
-
-    Shape:
-        - label: $(N,)$
-        - pos: $(N, D)$
-        - query: $(M, D)$
-        - output: $(M,)$
-
-    Example:
-        ```pycon
-        >>> import torch
-        >>> from torch_pointcloud.ops.cluster import nearest_label
-        >>> pos = torch.tensor([[0.0, 0.0], [0.4, 0.0], [1.0, 0.0]])
-        >>> query = torch.tensor([[0.1, 0.0], [0.6, 0.0], [3.0, 0.0]])
-        >>> nearest_label(torch.tensor([7, -1, 4]), pos, query, max_distance=1.0).tolist()  # doctest: +SKIP
-        [7, 4, -1]
-
-        ```
-    """
-    labelled = (label >= 0).nonzero().squeeze(1)
-    if labelled.numel() == 0:
-        return torch.full((query.size(0),), -1, dtype=torch.long, device=query.device)
-
-    index = nearest(query, pos[labelled], batch_query, None if batch is None else batch[labelled])
-    found = index >= 0
-    source = labelled[index.clamp(min=0)]
-    if max_distance is not None:
-        found = found & ((pos[source] - query).norm(dim=1) <= max_distance)
-    return torch.where(found, label[source], -1)
-
-
 # inspired by: https://github.com/torch-points3d/torch-points-kernels/blob/v0.7.0/torch_points_kernels/cluster.py#L48
 @torch.no_grad()
 def region_grow(
@@ -896,66 +792,50 @@ def region_grow(
     return torch.where(kept[inverse], index[inverse], -1)
 
 
+def _pairwise_distances(x: Tensor, y: Tensor) -> Tensor:
+    """Euclidean distances $(N, M)$ without the matrix-product shortcut of `torch.cdist`, which rounds them."""
+    return torch.cdist(x, y, compute_mode="donot_use_mm_for_euclid_dist")
+
+
 def _mean_shift_scene(x: Tensor, bandwidth: float, bin_seeding: bool, min_bin_freq: int, max_iter: int) -> Tensor:
     """Mean shift of one scene's points $(N, D)$; see `mean_shift`. Returns the mode of every point, $-1$ if none."""
     seeds = x
     if bin_seeding:
-        bins, inverse, counts = torch.unique(torch.round(x / bandwidth), dim=0, return_inverse=True, return_counts=True)
-        # The bins in the order their first point appears, as the seeds of a dict filled point by point.
-        first = torch.full((bins.size(0),), x.size(0), dtype=torch.long, device=x.device)
-        first = first.scatter_reduce(0, inverse, torch.arange(x.size(0), device=x.device), reduce="amin")
-        order = torch.argsort(first)
-        bins = bins[order][counts[order] >= min_bin_freq]
+        bins, counts = torch.unique(torch.round(x / bandwidth), dim=0, return_counts=True)
+        bins = bins[counts >= min_bin_freq]
         if bins.size(0) != x.size(0):
             seeds = bins * bandwidth
 
-    # Distances in float64 and means of the points in reach, as a float64 tree query over the float32 points.
+    # Distances in float64 and centres in the dtype of the points, as sklearn's tree query over float32 points.
     points = x.double()
-    mean = seeds.clone()
-    intensity = torch.zeros(seeds.size(0), dtype=torch.long, device=x.device)
+    centres = seeds.clone()
+    strength = torch.zeros(seeds.size(0), dtype=torch.long, device=x.device)
     active = torch.arange(seeds.size(0), device=x.device)
-    stop = 1e-3 * bandwidth
-    for step in range(max_iter + 1):
-        within = torch.cdist(mean[active].double(), points, compute_mode="donot_use_mm_for_euclid_dist") <= bandwidth
+    for _ in range(max_iter + 1):
+        within = _pairwise_distances(centres[active].double(), points) <= bandwidth
         count = within.sum(dim=1)
-        intensity[active] = count
-        reached = count > 0
         shifted = (within.double() @ points / count.clamp(min=1).unsqueeze(1)).to(x.dtype)
-        moved = torch.linalg.vector_norm(shifted - mean[active], dim=1)
-        mean[active] = torch.where(reached.unsqueeze(1), shifted, mean[active])
-        settled = ~reached | (moved <= stop) | (step == max_iter)
-        active = active[~settled]
+        moved = torch.linalg.vector_norm(shifted - centres[active], dim=1)
+        centres[active], strength[active] = shifted, count
+        active = active[(count > 0) & (moved > 1e-3 * bandwidth)]
         if active.numel() == 0:
             break
 
-    # One mode per distinct centre (the last seed reaching it gives its intensity), strongest first, ties broken by
-    # the larger coordinates; a mode then removes the weaker ones within the bandwidth.
-    found = intensity > 0
+    found = strength > 0
     if not bool(found.any()):
         return torch.full((x.size(0),), -1, dtype=torch.long, device=x.device)
 
-    centres, inverse = torch.unique(mean[found], dim=0, return_inverse=True)
-    seed = torch.arange(int(found.sum()), device=x.device)
-    last = torch.full((centres.size(0),), -1, dtype=torch.long, device=x.device).scatter_reduce(
-        0, inverse, seed, reduce="amax"
-    )
-    strength = intensity[found][last]
-    order = torch.arange(centres.size(0), device=x.device)
-    for axis in reversed(range(centres.size(1))):
-        order = order[torch.argsort(centres[order, axis], descending=True, stable=True)]
-    order = order[torch.argsort(strength[order], descending=True, stable=True)]
-    centres = centres[order]
-
-    near = (
-        torch.cdist(centres.double(), centres.double(), compute_mode="donot_use_mm_for_euclid_dist") <= bandwidth
-    ).cpu()
-    unique = torch.ones(centres.size(0), dtype=torch.bool)
-    for i in range(centres.size(0)):
-        if unique[i]:
-            unique[near[i]] = False
-            unique[i] = True
-    modes = centres[unique.to(x.device)]
-    return torch.cdist(points, modes.double(), compute_mode="donot_use_mm_for_euclid_dist").argmin(dim=1)
+    # The distinct centres, strongest first, ties by the larger coordinates: each keeps the weaker ones within the
+    # bandwidth out.
+    ranked = torch.unique(torch.cat([strength[found].double().unsqueeze(1), centres[found]], dim=1), dim=0).flip(0)
+    modes = ranked[:, 1:]
+    near = (_pairwise_distances(modes, modes) <= bandwidth).cpu()
+    kept = torch.ones(modes.size(0), dtype=torch.bool)
+    for i in range(modes.size(0)):
+        if kept[i]:
+            kept[near[i]] = False
+            kept[i] = True
+    return _pairwise_distances(points, modes[kept.to(x.device)]).argmin(dim=1)
 
 
 # inspired by: https://github.com/scikit-learn/scikit-learn/blob/1.2.2/sklearn/cluster/_mean_shift.py#L263

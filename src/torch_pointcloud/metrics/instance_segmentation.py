@@ -77,8 +77,8 @@ def instance_matches(
         gt_instance: Per-point ground-truth instance ids, shape $(N,)$; negative marks no instance.
         gt_label: Per-point semantic labels in the instance-class space, shape $(N,)$.
         *args: Ground truth of the deprecated call `instance_matches(pred_masks, pred_labels, pred_scores,
-            gt_instance, gt_label)` with dense $(K, N)$ boolean masks of one scene, which still works with a
-            `FutureWarning` and will be removed in a future release.
+            gt_instance, gt_label)` with dense $(K, N)$ boolean masks of one scene. It still works with its five
+            tensors passed by position, with a `FutureWarning`, and will be removed in a future release.
         batch: Per-point scene index of a packed batch, shape $(N,)$. `None` scores the points as one scene.
         ignore_index: Semantic label marking void points.
 
@@ -381,20 +381,7 @@ def instance_average_precision(
 
         ```
     """
-    if class_names is not None and num_classes not in (None, len(class_names)):
-        raise ValueError(f"Got {len(class_names)} `class_names` for `num_classes={num_classes}`.")
-
-    if num_classes is None and class_names is not None:
-        num_classes = len(class_names)
-    if num_classes is None:
-        indices = [
-            int(labels.max())
-            for match in matches
-            for labels in (match["pred_labels"], match["gt_labels"])
-            if labels.numel()
-        ]
-        num_classes = max(indices, default=-1) + 1
-
+    num_classes = _num_classes(matches, num_classes, class_names)
     scenes = [
         {
             "pred_labels": match["pred_labels"].numpy(),
@@ -489,12 +476,13 @@ def _instance_counts(
 def _average_ratio(
     numerator: Tensor,
     denominator: Tensor,
+    scored: Tensor,
     average: Literal["micro", "macro", "none"],
     class_names: Optional[Sequence[str]],
     zero_division: float,
 ) -> Union[float, Tensor, Dict[str, float]]:
-    """A ratio of per-class counts: of the pooled counts (`"micro"`), averaged over the classes with a nonzero
-    denominator (`"macro"`), or per class (`"none"`)."""
+    """A ratio of per-class counts: of the pooled counts (`"micro"`), averaged over the `scored` classes (`"macro"`),
+    or per class (`"none"`)."""
     if average == "micro":
         return safe_divide(numerator.sum().double(), denominator.sum().double(), default=zero_division).item()
 
@@ -502,7 +490,6 @@ def _average_ratio(
     if average == "none":
         return per_class if class_names is None else dict(zip(class_names, per_class.tolist()))
 
-    scored = denominator > 0
     return per_class[scored].mean().item() if scored.any() else zero_division
 
 
@@ -562,12 +549,13 @@ def instance_precision(
         matches: The `instance_matches` records of the evaluated scenes or batches.
         iou_threshold: IoU a pair must exceed to match.
         average: `"micro"` pools the counts of every class; `"macro"` returns the mean precision over the classes
-            with predictions; `"none"` returns the per-class precision.
+            with predictions or ground truth; `"none"` returns the per-class precision.
         num_classes: Number of instance classes, i.e. the length of the `average="none"` output; defaults to the
             number of `class_names`, else to the largest class index met plus one.
         class_names: Name of each class index; with `average="none"` the per-class precision comes back as a
             `{name: precision}` dict instead of a tensor.
-        zero_division: Precision of a class without predictions (and the result when no class has any).
+        zero_division: Precision of a class without predictions, in the `"macro"` mean too (and the result when there
+            is nothing to score).
 
     Returns:
         The precision as a float with `average="micro"` or `"macro"`, or the per-class precision, shape $(C,)$
@@ -593,8 +581,9 @@ def instance_precision(
         ```
     """
     num_classes = _num_classes(matches, num_classes, class_names)
-    matched, num_preds, _ = _instance_counts(matches, iou_threshold, num_classes)
-    return _average_ratio(matched, num_preds, average, class_names, zero_division)
+    matched, num_preds, num_instances = _instance_counts(matches, iou_threshold, num_classes)
+    scored = num_preds + num_instances > 0
+    return _average_ratio(matched, num_preds, scored, average, class_names, zero_division)
 
 
 @overload
@@ -651,12 +640,13 @@ def instance_recall(
         matches: The `instance_matches` records of the evaluated scenes or batches.
         iou_threshold: IoU a pair must exceed to match.
         average: `"micro"` pools the counts of every class; `"macro"` returns the mean recall over the classes with
-            ground truth; `"none"` returns the per-class recall.
+            predictions or ground truth; `"none"` returns the per-class recall.
         num_classes: Number of instance classes, i.e. the length of the `average="none"` output; defaults to the
             number of `class_names`, else to the largest class index met plus one.
         class_names: Name of each class index; with `average="none"` the per-class recall comes back as a
             `{name: recall}` dict instead of a tensor.
-        zero_division: Recall of a class without ground truth (and the result when no class has any).
+        zero_division: Recall of a class without ground truth, in the `"macro"` mean too (and the result when there is
+            nothing to score).
 
     Returns:
         The recall as a float with `average="micro"` or `"macro"`, or the per-class recall, shape $(C,)$ float64,
@@ -676,8 +666,9 @@ def instance_recall(
         ```
     """
     num_classes = _num_classes(matches, num_classes, class_names)
-    matched, _, num_instances = _instance_counts(matches, iou_threshold, num_classes)
-    return _average_ratio(matched, num_instances, average, class_names, zero_division)
+    matched, num_preds, num_instances = _instance_counts(matches, iou_threshold, num_classes)
+    scored = num_preds + num_instances > 0
+    return _average_ratio(matched, num_instances, scored, average, class_names, zero_division)
 
 
 @overload
@@ -761,7 +752,8 @@ def instance_f1_score(
     """
     num_classes = _num_classes(matches, num_classes, class_names)
     matched, num_preds, num_instances = _instance_counts(matches, iou_threshold, num_classes)
-    return _average_ratio(2 * matched, num_preds + num_instances, average, class_names, zero_division)
+    total = num_preds + num_instances
+    return _average_ratio(2 * matched, total, total > 0, average, class_names, zero_division)
 
 
 @overload
@@ -865,6 +857,6 @@ def instance_coverage(
         per_scene = scene_covered.sum(dim=1) / scene_total.sum(dim=1)
         return per_scene.mean().item() if per_scene.numel() else zero_division
 
-    held = scene_total > 0
-    coverage = safe_divide(scene_covered, scene_total, default=0.0)
-    return _average_ratio(coverage.sum(dim=0), held.sum(dim=0), average, class_names, zero_division)
+    num_scenes = (scene_total > 0).sum(dim=0)
+    coverage = safe_divide(scene_covered, scene_total, default=0.0).sum(dim=0)
+    return _average_ratio(coverage, num_scenes, num_scenes > 0, average, class_names, zero_division)

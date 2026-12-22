@@ -44,7 +44,9 @@ def superpoint_pool(x: Tensor, superpoint: Tensor, batch: Tensor) -> Tuple[Tenso
     # One integer key per (scene, id rank): a 1-D unique sorts far faster than the row-wise `unique(dim=1)`.
     key = batch.long() * superpoint.numel() + torch.unique(superpoint, return_inverse=True)[1]
     keys, index = torch.unique(key, return_inverse=True)
-    features = scatter(x, index, dim=0, dim_size=keys.numel(), reduce="mean")
+    # A mean over thousands of points is wrong in half precision.
+    single = x.to(torch.promote_types(x.dtype, torch.float32))
+    features = scatter(single, index, dim=0, dim_size=keys.numel(), reduce="mean").to(x.dtype)
     return features, index, keys // superpoint.numel()
 
 
@@ -96,7 +98,7 @@ def superpoint_instance_masks(
 
         ```
     """
-    superpoint_index = superpoint_index.long()
+    superpoint_index, label = superpoint_index.long(), label.long()
     valid = (instance >= 0) & (label != ignore_index)
     ids = instance[valid]
     key = superpoint_batch[superpoint_index[valid]] * ids.numel() + torch.unique(ids, return_inverse=True)[1]
