@@ -6,7 +6,7 @@ All notable changes to this project are documented in this file. The format is b
 
 ## Unreleased
 
-- Fixed the docs on the detector inputs, the models that need `spconv`, the checkpoints with the ignore index `255` and the Semantic3D download.
+- Fixed the docs on the detector inputs, the models that need `spconv` or a CUDA device, the ignore index of the checkpoints and the keys and terms of use of the datasets.
 
 ## 0.0.23 (2026-12-22)
 

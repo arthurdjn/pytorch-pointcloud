@@ -69,9 +69,8 @@ uv pip install pyg-lib \
 
 - Python 3.10+ and `torch>=2.8,<2.16`. CI runs the tests on CPU with `torch==2.8.0`; the benchmarks use `torch==2.10.0`
   with CUDA 12.8.
-- The point-based families (PointNet, PointNet++, DGCNN, PointNeXt, RandLA-Net, ...) run on CPU. The sparse-voxel and
-  flash-attention families (Point Transformer V3, Sonata, Concerto, Utonia, LitePT, SpUNet, SPVCNN, OctFormer, the
-  voxel-based detectors) need a CUDA device.
+- The point-based families run on CPU, most sparse-voxel and flash-attention families need a CUDA device. The
+  [FAQ](faq.md#installation) lists them.
 
 To work on the library itself, see
 [`CONTRIBUTING.md`](https://github.com/arthurdjn/pytorch-pointcloud/blob/main/CONTRIBUTING.md).

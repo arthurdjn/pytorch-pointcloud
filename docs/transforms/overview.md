@@ -35,8 +35,8 @@ scene = pipeline({"pos": pos, "color": color})
 
 ### Sampling keys
 
-A transform that changes the number of points keeps `pos`, `x`, `segment` and `batch` aligned at the new resolution,
-and records how to get back when given the `dst_*` keys: `inverse` from `Voxelize` and `DivisiblePad`
+A transform that changes the number of points resamples the `keys` it is given together, so name every per-point key. It
+records how to get back when given the `dst_*` keys: `inverse` from `Voxelize` and `DivisiblePad`
 (`dst_inverse_key`), `index` from the selection samplers (`dst_index_key`), next to the `origin_pos` copy the
 registered pipelines keep. The [sampling keys](../data-format.md#sampling-keys) of the data format page define the
 four keys and how they compose.

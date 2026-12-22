@@ -21,7 +21,7 @@ scores = inferer(scene, predictor=lambda d: model(d["x"], d["pos"], d["batch"]))
 | Inferer                                                         | Description                                                      |
 | --------------------------------------------------------------- | ---------------------------------------------------------------- |
 | [`SimpleInferer`](../api/inferers/simple.md)                    | Single forward pass on the whole scene                           |
-| [`SlidingWindowInferer`](../api/inferers/sliding_window.md)     | Blocks on a regular grid, predicted one at a time                |
+| [`SlidingWindowInferer`](../api/inferers/sliding_window.md)     | Blocks on a regular grid                                         |
 | [`VoxelPartitionInferer`](../api/inferers/voxel_partition.md)   | Passes of one point per voxel, each over the whole scene         |
 | [`KNNWindowInferer`](../api/inferers/knn_window.md)             | Crops of the $k$ nearest points around a center                  |
 | [`PotentialSphereInferer`](../api/inferers/potential_sphere.md) | Spheres of fixed radius around a center                          |
