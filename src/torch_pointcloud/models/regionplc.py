@@ -30,11 +30,10 @@ class RegionPLCOpenVocabularySegmentation(OpenVocabularySegmentationModel):
 
     Voxelized points run through the SoftGroup-style U-Net of `SPFormerUNetEncoder` and `SPFormerUNetDecoder`, and
     an MLP adapter projects the full-resolution features onto the embedding space of a text encoder. `forward`
-    returns unit vectors, so their product with unit text embeddings (`layers.CLIPTextEncoder`) is the cosine
-    similarity that labels a voxel with the nearest prompt, for any vocabulary. The released annotation-free
-    weights read color and centered position per voxel. Each registered checkpoint names its text encoder, the
-    revision of that encoder and its prompt template in `weights["text_model"]`, `weights["text_revision"]` and
-    `weights["prompt_template"]`.
+    returns unit vectors, so their product with unit text embeddings is the cosine similarity that labels a voxel
+    with the nearest prompt, for any vocabulary. The released annotation-free weights read color and centered
+    position per voxel. Each registered checkpoint names its text encoder, the revision of that encoder and its prompt
+    template in `weights["text_model"]`, `weights["text_revision"]` and `weights["prompt_template"]`.
 
     Note:
         Run the model on a GPU: the sparse convolutions use the default algorithm of `spconv`, which is CUDA-only.
@@ -131,7 +130,7 @@ class RegionPLCOpenVocabularySegmentation(OpenVocabularySegmentationModel):
 
     @property
     def num_features(self) -> int:
-        """Channel count $C$ of the full-resolution decoder features entering the adapter."""
+        r"""Channel count $C$ of the full-resolution decoder features entering the adapter."""
         return self.channels[0]
 
     def configure_head(self) -> nn.Module:
@@ -241,7 +240,7 @@ def _scannet_transforms() -> T.Compose:
     input_keys=("x", "pos_grid", "batch"),
     weights=WeightsDict(
         url="hf://torch-pointcloud/regionplc-sparseunet16.scannet20.cvmi-lab/resolve/5a9263d991299b918d5a7b671055d2785886d74c/model.safetensors",
-        dataset="scannet20",
+        dataset="scannet17",
         metrics={"mIoU": 57.03, "mAcc": 75.66, "OA": 76.26},
         text_model="openai/clip-vit-base-patch16",
         text_revision="57c216476eefef5ab752ec549e440a49ae4ae5f3",
@@ -271,7 +270,7 @@ def regionplc_sparseunet16_scannet20(**hparams: Any) -> RegionPLCOpenVocabularyS
     input_keys=("x", "pos_grid", "batch"),
     weights=WeightsDict(
         url="hf://torch-pointcloud/regionplc-sparseunet32.scannet20.cvmi-lab/resolve/1fec34c63dcd4035db684139dcf5b4b6765a4c42/model.safetensors",
-        dataset="scannet20",
+        dataset="scannet17",
         metrics={"mIoU": 59.65, "mAcc": 77.55, "OA": 78.36},
         text_model="openai/clip-vit-base-patch16",
         text_revision="57c216476eefef5ab752ec549e440a49ae4ae5f3",
@@ -301,7 +300,7 @@ def regionplc_sparseunet32_scannet20(**hparams: Any) -> RegionPLCOpenVocabularyS
     input_keys=("x", "pos_grid", "batch"),
     weights=WeightsDict(
         url="hf://torch-pointcloud/regionplc-sparseunet16-openscene.scannet20.cvmi-lab/resolve/e76a3108da425f14150732028ba94c81c4a37979/model.safetensors",
-        dataset="scannet20",
+        dataset="scannet17",
         metrics={"mIoU": 60.37, "mAcc": 74.67, "OA": 79.93},
         text_model="openai/clip-vit-base-patch32",
         text_revision="3d74acf9a28c67741b2f4f2ea7635f0aaf6f0268",
@@ -331,7 +330,7 @@ def regionplc_sparseunet16_openscene_scannet20(**hparams: Any) -> RegionPLCOpenV
     input_keys=("x", "pos_grid", "batch"),
     weights=WeightsDict(
         url="hf://torch-pointcloud/regionplc-sparseunet32-openscene.scannet20.cvmi-lab/resolve/99a340fb52e2c29f26bb9172ed1a5d90de3a3926/model.safetensors",
-        dataset="scannet20",
+        dataset="scannet17",
         metrics={"mIoU": 63.64, "mAcc": 80.21, "OA": 80.02},
         text_model="openai/clip-vit-base-patch32",
         text_revision="3d74acf9a28c67741b2f4f2ea7635f0aaf6f0268",
