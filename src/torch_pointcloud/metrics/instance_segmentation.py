@@ -77,8 +77,8 @@ def instance_matches(
         gt_instance: Per-point ground-truth instance ids, shape $(N,)$; negative marks no instance.
         gt_label: Per-point semantic labels in the instance-class space, shape $(N,)$.
         *args: Ground truth of the deprecated call `instance_matches(pred_masks, pred_labels, pred_scores,
-            gt_instance, gt_label)` with dense $(K, N)$ boolean masks of one scene, which still works with a
-            `FutureWarning` and will be removed in a future release.
+            gt_instance, gt_label)` with dense $(K, N)$ boolean masks of one scene. It still works with its five
+            tensors passed by position, with a `FutureWarning`, and will be removed in a future release.
         batch: Per-point scene index of a packed batch, shape $(N,)$. `None` scores the points as one scene.
         ignore_index: Semantic label marking void points.
 

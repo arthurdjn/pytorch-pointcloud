@@ -58,6 +58,16 @@ def test_superpoint_pool_equals_brute_force(superpoint: list[int], batch: list[i
     assert (index.tolist(), superpoint_batch.tolist()) == expected[1:]
 
 
+@pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16])
+@pytest.mark.parametrize("device", ["cpu", pytest.param("cuda", marks=_REQUIRES_CUDA)])
+def test_superpoint_pool_averages_a_large_superpoint_in_half_precision(dtype: torch.dtype, device: str) -> None:
+    x = torch.full((5000, 2), 1.5, dtype=dtype, device=device)
+    index = torch.zeros(5000, dtype=torch.long, device=device)
+    features, _, _ = superpoint_pool(x, index, index)
+    assert features.dtype == dtype
+    assert features.tolist() == [[1.5, 1.5]]
+
+
 INSTANCE_MASK_CASES = [
     pytest.param(
         [10**9, 10**9, 3, 3, -1, 10**9], [2, 2, 1, 1, -1, 2], [0, 0, 1, 2, 2, 3], [0, 0, 1, 1], id="large-ids"

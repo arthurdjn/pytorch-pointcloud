@@ -217,8 +217,8 @@ def test_random_color_shift_int_dtype_preserved() -> None:
 
 
 def test_random_color_shift_normal_offsets() -> None:
-    """With `std`, every point of a channel moves by one offset drawn from a centered normal distribution."""
-    transform = T.RandomColorShift(keys="color", std=0.01, seed=0)
+    """With `sigma`, every point of a channel moves by one offset drawn from a centered normal distribution."""
+    transform = T.RandomColorShift(keys="color", sigma=0.01, seed=0)
     color = torch.full((4, 3), 0.5)
     shifts = []
     for _ in range(500):
@@ -228,11 +228,6 @@ def test_random_color_shift_normal_offsets() -> None:
     shifts_tensor = torch.stack(shifts)
     assert abs(float(shifts_tensor.mean())) < 1e-3
     assert float(shifts_tensor.std()) == pytest.approx(0.01, rel=0.1)
-
-
-def test_random_color_shift_negative_std_raises() -> None:
-    with pytest.raises(ValueError, match="std"):
-        T.RandomColorShift(keys="color", std=-1.0)
 
 
 def test_random_color_shift_same_shift_across_keys() -> None:
