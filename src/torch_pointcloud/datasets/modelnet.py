@@ -771,10 +771,11 @@ class ModelNet40Registration(ModelNet40Hdf5):
         train: If `True`, pairs the training shapes, otherwise the test shapes.
         classes: The class names to include in the dataset. If `"all"`, all classes are included.
         asymmetric: Whether the rotationally symmetric classes are dropped.
-        num_points: Number of points each view is subsampled to; a view of fewer points is returned whole.
+        num_points: Number of points each view is subsampled to; a view of fewer points is returned whole, or filled
+            up with repeated points by `"rpm-net"`.
         rotation_magnitude: Maximum Euler angle about each axis, in degrees.
         translation_magnitude: Maximum translation along each axis.
-        keep_ratio: Fraction of the shape points each view keeps.
+        keep_ratio: Fraction of the shape points each view keeps; at 0.5, `"rpm-net"` cuts through the centroid.
         noise_magnitude: Clipping value of the Gaussian jitter; `None` adds no noise.
         noise_std: Standard deviation of the Gaussian jitter.
         protocol: How the pairs are drawn, `"geotransformer"` or `"rpm-net"`.
@@ -907,6 +908,11 @@ class ModelNet40Registration(ModelNet40Hdf5):
     ) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
         r"""Two partial views of a shape, cropped before the transform, with their normals and the transform of the
         source onto the reference.
+
+        Args:
+            points: Points of the shape, shape $(N, 3)$.
+            normals: Normals of the shape, shape $(N, 3)$.
+            seed: Seed of the crops, the transform, the subsampling and the jitter.
 
         Returns:
             The source points and normals, the reference points and normals, and the $(4, 4)$ transform.

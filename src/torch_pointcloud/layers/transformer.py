@@ -623,8 +623,8 @@ class TransformerCrossEncoderLayer(nn.Module):
 
     Shape:
         - Input: $(B, N, C)$ and $(B, M, C)$ tokens, their positional embeddings of the same shapes and the
-          optional $(B, N)$ and $(B, M)$ key padding masks, `True` on the padding.
-        - Output: $(B, N, C)$ and $(B, M, C)$ tokens.
+          optional $(B, N)$ and $(B, M)$ key padding masks, `True` on the padding; or $(N, C)$ and $(M, C)$ tokens.
+        - Output: the updated tokens, of the shapes of the inputs.
 
     Example:
         ```python

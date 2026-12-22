@@ -60,7 +60,6 @@ def parse_args() -> Namespace:
     parser.add_argument("--num-workers", default=NUM_WORKERS, type=int)
     parser.add_argument("--limit", default=None, type=int, help="Evaluate at most this many pairs.")
     parser.add_argument("--download", action="store_true", help="Download the pair lists if missing.")
-    parser.add_argument("--force-process", action="store_true", help="Force re-processing the pair lists.")
     return parser.parse_args()
 
 
@@ -71,7 +70,6 @@ def configure_dataset(args: Namespace) -> Dataset:
         split="test",
         transform=TRANSFORM,
         download=args.download,
-        force_process=args.force_process,
     )
     if args.limit is not None:
         n = min(int(args.limit), len(dataset))

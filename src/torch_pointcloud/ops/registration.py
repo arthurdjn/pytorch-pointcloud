@@ -239,7 +239,8 @@ def ransac_registration(
 ) -> Tensor:
     r"""Rigid transform of every pair by RANSAC over putative correspondences, scored by the overlap of the clouds.
 
-    Every pair draws `max_iterations` hypotheses of `sample_size` of its correspondences, uniformly at random. A
+    Every pair draws `max_iterations` hypotheses of `sample_size` of its correspondences, uniformly at random with
+    replacement; only the first `max_validations` that pass the checks are scored, not a stopping criterion. A
     hypothesis is validated when the lengths of every edge between its source points and between its reference points
     agree within `edge_length_ratio`, and when the `weighted_procrustes` fit of its correspondences moves each of its
     source points within `distance_threshold` of its reference point. The first `max_validations` validated
