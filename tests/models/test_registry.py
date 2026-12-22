@@ -14,6 +14,7 @@ from torch import Tensor, nn
 import torch_pointcloud.transforms as T
 from torch_pointcloud.models import (
     ClassificationModel,
+    InstanceSegmentationModel,
     ModelInfoDict,
     SemanticSegmentationModel,
     WeightsDict,
@@ -84,6 +85,34 @@ class DummySemanticSegmentationModel(SemanticSegmentationModel):
     def forward(self, x: Tensor, pos: Tensor, batch: Tensor) -> Tensor:
         features = self.forward_features(x, pos, batch)
         return self.forward_head(features)
+
+
+class DummyInstanceSegmentationModel(InstanceSegmentationModel):
+    def __init__(self, in_channels: int = 3, num_classes: int = 5) -> None:
+        super().__init__(in_channels=in_channels, num_classes=num_classes)
+        self.encoder = nn.Linear(in_channels, self.num_features)
+        self.fc = nn.Linear(self.num_features, num_classes)
+
+    @property
+    def num_features(self) -> int:
+        return 8
+
+    def reset_classifier(self, num_classes: int) -> None:
+        self.num_classes = num_classes
+        self.fc = nn.Linear(self.num_features, num_classes)
+
+    def forward_features(self, x: Tensor, pos: Tensor, batch: Tensor) -> Tensor:
+        return self.encoder(x)
+
+    def forward_head(self, x: Tensor) -> Tensor:
+        return self.fc(x)
+
+    def forward(self, x: Tensor, pos: Tensor, batch: Tensor) -> Tensor:
+        features = self.forward_features(x, pos, batch)
+        return self.forward_head(features)
+
+    def decode(self, output: Tensor) -> Tensor:
+        return output
 
 
 def _dummy_classification(**kwargs: Any) -> DummyClassificationModel:
@@ -566,6 +595,28 @@ def test_create_model_pretrained_num_classes_override_rebuilds_head(_register_pr
     model = create_model("dummy-pretrained.classification", task="classification", pretrained=True, num_classes=3)
     assert isinstance(model, DummyClassificationModel)
     state_dict = torch.load(_register_pretrained_dummy, weights_only=True)
+    assert model.fc.weight.shape == (3, 8)
+    assert torch.equal(model.encoder.weight, state_dict["encoder.weight"])
+
+
+@pytest.mark.filterwarnings("error::UserWarning")
+def test_create_model_pretrained_num_classes_override_rebuilds_an_instance_head(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("torch_pointcloud.models._registry.MODELS_DIR", tmp_path)
+    url = "hf://torch-pointcloud/dummy-instance/resolve/main/model.pt"
+    path = cache_path(url)
+    path.parent.mkdir(parents=True)
+    state_dict = DummyInstanceSegmentationModel().state_dict()
+    torch.save(state_dict, path)
+    name = "dummy.instance-segmentation"
+    register_model(name, task="instance-segmentation", weights=WeightsDict(url=url))(DummyInstanceSegmentationModel)
+    try:
+        model = create_model(name, task="instance-segmentation", pretrained=True, num_classes=3)
+    finally:
+        _REGISTERED_MODELS["instance-segmentation"].pop(name)
+    assert isinstance(model, DummyInstanceSegmentationModel)
     assert model.fc.weight.shape == (3, 8)
     assert torch.equal(model.encoder.weight, state_dict["encoder.weight"])
 
