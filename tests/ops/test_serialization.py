@@ -150,14 +150,19 @@ def test_serialize_uses_the_given_depth() -> None:
     assert torch.equal(code[0], serialize_pos(grid, batch, depth=6, order="hilbert"))
 
 
-def test_serialize_coordinate_outside_the_given_depth_raises() -> None:
-    """A coordinate at or above 2**depth would silently wrap to a valid code; serialize rejects it."""
-    grid = torch.tensor([[0, 0, 0], [4, 0, 0]])
+@pytest.mark.parametrize("coordinate", [-1, 4])
+def test_serialize_coordinate_outside_the_given_depth_raises(coordinate: int) -> None:
+    """A coordinate outside [0, 2**depth) would silently wrap to a valid code; serialize rejects it."""
+    grid = torch.tensor([[0, 0, 0], [coordinate, 0, 0]])
+    with pytest.raises(ValueError, match="non-negative and below 2\\*\\*2"):
+        serialize(grid, torch.zeros(2, dtype=torch.long), orders=["hilbert"], depth=2)
+
+
+def test_serialize_accepts_the_largest_coordinate_of_the_given_depth() -> None:
+    grid = torch.tensor([[0, 0, 0], [3, 3, 3]])
     batch = torch.zeros(2, dtype=torch.long)
-    with pytest.raises(ValueError, match="got a maximum of 4"):
-        serialize(grid, batch, orders=["z", "hilbert"], depth=2)
-    code, _, _ = serialize(grid, batch, orders=["hilbert"], depth=3)
-    assert torch.equal(code[0], serialize_pos(grid, batch, depth=3, order="hilbert"))
+    code, _, _ = serialize(grid, batch, orders=["hilbert"], depth=2)
+    assert torch.equal(code[0], serialize_pos(grid, batch, depth=2, order="hilbert"))
 
 
 def test_serialize_empty_cloud() -> None:

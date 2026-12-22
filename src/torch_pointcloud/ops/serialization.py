@@ -180,15 +180,16 @@ def serialize(
         perm = torch.randperm(len(orders))
         orders = [orders[i] for i in perm]
 
-    check_non_negative_grid(pos_grid, "pos_grid")
-
     if depth is None:
+        check_non_negative_grid(pos_grid, "pos_grid")
         depth = serialization_depth(pos_grid)
-    elif pos_grid.numel() and int(pos_grid.max()) >= 1 << depth:
-        raise ValueError(
-            f"`pos_grid` must lie below 2**{depth} for a serialization depth of {depth}, got a maximum of "
-            f"{int(pos_grid.max())}. Increase `depth`, or pass `None` to read it from `pos_grid`."
-        )
+    elif pos_grid.numel():
+        lowest, highest = torch.stack(pos_grid.aminmax()).tolist()
+        if lowest < 0 or highest >= 1 << depth:
+            raise ValueError(
+                f"`pos_grid` must be non-negative and below 2**{depth} for a serialization depth of {depth}, "
+                f"got coordinates from {lowest} to {highest}."
+            )
 
     serialized_code = torch.stack([serialize_pos(pos_grid, batch, depth=depth, order=order) for order in orders])
     serialized_order = torch.argsort(serialized_code, dim=1)
