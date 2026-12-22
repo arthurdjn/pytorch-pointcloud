@@ -47,6 +47,7 @@ DISPLAY_TITLES = {
     "cylinder3d": "Cylinder3D",
     "spunet": "SpUNet",
     "spformer_unet": "SPFormer-UNet",
+    "openscene": "OpenScene",
     "sphereformer": "SphereFormer",
     "oneformer3d": "OneFormer3D",
     "votenet": "VoteNet",

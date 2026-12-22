@@ -96,6 +96,7 @@ nav = [
         { "Semantic Segmentation" = "models/segmentation.md" },
         { "Part Segmentation" = "models/part-segmentation.md" },
         { "Object Detection" = "models/detection.md" },
+        { "Open Vocabulary" = "models/open-vocabulary.md" },
         { "Feature Maps" = "models/features.md" },
     ] },
     { "Datasets" = [
@@ -265,6 +266,7 @@ nav = [
             { "litept" = "api/models/litept.md" },
             { "minkunet" = "api/models/minkunet.md" },
             { "octformer" = "api/models/octformer.md" },
+            { "openscene" = "api/models/openscene.md" },
             { "parta2" = "api/models/parta2.md" },
             { "pcp_mae" = "api/models/pcp_mae.md" },
             { "pct" = "api/models/pct.md" },
