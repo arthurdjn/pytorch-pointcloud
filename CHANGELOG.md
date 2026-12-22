@@ -6,6 +6,9 @@ All notable changes to this project are documented in this file. The format is b
 
 ## Unreleased
 
+- Fixed the registered Point Transformer V3, Sonata, Concerto, Utonia and LitePT models failing without `ocnn` installed.
+- Changed the z-order curves of `ops.serialization` to accept a depth up to 21, as the Hilbert curves do.
+
 ## 0.0.23 (2026-12-22)
 
 - Fixed a fresh install failing at import with torch 2.16, which `torch-geometric` 2.8.1 does not support: the requirement is `torch<2.16`.

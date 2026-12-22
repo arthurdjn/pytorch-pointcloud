@@ -1,31 +1,33 @@
 """Space-filling curve serialization of voxel coordinates using Z-order and Hilbert encodings."""
 
-from typing import TYPE_CHECKING, Literal, Optional, Sequence, Tuple
+from typing import Literal, Optional, Sequence, Tuple
 
 import torch
 from torch import Tensor
 
 from torch_pointcloud.ops.hilbert import encode as hilbert_encode
 from torch_pointcloud.utils.conversion import check_non_negative_grid
-from torch_pointcloud.utils.imports import _OCNN_GITHUB_URL, optional_import
 from torch_pointcloud.utils.types import OptTensor
 
-if TYPE_CHECKING:
-    from ocnn.octree import xyz2key as octree_encode
-
-octree_encode, _ = optional_import("ocnn.octree", "xyz2key", url=_OCNN_GITHUB_URL)
-
-
-MAX_DEPTH = 16
 MAX_CODE_BITS = 63
 
 SerializationOrder = Literal["z", "z-trans", "hilbert", "hilbert-trans"]
 SERIALIZATION_ORDERS: Tuple[SerializationOrder, ...] = ("z", "z-trans", "hilbert", "hilbert-trans")
 
 
+def _spread_bits(value: Tensor) -> Tensor:
+    # Moves bit i of an integer of at most 21 bits to bit 3i.
+    value = (value | value << 32) & 0x1F00000000FFFF
+    value = (value | value << 16) & 0x1F0000FF0000FF
+    value = (value | value << 8) & 0x100F00F00F00F00F
+    value = (value | value << 4) & 0x10C30C30C30C30C3
+    return (value | value << 2) & 0x1249249249249249
+
+
 def _z_order_encode(pos_grid: Tensor, depth: int) -> Tensor:
-    x, y, z = pos_grid[:, 0].long(), pos_grid[:, 1].long(), pos_grid[:, 2].long()
-    return octree_encode(x, y, z, b=None, depth=depth)
+    # Bit i of x, y and z goes to bits 3i + 2, 3i + 1 and 3i of the code.
+    x, y, z = (pos_grid.long() & ((1 << depth) - 1)).unbind(1)
+    return _spread_bits(x) << 2 | _spread_bits(y) << 1 | _spread_bits(z)
 
 
 def _hilbert_encode(pos_grid: Tensor, depth: int) -> Tensor:
@@ -59,7 +61,8 @@ def serialize_pos(
             (e.g. a negative coordinate) silently wrap around to a valid code. Grids produced by `Voxelize` or
             `Quantize` are shifted by the per-axis minimum and satisfy this.
         batch: A int tensor of contiguous values from 0 to $B - 1$ of shape $(N)$ containing the batch $B$ indices.
-        depth: The depth of the serialization cube.
+        depth: The depth of the serialization cube. The code holds 63 bits: `depth` of them per axis (at most 21), then
+            those of the largest batch index.
         order: The serialization order. Available orders are:
             - "z": Z-order curve.
             - "z-trans": Z-order curve transposed.
@@ -71,11 +74,10 @@ def serialize_pos(
 
     Examples:
         ```pycon
-        >>> pos = torch.randn(10, 3)
-        >>> grid_size = 0.1
-        >>> pos_grid = torch.div(pos - pos.min(0).values, grid_size, rounding_mode="trunc")
-        >>> batch = torch.zeros(10, dtype=torch.long)
-        >>> code = serialize_pos(pos_grid, batch, depth=5, order="z")  # doctest: +SKIP
+        >>> pos_grid = torch.tensor([[0, 0, 0], [3, 1, 2], [1, 1, 1]])
+        >>> batch = torch.zeros(3, dtype=torch.long)
+        >>> serialize_pos(pos_grid, batch, depth=2, order="z")
+        tensor([ 0, 46,  7])
 
         ```
     """
@@ -83,11 +85,11 @@ def serialize_pos(
         expected_orders = ", ".join(SERIALIZATION_ORDERS)
         raise ValueError(f"Unsupported serialization order: {order}. Expected one of: {expected_orders}")
 
-    # ocnn's key tables stop at depth 16; hilbert supports up to 21 and validates itself.
-    if order in ("z", "z-trans") and depth > MAX_DEPTH:
+    max_batch = int(batch.max().item()) if batch is not None and batch.numel() else 0
+    if depth * 3 + max_batch.bit_length() > MAX_CODE_BITS:
         raise ValueError(
-            f"Serialization depth {depth} exceeds the z-order maximum of {MAX_DEPTH} (grid extents above "
-            f"2**{MAX_DEPTH} cells per axis). Increase the grid size or use a hilbert order."
+            f"Batch index {max_batch} needs {max_batch.bit_length()} bits above the {depth * 3} coordinate "
+            f"bits, exceeding the {MAX_CODE_BITS}-bit code capacity. Reduce `depth` or the batch size."
         )
 
     if order == "z":
@@ -100,13 +102,6 @@ def serialize_pos(
         serialized_code = _hilbert_encode(pos_grid[:, [1, 0, 2]], depth=depth)
 
     if batch is not None:
-        max_batch = int(batch.max().item()) if batch.numel() else 0
-        if depth * 3 + max_batch.bit_length() > MAX_CODE_BITS:
-            raise ValueError(
-                f"Batch index {max_batch} needs {max_batch.bit_length()} bits above the {depth * 3} coordinate "
-                f"bits, exceeding the {MAX_CODE_BITS}-bit code capacity. Reduce `depth` or the batch size."
-            )
-
         serialized_code = batch << depth * 3 | serialized_code
 
     return serialized_code
