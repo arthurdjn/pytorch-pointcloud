@@ -5,6 +5,7 @@
 
 from typing import TYPE_CHECKING, Any, Callable, Dict, List, Literal, Optional, Sequence, Tuple, Union, overload
 
+import torch
 import torch.nn as nn
 import torch.nn.functional as F
 from torch import Tensor
@@ -29,11 +30,11 @@ class OpenSceneOpenVocabularySegmentation(OpenVocabularySegmentationModel):
     Voxelized coordinates run through a `SparseUNetEncoder` whose stride-2 convolutions keep the width of the stage
     before them (the first residual block of a stage changes it), a `SparseUNetDecoder`, and a linear projection of the
     full-resolution decoder features onto the embedding space of a text encoder. `forward` returns unit vectors, so
-    their product with unit text embeddings (`layers.CLIPTextEncoder`) is the cosine similarity that labels a point
-    with the nearest prompt, for any vocabulary. The released weights were distilled from per-pixel OpenSeg or LSeg
-    features and read geometry only: `x=None` feeds a constant feature of `in_channels` ones per voxel. Each
-    registered checkpoint names its text encoder, the revision of that encoder and its prompt template in
-    `weights["text_model"]`, `weights["text_revision"]` and `weights["prompt_template"]`.
+    their product with unit text embeddings is the cosine similarity that labels a point with the nearest prompt, for
+    any vocabulary. The released weights were distilled from per-pixel OpenSeg or LSeg features and read geometry
+    only: `x=None` feeds a constant feature of `in_channels` ones per voxel. Each registered checkpoint names its text
+    encoder, the revision of that encoder and its prompt template in `weights["text_model"]`,
+    `weights["text_revision"]` and `weights["prompt_template"]`.
 
     Note:
         Run the model in float32 on a GPU: the sparse convolutions use the default algorithm of `spconv`, which is
@@ -192,9 +193,7 @@ class OpenSceneOpenVocabularySegmentation(OpenVocabularySegmentationModel):
         return_intermediates: bool = False,
     ) -> Any:
         if x is None:
-            weight = self.head.weight
-            assert isinstance(weight, Tensor)
-            x = weight.new_ones(pos_grid.shape[0], self.in_channels)
+            x = torch.ones(pos_grid.shape[0], self.in_channels, device=pos_grid.device)
 
         if return_intermediates:
             return self.encoder(x, pos_grid, batch, return_intermediates=True)

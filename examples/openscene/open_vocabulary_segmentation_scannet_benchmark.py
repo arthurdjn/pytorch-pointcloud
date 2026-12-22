@@ -5,15 +5,16 @@ from argparse import ArgumentParser, Namespace
 from typing import Any, Dict, List
 
 import torch
+import torch.nn.functional as F
 from torch import Tensor
 from torch.utils.data import DataLoader, Dataset, Subset
 from tqdm import tqdm
+from transformers import AutoTokenizer, CLIPTextModelWithProjection
 
 import torch_pointcloud.transforms as T
 from torch_pointcloud.config import DATA_DIR
 from torch_pointcloud.datasets import ScanNet20
 from torch_pointcloud.inferers import Inferer, SimpleInferer, TTAInferer
-from torch_pointcloud.layers import CLIPTextEncoder
 from torch_pointcloud.metrics import accuracy, confusion_matrix, intersection_over_union
 from torch_pointcloud.models import OpenVocabularySegmentationModel, create_model
 from torch_pointcloud.utils.data import DataKeys, PointCloudDataLoader
@@ -51,10 +52,12 @@ CLASSES = (
 )
 
 TRANSFORM = T.Compose([T.Relabel(keys=DataKeys.SEGMENT, labels=range(1, 21), default=-1)])
-INFERER_TRANSFORM = T.Voxelize(
+VOXELIZE = T.Voxelize(
     pos_key=DataKeys.POS,
     pos_reduce="first",
     size=VOXEL_SIZE,
+    keys=DataKeys.BATCH,
+    reduce="first",
     dst_pos_grid_key=DataKeys.POS_GRID,
     dst_inverse_key=DataKeys.INVERSE,
 )
@@ -78,15 +81,15 @@ def main() -> None:
     model, info = create_model(args.model, task="open-vocabulary-segmentation", pretrained=True, return_info=True)
     weights = info["weights"]
     assert weights is not None
-    text_encoder = CLIPTextEncoder(weights["text_model"], revision=weights["text_revision"])
     prompts = [weights["prompt_template"].format(name) for name in CLASSES] + ["other"]
+    text = embed_prompts(prompts, weights["text_model"], weights["text_revision"])
     inferer = configure_inferer(args)
     dataloader = configure_dataloader(args)
 
     num_scenes = len(dataloader.dataset)  # type: ignore[arg-type]
     protocol = "single pass" if args.simple else f"{NUM_PASSES} randomly rotated and scaled passes"
     print(f"Test set: {num_scenes} scenes  ({protocol}, scored at full resolution)")
-    metrics = evaluate(model, text_encoder, prompts, dataloader, inferer, args.device)
+    metrics = evaluate(model, text, dataloader, inferer, args.device)
     print("\nResults:")
     for key, value in metrics.items():
         print(f"  {key:<24} {value:.4f}")
@@ -109,6 +112,14 @@ def parse_args() -> Namespace:
         help="Predict each point in one pass, without test-time augmentation.",
     )
     return parser.parse_args()
+
+
+@torch.no_grad()
+def embed_prompts(prompts: List[str], name: str, revision: str) -> Tensor:
+    tokenizer = AutoTokenizer.from_pretrained(name, revision=revision)
+    text_model = CLIPTextModelWithProjection.from_pretrained(name, revision=revision)
+    tokens = tokenizer(prompts, padding=True, return_tensors="pt")
+    return F.normalize(text_model(**tokens).text_embeds, dim=-1)
 
 
 def configure_dataset(args: Namespace) -> Dataset:
@@ -136,29 +147,28 @@ def configure_dataloader(args: Namespace) -> DataLoader:
 
 
 def configure_inferer(args: Namespace) -> Inferer:
-    base = SimpleInferer(transform=INFERER_TRANSFORM, inverse_key=DataKeys.INVERSE)
     if args.simple:
-        return base
-    return TTAInferer(base=base, transforms=TTA_TRANSFORM, num_passes=NUM_PASSES, aggregate="mean")
+        return SimpleInferer()
+    return TTAInferer(base=SimpleInferer(), transforms=TTA_TRANSFORM, num_passes=NUM_PASSES, aggregate="mean")
 
 
 @torch.no_grad()
 def evaluate(
     model: OpenVocabularySegmentationModel,
-    text_encoder: CLIPTextEncoder,
-    prompts: List[str],
+    text: Tensor,
     dataloader: DataLoader,
     inferer: Inferer,
     device: str,
 ) -> Dict[str, Any]:
     model.to(device).eval()
-    text = text_encoder.to(device)(prompts)
-    num_classes = len(prompts)
+    text = text.to(device)
+    num_classes = len(text)
     cm = torch.zeros(num_classes, num_classes, dtype=torch.long)
 
     def predictor(d: Dict[str, Any]) -> Tensor:
-        embeddings = model(None, d[DataKeys.POS_GRID], d[DataKeys.BATCH])
-        return embeddings @ text.t()
+        voxels = VOXELIZE(d)
+        embeddings = model(None, voxels[DataKeys.POS_GRID], voxels[DataKeys.BATCH])
+        return (embeddings @ text.t())[voxels[DataKeys.INVERSE]]
 
     pbar = tqdm(dataloader, total=len(dataloader), desc="Testing")
     for data in pbar:

@@ -1171,6 +1171,32 @@ def test_registered_weights_urls_exist_on_the_hub() -> None:
             assert match["file"] in files[path], (name, url, files[path])
 
 
+def _check_intermediates(model: Any, model_name: str, kwargs: Dict[str, Any]) -> None:
+    """`return_intermediates=True` only appends the finer encoder stages, fine to coarse."""
+    with torch.no_grad():
+        *outputs, intermediates = model.forward_features(**kwargs, return_intermediates=True)
+        plain = model.forward_features(**kwargs)
+    plain_outputs = list(plain) if isinstance(plain, tuple) else [plain]
+    assert len(plain_outputs) == len(outputs), f"{model_name}: the flag must only append the intermediates"
+    assert isinstance(intermediates, list) and intermediates, f"{model_name}: no intermediates returned"
+
+    sizes = []
+    for entry in intermediates:
+        if not isinstance(entry, dict) or "x" not in entry:
+            continue
+
+        x = entry["x"]
+        assert isinstance(x, torch.Tensor) and x.dim() == 2, f"{model_name}: intermediate `x` is not a 2D tensor"
+        assert entry["batch"].dtype == torch.long, f"{model_name}: intermediate `batch` is {entry['batch'].dtype}"
+        for key in ("batch", "pos", "pos_grid"):
+            if key in entry:
+                assert entry[key].shape[0] == x.shape[0], f"{model_name}: intermediate `{key}` rows != `x` rows"
+
+        sizes.append(int(entry["pos_grid"].max()) if model_name.startswith(GRID_EXTENT_MODELS) else x.shape[0])
+
+    assert sizes == sorted(sizes, reverse=True), f"{model_name}: intermediates are not fine-to-coarse: {sizes}"
+
+
 @pytest.mark.skipif(
     not _PYG_LIB_AVAILABLE,
     reason="pyg-lib is not installed",
@@ -1209,28 +1235,7 @@ def test_model_forward_features_intermediates(model_name: str, task: str, data_f
     kwargs = {k: v.to(device) if hasattr(v, "to") else v for k, v in kwargs.items()}
     model = model.to(device).eval()
 
-    with torch.no_grad():
-        *outputs, intermediates = model.forward_features(**kwargs, return_intermediates=True)
-        plain = model.forward_features(**kwargs)
-    plain_outputs = list(plain) if isinstance(plain, tuple) else [plain]
-    assert len(plain_outputs) == len(outputs), f"{model_name}: the flag must only append the intermediates"
-    assert isinstance(intermediates, list) and intermediates, f"{model_name}: no intermediates returned"
-
-    sizes = []
-    for entry in intermediates:
-        if not isinstance(entry, dict) or "x" not in entry:
-            continue
-
-        x = entry["x"]
-        assert isinstance(x, torch.Tensor) and x.dim() == 2, f"{model_name}: intermediate `x` is not a 2D tensor"
-        assert entry["batch"].dtype == torch.long, f"{model_name}: intermediate `batch` is {entry['batch'].dtype}"
-        for key in ("batch", "pos", "pos_grid"):
-            if key in entry:
-                assert entry[key].shape[0] == x.shape[0], f"{model_name}: intermediate `{key}` rows != `x` rows"
-
-        sizes.append(int(entry["pos_grid"].max()) if model_name.startswith(GRID_EXTENT_MODELS) else x.shape[0])
-
-    assert sizes == sorted(sizes, reverse=True), f"{model_name}: intermediates are not fine-to-coarse: {sizes}"
+    _check_intermediates(model, model_name, kwargs)
 
     if device == "cuda":
         torch.cuda.empty_cache()
@@ -1377,25 +1382,7 @@ def test_open_vocabulary_model_forward_features_intermediates(model_name: str, d
     kwargs = {k: v.to(device) if hasattr(v, "to") else v for k, v in kwargs.items()}
     model = model.to(device).eval()
 
-    with torch.no_grad():
-        *outputs, intermediates = model.forward_features(**kwargs, return_intermediates=True)
-        plain = model.forward_features(**kwargs)
-    plain_outputs = list(plain) if isinstance(plain, tuple) else [plain]
-    assert len(plain_outputs) == len(outputs), f"{model_name}: the flag must only append the intermediates"
-    assert isinstance(intermediates, list) and intermediates, f"{model_name}: no intermediates returned"
-
-    rows = []
-    for entry in intermediates:
-        x = entry["x"]
-        assert isinstance(x, torch.Tensor) and x.dim() == 2, f"{model_name}: intermediate `x` is not a 2D tensor"
-        assert entry["batch"].dtype == torch.long, f"{model_name}: intermediate `batch` is {entry['batch'].dtype}"
-        for key in ("batch", "pos", "pos_grid"):
-            if key in entry:
-                assert entry[key].shape[0] == x.shape[0], f"{model_name}: intermediate `{key}` rows != `x` rows"
-
-        rows.append(x.shape[0])
-
-    assert rows == sorted(rows, reverse=True), f"{model_name}: intermediates are not fine-to-coarse: {rows}"
+    _check_intermediates(model, model_name, kwargs)
 
     if device == "cuda":
         torch.cuda.empty_cache()

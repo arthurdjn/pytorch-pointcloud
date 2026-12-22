@@ -3668,7 +3668,7 @@ wheels = [
 
 [[package]]
 name = "torch-pointcloud"
-version = "0.0.22"
+version = "0.0.23"
 source = { editable = "." }
 dependencies = [
     { name = "h5py" },
@@ -3725,7 +3725,7 @@ requires-dist = [
     { name = "pillow", specifier = ">=10.0.0" },
     { name = "safetensors", specifier = ">=0.7.0" },
     { name = "scipy", specifier = ">=1.10.0" },
-    { name = "torch", specifier = ">=2.8.0,<3.0.0" },
+    { name = "torch", specifier = ">=2.8.0,<2.16.0" },
     { name = "torch-geometric", specifier = ">=2.8.0" },
     { name = "torchmetrics", marker = "extra == 'lightning'", specifier = ">=1.0.0" },
     { name = "tqdm", specifier = ">=4.67.1" },
