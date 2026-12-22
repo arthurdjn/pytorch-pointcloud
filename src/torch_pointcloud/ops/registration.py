@@ -402,7 +402,7 @@ def point_to_node_partition(
 
         ```
     """
-    dist_mat = torch.cdist(nodes, points)  # (M, N)
+    dist_mat = torch.cdist(nodes, points, compute_mode="donot_use_mm_for_euclid_dist")  # (M, N)
     point_to_node = dist_mat.min(dim=0)[1]  # (N,)
     node_masks = index_to_mask(point_to_node, size=nodes.size(0))
 
@@ -502,7 +502,7 @@ def node_correspondences(
     src_knn_dists = torch.linalg.norm(src_knn_points - src_nodes.unsqueeze(1), dim=-1)  # (N, K)
     src_knn_dists.masked_fill_(~src_knn_masks, 0.0)
     src_max_dists = src_knn_dists.max(1)[0]
-    dist_mat = torch.cdist(ref_nodes, src_nodes)  # (M, N)
+    dist_mat = torch.cdist(ref_nodes, src_nodes, compute_mode="donot_use_mm_for_euclid_dist")  # (M, N)
     intersect_mat = (ref_max_dists.unsqueeze(1) + src_max_dists.unsqueeze(0) + radius - dist_mat) > 0
     intersect_mat = intersect_mat & node_mask_mat
     sel_ref_indices, sel_src_indices = torch.nonzero(intersect_mat, as_tuple=True)
@@ -513,7 +513,10 @@ def node_correspondences(
     src_knn_points = src_knn_points[sel_src_indices]  # (P, K, 3)
     point_mask_mat = ref_knn_masks.unsqueeze(2) & src_knn_masks.unsqueeze(1)  # (P, K, K)
 
-    point_overlap_mat = (torch.cdist(ref_knn_points, src_knn_points) < radius) & point_mask_mat  # (P, K, K)
+    point_dist_mat = torch.cdist(
+        ref_knn_points, src_knn_points, compute_mode="donot_use_mm_for_euclid_dist"
+    )  # (P, K, K)
+    point_overlap_mat = (point_dist_mat < radius) & point_mask_mat
     ref_overlap_counts = torch.count_nonzero(point_overlap_mat.sum(-1), dim=-1).float()
     src_overlap_counts = torch.count_nonzero(point_overlap_mat.sum(-2), dim=-1).float()
     ref_overlaps = ref_overlap_counts / ref_knn_masks.sum(-1).float()

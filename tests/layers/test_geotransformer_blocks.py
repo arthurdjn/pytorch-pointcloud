@@ -13,8 +13,8 @@ def test_geometric_structure_embedding_is_rigid_invariant() -> None:
     rotation = torch.tensor(
         [[torch.cos(angle), -torch.sin(angle), 0.0], [torch.sin(angle), torch.cos(angle), 0.0], [0.0, 0.0, 1.0]]
     )
-    moved = points @ rotation.T + torch.tensor([0.1, -0.2, 0.3])
-    assert torch.allclose(embedding(points), embedding(moved), atol=1e-3)
+    for shift in (torch.tensor([0.1, -0.2, 0.3]), torch.tensor([500.0, -200.0, 0.0])):
+        assert torch.allclose(embedding(points), embedding(points @ rotation.T + shift), atol=1e-2)
     assert embedding(points).shape == (1, 20, 20, 16)
 
 

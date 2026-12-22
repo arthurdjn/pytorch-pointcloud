@@ -116,6 +116,14 @@ def test_point_to_node_partition_pads_small_patches() -> None:
     assert knn_masks.tolist() == [[True, True], [True, False], [False, False]]
 
 
+def test_point_to_node_partition_does_not_depend_on_the_origin() -> None:
+    torch.manual_seed(0)
+    points, nodes = torch.randint(0, 3000, (1000, 3)) / 1024, torch.randint(0, 3000, (100, 3)) / 1024
+    expected = point_to_node_partition(points, nodes, point_limit=16)
+    partition = point_to_node_partition(points + 1024.0, nodes + 1024.0, point_limit=16)
+    assert torch.equal(partition[0], expected[0])
+
+
 def test_point_to_node_partition_measures_distances_outside_autocast() -> None:
     torch.manual_seed(0)
     points, nodes = torch.rand(1000, 3) * 3.0, torch.rand(100, 3) * 3.0
