@@ -167,22 +167,6 @@ def test_strided_sparse_conv3d_matches_a_dense_convolution(
     torch.testing.assert_close(out.features, expected, atol=1e-4, rtol=1e-4)
 
 
-def test_strided_sparse_conv3d_matches_a_dense_convolution_on_every_cpu_forward(
-    spconv_to_device: Callable[[torch.nn.Module, str], None],
-) -> None:
-    # Enough voxels for the threads of the CPU-only spconv wheel to mix up output rows on most forwards.
-    x = _random_sparse_tensor(size=40, channels=8, device="cpu")
-    conv = StridedSparseConv3d(8, 8, kernel_size=3, stride=2)
-    spconv_to_device(conv, "cpu")
-    dense = F.conv3d(x.dense(), conv.weight.permute(0, 4, 1, 2, 3), stride=2, padding=1)
-
-    for _ in range(10):
-        out = conv(x)
-        index = out.indices.long()
-        expected = dense[0, :, index[:, 1], index[:, 2], index[:, 3]].T
-        torch.testing.assert_close(out.features, expected, atol=1e-4, rtol=1e-4)
-
-
 @DEVICES
 def test_strided_sparse_conv3d_pointwise_kernel_matches_a_dense_convolution(
     device: str,

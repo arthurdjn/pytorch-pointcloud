@@ -399,11 +399,8 @@ def single_point_scene() -> Dict[str, Any]:
 
 @pytest.fixture
 def spconv_to_device() -> Iterator[Callable[[torch.nn.Module, str], None]]:
-    """Move a module to a device in place; on CPU, its spconv layers run the native algorithm on one thread.
-
-    The native algorithm is the only CPU one, and the CPU-only spconv wheel returns wrong convolution rows on
-    several threads (traveller59/spconv#781). The thread count is restored after the test.
-    """
+    """Move a module to a device in place; on CPU, its spconv layers run the native algorithm, the only CPU one, on one
+    thread: the CPU-only spconv wheel returns wrong rows on several (traveller59/spconv#781)."""
     num_threads = torch.get_num_threads()
 
     def to_device(module: torch.nn.Module, device: str) -> None:
