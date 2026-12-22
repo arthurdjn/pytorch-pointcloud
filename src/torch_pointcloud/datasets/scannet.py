@@ -1341,6 +1341,10 @@ class ScanNet(PointCloudDataset):
         with open(split_file) as f:
             scene_ids = sorted([line.strip() for line in f])
 
+        for scene_id in scene_ids:
+            if not _SCAN_ID_PATTERN.match(scene_id):
+                raise RuntimeError(f"Invalid scan id {scene_id!r} in {split_file.as_posix()!r}.")
+
         split_dir = Path(self.processed_dir, self.split)
         split_dir.mkdir(parents=True, exist_ok=True)
         remove_stale_temporaries(split_dir)
