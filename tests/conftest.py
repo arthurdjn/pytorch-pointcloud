@@ -14,6 +14,7 @@ from torch_pointcloud.datasets import (
     ModelNet40,
     ModelNetNormalResampled,
     NuScenesMini,
+    ObjaverseGeneral,
     S3DISHdf5,
     ScanNet20,
     ScanObjectNN,
@@ -136,6 +137,10 @@ def gridnethd_dataset(transform: Optional[Callable] = None) -> GridNetHD:
     return GridNetHD(root=DATASETS_DIR, split="val", transform=transform)
 
 
+def objaverse_general_dataset(transform: Optional[Callable] = None) -> ObjaverseGeneral:
+    return ObjaverseGeneral(root=DATASETS_DIR, transform=transform)
+
+
 @pytest.fixture
 def dataset_factory(tmp_path: Path) -> Callable[..., Dataset]:
     """Build one of the datasets shipped under `tests/data/datasets` by name, e.g. `dataset_factory("s3dis")`."""
@@ -152,6 +157,7 @@ def dataset_factory(tmp_path: Path) -> Callable[..., Dataset]:
         "dales": dales_dataset,
         "nuscenes_lidarseg": partial(nuscenes_lidarseg_dataset, tmp_path),
         "gridnethd": gridnethd_dataset,
+        "objaverse_general": objaverse_general_dataset,
     }
 
     def factory(name: str, transform: Optional[Callable] = None) -> Dataset:

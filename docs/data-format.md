@@ -34,7 +34,8 @@ Per-point tensors have one row per point.
 | `instance`  | $(N,)$   | int64            | Instance id, $-1$ when none                                                  |
 
 Per-sample values have no point axis: `label` (int64 scalar, the class of the cloud), `category` (int64 scalar, the
-object category in part segmentation) and `name` (str).
+object category in part segmentation), `name` (str), and, for open-vocabulary parts, `category_name` (str) and
+`part_name` (list of str).
 
 Detection samples carry $K$ boxes per scene:
 

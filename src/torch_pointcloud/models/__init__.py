@@ -27,6 +27,7 @@ from .curvenet import CurveNetClassification, CurveNetPartSegmentation
 from .cylinder3d import Cylinder3DSegmentation
 from .dgcnn import DGCNNClassification, DGCNNPartSegmentation, DGCNNSegmentation
 from .fcaf3d import FCAF3DDetection
+from .find3d import Find3DOpenVocabularySegmentation
 from .groupfree3d import GroupFree3DDetection
 from .kpconv import KPFCNNClassification, KPFCNNSegmentation
 from .lion import LIONDetection
@@ -59,6 +60,7 @@ from .pvcnn import PVCNNClassification, PVCNNPartSegmentation, PVCNNSegmentation
 from .pvcnn2 import PVCNN2Classification, PVCNN2Segmentation
 from .randlanet import RandLANetClassification, RandLANetSegmentation
 from .recon import ReConClassification, ReConPartSegmentation, ReConPretraining
+from .regionplc import RegionPLCOpenVocabularySegmentation
 from .second import SECONDDetection, SECONDIoUDetection, SECONDMultiHeadDetection
 from .sonata import SonataSegmentation
 from .spformer_unet import SPFormerUNetSegmentation
@@ -103,6 +105,7 @@ __all__ = [
     "DGCNNPartSegmentation",
     "DGCNNSegmentation",
     "FCAF3DDetection",
+    "Find3DOpenVocabularySegmentation",
     "GroupFree3DDetection",
     "KPFCNNClassification",
     "KPFCNNSegmentation",
@@ -168,6 +171,7 @@ __all__ = [
     "PVCNN2Segmentation",
     "RandLANetClassification",
     "RandLANetSegmentation",
+    "RegionPLCOpenVocabularySegmentation",
     "SECONDDetection",
     "SECONDIoUDetection",
     "SECONDMultiHeadDetection",

@@ -21,6 +21,7 @@ __all__ = [
     "BBoxCenter",
     "EstimateNormals",
     "Quantize",
+    "Rotate",
     "Shift",
     "Translate",
 ]
@@ -610,6 +611,53 @@ def rotate_vectors(x: Tensor, rotation: Tensor) -> Tensor:
     triples = x.reshape(*x.shape[:-1], x.shape[-1] // 3, 3)
     triples = triples.to(rotation.dtype) @ rotation.transpose(-1, -2)
     return triples.reshape(x.shape)
+
+
+class Rotate(DictTransform):
+    r"""Rotate vector fields by a fixed angle around an axis-aligned axis, through the origin.
+
+    The deterministic counterpart of `RandomRotate`. Two rotations change the up axis of a frame: after
+    `Rotate(keys="pos", angle=90.0, axis=0)`, which maps $(x, y, z)$ to $(x, -z, y)$, `Rotate(keys="pos",
+    angle=180.0, axis=2)` gives $(-x, z, y)$, a Y-up object standing on Z.
+
+    Args:
+        keys: Keys to rotate. Each must be a $(\ldots, 3)$ or $(N, 3G)$ vector field (see `rotate_vectors`).
+        angle: Rotation angle, in **degrees**.
+        axis: Axis index to rotate around (0=X, 1=Y, 2=Z).
+        dst_keys: Where to store the rotated tensors. Defaults to `keys` (in-place).
+        allow_missing_keys: If `True`, skip missing keys silently.
+
+    Example:
+        ```python
+        import torch
+        from torch_pointcloud.transforms import Rotate
+        pos = torch.tensor([[1.0, 0.0, 0.0]])
+        Rotate(keys="pos", angle=90.0, axis=2)({"pos": pos})["pos"]  # tensor([[0., 1., 0.]])
+        ```
+    """
+
+    def __init__(
+        self,
+        keys: KeyCollection,
+        angle: float,
+        axis: int = 2,
+        dst_keys: Optional[KeyCollection] = None,
+        allow_missing_keys: bool = False,
+    ) -> None:
+        super().__init__(keys, allow_missing_keys)
+        self.angle = float(angle)
+        self.axis = axis
+        self.rotation = rotation_matrix(math.radians(self.angle), axis)
+        self.dst_keys = ensure_tuple_size(dst_keys or self.keys, len(self.keys))
+
+    def transform(self, data: Dict[str, Any]) -> Dict[str, Any]:
+        data = dict(data)
+        for key, dst_key in self.iter_keys(data, self.dst_keys):
+            data[dst_key] = rotate_vectors(data[key], self.rotation)
+        return data
+
+    def extra_repr(self) -> str:
+        return f"angle={self.angle}, axis={self.axis}"
 
 
 class Translate(DictTransform):
