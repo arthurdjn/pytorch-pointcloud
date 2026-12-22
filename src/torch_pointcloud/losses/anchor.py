@@ -503,8 +503,9 @@ class MultiGroupAnchorHeadLoss(nn.Module):
             num_head_anchors = head_box.shape[1]
             head_target = box_reg_targets[:, start : start + num_head_anchors]
             head_weights = reg_weights[:, start : start + num_head_anchors]
-            diff = (head_box - head_target) * self.code_weights.view(1, 1, -1)
-            loss = diff.abs() * head_weights.unsqueeze(-1)
+            # A non-finite target (an unknown velocity) adds nothing, whatever its weight.
+            diff = torch.where(torch.isfinite(head_target), head_box - torch.nan_to_num(head_target), 0.0)
+            loss = (diff * self.code_weights.view(1, 1, -1)).abs() * head_weights.unsqueeze(-1)
             total = total + loss.sum() / batch_size
             start += num_head_anchors
         return total

@@ -8,6 +8,7 @@ from torch import Tensor
 from torch_pointcloud.losses import PointRCNNLoss
 from torch_pointcloud.losses.pointrcnn import _encode_point_residuals
 from torch_pointcloud.utils.data import DataKeys
+from torch_pointcloud.utils.imports import _CUDA_AVAILABLE
 
 _MEAN_SIZES = [[3.9, 1.6, 1.56], [0.8, 0.6, 1.73], [1.76, 0.6, 1.73]]
 _BOX = [10.0, 0.0, -1.0, 3.9, 1.6, 1.56, 0.3]
@@ -151,3 +152,24 @@ def test_pointrcnn_loss_backward() -> None:
 def test_pointrcnn_loss_bad_mean_sizes_shape() -> None:
     with pytest.raises(ValueError, match="mean_sizes"):
         PointRCNNLoss(num_classes=3, mean_sizes=[[1.0, 1.0, 1.0]])
+
+
+def test_pointrcnn_loss_confident_false_positive_keeps_its_gradient() -> None:
+    output, data = _perfect_data()
+    output["rcnn_cls"] = torch.tensor([[200.0]], requires_grad=True)
+    output["roi_ious"] = torch.tensor([0.0])
+    loss = _loss()(output, data)
+    assert loss["rcnn_cls_loss"] == 200.0
+    loss["loss"].backward()
+    assert output["rcnn_cls"].grad is not None and output["rcnn_cls"].grad.item() == 1.0
+
+
+@pytest.mark.skipif(not _CUDA_AVAILABLE, reason="CUDA not available")
+def test_pointrcnn_loss_runs_under_autocast() -> None:
+    output, data = _perfect_data()
+    output = {key: value.cuda() for key, value in output.items()}
+    data = {key: value.cuda() for key, value in data.items()}
+    loss_fn = _loss().cuda()
+    with torch.autocast("cuda"):
+        loss = loss_fn(output, data)["loss"]
+    torch.testing.assert_close(loss, loss_fn(output, data)["loss"], check_dtype=False)

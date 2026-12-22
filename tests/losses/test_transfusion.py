@@ -255,3 +255,10 @@ def test_transfusion_loss_zero_extent_box_is_finite() -> None:
     out = _loss()(output, data)
 
     assert torch.isfinite(out["loss"]) and torch.isfinite(out["box_loss"])
+
+
+def test_transfusion_loss_unknown_velocity_adds_nothing() -> None:
+    output, data = _data()
+    without_velocity = _loss()(output, data)
+    data[DataKeys.BOX] = torch.cat([data[DataKeys.BOX], torch.full((3, 2), float("nan"))], dim=1)
+    torch.testing.assert_close(_loss()(output, data), without_velocity)

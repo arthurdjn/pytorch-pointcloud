@@ -1,7 +1,7 @@
 import pytest
 import torch
 
-from torch_pointcloud.losses.focal import gaussian_focal_loss
+from torch_pointcloud.losses.focal import gaussian_focal_loss, sigmoid_focal_loss
 
 
 @pytest.mark.parametrize(
@@ -16,3 +16,9 @@ def test_gaussian_focal_loss_half_precision_saturated_prediction_is_finite(dtype
 
     assert torch.isfinite(loss)
     torch.testing.assert_close(loss.float(), gaussian_focal_loss(pred, target), rtol=1e-2, atol=1e-3)
+
+
+def test_sigmoid_focal_loss_gradient_at_a_zero_logit() -> None:
+    logits = torch.zeros(1, 2, dtype=torch.float64, requires_grad=True)
+    targets = torch.tensor([[0.0, 1.0]], dtype=torch.float64)
+    assert torch.autograd.gradcheck(lambda x: sigmoid_focal_loss(x, targets), logits)

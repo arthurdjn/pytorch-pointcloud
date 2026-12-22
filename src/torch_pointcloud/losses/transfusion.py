@@ -323,5 +323,7 @@ class TransFusionHeadLoss(nn.Module):
             [output["center"], output["height"], output["dim"], output["rot"], output["vel"]], dim=1
         ).permute(0, 2, 1)
         reg_weights = bbox_weights * self.code_weights
-        loss = (preds - bbox_targets).abs() * reg_weights
+        # A non-finite target (an unknown velocity) adds nothing, whatever its weight.
+        error = torch.where(torch.isfinite(bbox_targets), preds - torch.nan_to_num(bbox_targets), 0.0).abs()
+        loss = error * reg_weights
         return loss.sum() / max(num_pos, 1)
