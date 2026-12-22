@@ -21,6 +21,7 @@ Per-block pre-processing goes through the `transform` argument.
 
 import itertools
 import math
+import warnings
 from typing import Any, Callable, Dict, List, Literal, Optional, Sequence, Tuple
 
 import torch
@@ -29,11 +30,10 @@ from tqdm import tqdm
 
 from torch_pointcloud.utils.conversion import ensure_tuple
 from torch_pointcloud.utils.data import DataKeys, collate
-from torch_pointcloud.utils.deprecation import renamed_attribute
 from torch_pointcloud.utils.types import KeyCollection
 
 from ._utils import apply_transform, check_batch_alignment, gaussian_weights, index_select_dict, split_chunks
-from .inferer import SegmentationInferer
+from .inferer import Inferer
 
 WindowMode = Literal["constant", "gaussian"]
 AggregateMode = Literal["mean", "max", "vote"]
@@ -591,7 +591,7 @@ def sliding_window_segmentation_inference(
     return output
 
 
-class SlidingWindowSegmentationInferer(SegmentationInferer):
+class SlidingWindowSegmentationInferer(Inferer[Tensor]):
     r"""Sliding-window inferer for large-scale point cloud segmentation.
 
     Places block centers on a regular grid and accumulates per-point predictions
@@ -701,11 +701,25 @@ class SlidingWindowSegmentationInferer(SegmentationInferer):
         )
 
 
-_RENAMED = {
-    "SlidingWindowInferer": "SlidingWindowSegmentationInferer",
-    "sliding_window_inference": "sliding_window_segmentation_inference",
-}
+class SlidingWindowInferer(SlidingWindowSegmentationInferer):
+    """Deprecated alias of `SlidingWindowSegmentationInferer`."""
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        warnings.warn(
+            "`SlidingWindowInferer` is deprecated and will be removed in a future release; use "
+            "`SlidingWindowSegmentationInferer` instead.",
+            FutureWarning,
+            stacklevel=2,
+        )
+        super().__init__(*args, **kwargs)
 
 
-def __getattr__(name: str) -> Any:
-    return globals()[renamed_attribute(name, _RENAMED, __name__)]
+def sliding_window_inference(*args: Any, **kwargs: Any) -> Tensor:
+    """Deprecated alias of `sliding_window_segmentation_inference`."""
+    warnings.warn(
+        "`sliding_window_inference` is deprecated and will be removed in a future release; use "
+        "`sliding_window_segmentation_inference` instead.",
+        FutureWarning,
+        stacklevel=2,
+    )
+    return sliding_window_segmentation_inference(*args, **kwargs)

@@ -1,33 +1,23 @@
-from typing import Any, Callable, Dict, List, Tuple, Type
+from typing import Any, Callable, Dict, List, Tuple
 
 import pytest
 import torch
 from torch import Tensor
 
 from torch_pointcloud.inferers import (
-    DetectionInferer,
     Inferer,
     KNNWindowSegmentationInferer,
     PotentialSphereSegmentationInferer,
-    SegmentationInferer,
     SlidingWindowSegmentationInferer,
     VoxelPartitionSegmentationInferer,
 )
 from torch_pointcloud.utils.data import DataKeys
 
 
-@pytest.mark.parametrize(
-    "base",
-    [
-        pytest.param(Inferer, id="inferer"),
-        pytest.param(SegmentationInferer, id="segmentation"),
-        pytest.param(DetectionInferer, id="detection"),
-    ],
-)
-def test_base_inferers_are_abstract_and_cannot_be_instantiated(base: Type[Inferer[Any]]) -> None:
-    """The base and the task families are abstract: each needs a `forward`."""
+def test_inferer_is_abstract_and_cannot_be_instantiated() -> None:
+    """Inferer cannot be instantiated directly -- it is an abstract base class."""
     with pytest.raises(TypeError):
-        base()
+        Inferer()  # type: ignore[abstract]
 
 
 def test_subclass_without_forward_cannot_be_instantiated() -> None:

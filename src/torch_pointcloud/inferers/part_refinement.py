@@ -12,7 +12,7 @@ from torch import Tensor
 from torch_pointcloud.datasets.shapenetpart import ShapeNetPart
 from torch_pointcloud.utils.data import DataKeys
 
-from .inferer import DetectionInferer, Inferer, SegmentationInferer
+from .inferer import Inferer
 from .simple import SimpleInferer
 
 
@@ -112,16 +112,13 @@ def part_refinement_inference(
     return torch.nn.functional.one_hot(labels, num_classes=num_classes).to(scores.dtype)
 
 
-class PartRefinementInferer(SegmentationInferer):
+class PartRefinementInferer(Inferer[Tensor]):
     r"""Nearest-neighbor refinement of part labels on top of another inferer.
 
     Takes the base inferer's per-point argmax and re-assigns the implausible part labels (rare parts, parts
     the shape's category does not own) by a nearest-neighbor majority vote, returning one-hot scores.
 
     All parameters are forwarded verbatim to `part_refinement_inference`.
-
-    Raises:
-        TypeError: If `base` is a `DetectionInferer`.
 
     Example:
         ```python
@@ -153,9 +150,6 @@ class PartRefinementInferer(SegmentationInferer):
         pos_key: str = DataKeys.POS,
         batch_key: str = DataKeys.BATCH,
     ) -> None:
-        if isinstance(base, DetectionInferer):
-            raise TypeError(f"`base` must return per-point scores, got the detection inferer {type(base).__name__}.")
-
         self.base = base
         self.part_ids = part_ids
         self.min_count = min_count

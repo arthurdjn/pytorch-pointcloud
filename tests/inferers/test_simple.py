@@ -1,6 +1,5 @@
 from typing import Any, Dict, List
 
-import pytest
 import torch
 from torch import Tensor
 
@@ -48,12 +47,3 @@ def test_simple_inferer_returns_a_non_tensor_output_unchanged() -> None:
     }
     detections = {"boxes": torch.randn(2, 7), "scores": torch.rand(2)}
     assert SimpleInferer()(data, predictor=lambda d: detections) is detections
-
-
-def test_simple_inferer_softmax_rejects_a_non_tensor_output() -> None:
-    data: Dict[str, Any] = {
-        DataKeys.POS: torch.randn(8, 3),
-        DataKeys.BATCH: torch.zeros(8, dtype=torch.long),
-    }
-    with pytest.raises(TypeError, match="tensor predictor output"):
-        SimpleInferer(softmax=True)(data, predictor=lambda d: {"boxes": torch.randn(2, 7)})

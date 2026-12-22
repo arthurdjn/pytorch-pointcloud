@@ -1,12 +1,12 @@
 """Lightning modules for classification, segmentation, and detection training."""
 
-from typing import TYPE_CHECKING, Any, Callable, ClassVar, Dict, Literal, Optional, Sequence, Tuple, Type, Union
+from typing import TYPE_CHECKING, Any, Callable, Dict, Literal, Optional, Sequence, Union
 
 import torch
 from torch import Tensor, nn
 from torch.optim import Optimizer
 
-from torch_pointcloud.inferers import DetectionInferer, Inferer, SegmentationInferer, SimpleInferer
+from torch_pointcloud.inferers import Inferer, SimpleInferer
 from torch_pointcloud.models import create_model
 from torch_pointcloud.models._registry import Task
 from torch_pointcloud.ops.box3d import count_points_in_boxes, nms3d, projected_ignore_mask
@@ -54,18 +54,7 @@ class LitModel(LightningModule):
         param_groups: Optional dict of kwargs forwarded to
             `torch_pointcloud.optim.generate_param_groups`.
         **kwargs: Forwarded to `create_model` (e.g. `pretrained=True`, or registry-hparam overrides).
-
-    Attributes:
-        inferer_families: Task families of inferers that merge the module's test predictions: `SegmentationInferer`
-            for logits (the classification and segmentation modules), `DetectionInferer` for boxes
-            (`LitDetectionModel`). An inferer outside the task families (`SimpleInferer`, a direct `Inferer`
-            subclass) serves every module.
-
-    Raises:
-        TypeError: If `inferer` belongs to a task family outside `inferer_families`.
     """
-
-    inferer_families: ClassVar[Tuple[Type[Inferer[Any]], ...]] = (SegmentationInferer,)
 
     def __init__(
         self,
@@ -83,14 +72,6 @@ class LitModel(LightningModule):
         param_groups: Optional[Dict[str, Any]] = None,
         **kwargs: Any,
     ) -> None:
-        families = (SegmentationInferer, DetectionInferer)
-        if isinstance(inferer, families) and not isinstance(inferer, self.inferer_families):
-            names = " or ".join(f"`{family.__name__}`" for family in self.inferer_families)
-            raise TypeError(
-                f"`inferer` of {type(self).__name__} must be a {names} or an inferer outside the task families "
-                f"(e.g. `SimpleInferer`), got {type(inferer).__name__}."
-            )
-
         super().__init__()
         model, info = create_model(name, task=task, return_info=True, **kwargs)
 
@@ -358,20 +339,20 @@ class LitDetectionModel(LitModel):
       evaluation-only (no loss is logged, training raises);
     - `step` (training only) feeds the whole forward output and the batch to the loss, which returns a dict
       of named components (each logged), and reports the total `loss`;
-    - the eval steps are metric-driven, not loss-driven: they run the model's raw `decode` (`detect`, through
-      the `inferer` on test batches, e.g. a `TTADetectionInferer`), postprocess it (optional `min_points`
-      filter, drop boxes below `score_threshold`, per-class 3D `nms3d` at `nms_iou` on the rotated BEV IoU
-      when `nms_rotated`, and the indoor per-class expansion when `decode` emits `class_probs`), and pair
-      the result with the ground truth for a `MetricCallback` (e.g. `BoxMeanAveragePrecision`,
-      `BoxAveragePrecision`); any other per-box `decode` entry (e.g. the nuScenes heads' `velocity`) is
-      filtered alongside the boxes and kept in the predictions dict, and when the batch carries
-      `DataKeys.CALIB` / `DataKeys.IMAGE_SHAPE` (stacked per-frame $(B, 3, 4)$ / $(B, 2)$) the sub-25 px
-      `projected_ignore_mask` of the surviving boxes is attached as the predictions' `ignore_mask` (the KITTI
-      min-height rule); the ground-truth boxes are `DataKeys.BOX` packed as $(K, 7)$ rows
-      $[c_x, c_y, c_z, d_x, d_y, d_z, \theta]$ (full extents, counter-clockwise heading $\theta$), with per-box
-      classes under `label_key`. No loss is computed at validation, so a two-stage detector whose inference
-      forward differs from its training forward (its eval output carries decoded proposals, not loss targets)
-      validates cleanly.
+    - the eval steps are metric-driven, not loss-driven: they run the model's raw `decode` (through the `inferer` on
+      test batches), postprocess it
+      (optional `min_points` filter, drop boxes below `score_threshold`, per-class 3D `nms3d` at `nms_iou`
+      on the rotated BEV IoU when `nms_rotated`, and the indoor per-class expansion when `decode` emits
+      `class_probs`), and pair the result with the
+      ground truth for a `MetricCallback` (e.g. `BoxMeanAveragePrecision`, `BoxAveragePrecision`); any other
+      per-box `decode` entry (e.g. the nuScenes heads' `velocity`) is filtered alongside the boxes and kept
+      in the predictions dict, and when the batch carries `DataKeys.CALIB` / `DataKeys.IMAGE_SHAPE` (stacked
+      per-frame $(B, 3, 4)$ / $(B, 2)$) the sub-25 px `projected_ignore_mask` of the surviving boxes is
+      attached as the predictions' `ignore_mask` (the KITTI min-height rule); the ground-truth boxes are
+      `DataKeys.BOX` packed as $(K, 7)$ rows $[c_x, c_y, c_z, d_x, d_y, d_z, \theta]$ (full extents,
+      counter-clockwise heading $\theta$), with per-box classes under `label_key`. No loss is computed at
+      validation, so a two-stage detector whose inference forward differs from its training forward (its
+      eval output carries decoded proposals, not loss targets) validates cleanly.
 
     A model is swappable as long as it returns a prediction dict from `forward` and a raw `Detection3D`
     from `decode(output)`, and (for training) is paired with a `criterion(output, data)`.
@@ -396,15 +377,9 @@ class LitDetectionModel(LitModel):
         ignore_mask_key: Optional batch-dict key of a per-box ignore mask forwarded to the metric with the
             ground truth (KITTI-style ignore regions).
         **kwargs: Forwarded to `create_model` and the base (e.g. `optimizer`, `scheduler`, `input_keys`,
-            `inferer`). The `inferer` runs `detect` on test batches and returns raw detections in the
-            coordinates of the batch, which the postprocess above filters like a single pass: a
-            `DetectionInferer` or the default `SimpleInferer`.
-
-    Raises:
-        TypeError: If `inferer` is a `SegmentationInferer`.
+            `inferer`). A `TTADetectionInferer` runs the model's transform itself, so its test batches hold the
+            scenes before that transform, and `min_points` counts the points of those scenes.
     """
-
-    inferer_families = (DetectionInferer,)
 
     def __init__(
         self,

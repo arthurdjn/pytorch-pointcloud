@@ -1,5 +1,5 @@
 from functools import partial
-from typing import Any, Callable, Dict, Iterator, Tuple
+from typing import Any, Dict, Iterator, Tuple
 from unittest.mock import Mock
 
 import pytest
@@ -9,14 +9,7 @@ from torch.optim.lr_scheduler import OneCycleLR
 from torch.utils.data import Dataset
 from torch_geometric.utils import scatter
 
-from torch_pointcloud.inferers import (
-    DetectionInferer,
-    Inferer,
-    SegmentationInferer,
-    SimpleInferer,
-    SlidingWindowSegmentationInferer,
-    TTADetectionInferer,
-)
+from torch_pointcloud.inferers import SimpleInferer, TTADetectionInferer
 from torch_pointcloud.lightning import (
     LitClassificationModel,
     LitDetectionModel,
@@ -395,7 +388,7 @@ def test_detection_eval_params_saved_to_hparams() -> None:
 def test_seg_inferer_runs_on_test_step() -> None:
     """`test_step` delegates the forward to the inferer, passing the batch and the module's forward."""
     preds = torch.randn(12, 4)
-    inferer = Mock(spec=SegmentationInferer, return_value=preds)
+    inferer = Mock(return_value=preds)
     lit = LitSemanticSegmentationModel(name="dummy.segmentation", target_key="segment", inferer=inferer)
     batch = {
         "x": torch.randn(12, 3),
@@ -420,7 +413,7 @@ def test_inferer_defaults_to_simple() -> None:
 
 def test_cls_inferer_runs_on_test_step() -> None:
     preds = torch.randn(2, 4)
-    inferer = Mock(spec=SegmentationInferer, return_value=preds)
+    inferer = Mock(return_value=preds)
     lit = LitClassificationModel(name="dummy.classification", inferer=inferer)
     batch = {
         "x": torch.randn(12, 3),
@@ -518,7 +511,7 @@ def test_seg_metric_input_keys_extend_step_output() -> None:
 
 
 def test_seg_inferer_not_used_on_validation_step() -> None:
-    inferer = Mock(spec=SegmentationInferer, return_value=torch.randn(12, 4))
+    inferer = Mock(return_value=torch.randn(12, 4))
     lit = LitSemanticSegmentationModel(name="dummy.segmentation", target_key="segment", inferer=inferer)
     batch = {
         "x": torch.randn(12, 3),
@@ -782,7 +775,7 @@ def test_detection_inferer_runs_on_test_step_only(monkeypatch: pytest.MonkeyPatc
         "labels": torch.tensor([2, 5]),
         "batch": torch.tensor([0, 1]),
     }
-    inferer = Mock(spec=DetectionInferer, return_value=decoded)
+    inferer = Mock(return_value=decoded)
     module = LitDetectionModel(name="dummy.detection", inferer=inferer)
     monkeypatch.setattr(module.model, "decode", Mock(return_value=decoded))
     batch = {
@@ -840,32 +833,6 @@ def test_detection_test_step_runs_a_real_tta_inferer(monkeypatch: pytest.MonkeyP
     expected = torch.stack([pos[:20].mean(dim=0), pos[20:].mean(dim=0)])
     torch.testing.assert_close(out["preds"]["boxes"][:, :3], expected, atol=1e-5, rtol=0.0)
     torch.testing.assert_close(out["preds"]["boxes"][:, 6], torch.full((2,), 0.3))
-
-
-def test_detection_segmentation_inferer_raises() -> None:
-    """A segmentation inferer would average boxes as per-point scores, so the module rejects it up front."""
-    with pytest.raises(TypeError, match="must be a `DetectionInferer` .* got SlidingWindowSegmentationInferer"):
-        LitDetectionModel(name="dummy.detection", inferer=SlidingWindowSegmentationInferer(block_size=1.0))
-
-
-def test_segmentation_detection_inferer_raises() -> None:
-    """A detection inferer returns boxes where the segmentation step expects logits, so the module rejects it."""
-    inferer = TTADetectionInferer(lambda sample: sample)
-    with pytest.raises(TypeError, match="must be a `SegmentationInferer` .* got TTADetectionInferer"):
-        LitSemanticSegmentationModel(name="dummy.segmentation", target_key="segment", inferer=inferer)
-
-
-def test_inferer_outside_the_task_families_serves_every_module() -> None:
-    """Only an inferer of another task family is rejected: one that subclasses `Inferer` directly is accepted by
-    every module, like `SimpleInferer`."""
-
-    class OtherInferer(Inferer):
-        def forward(self, data: Dict[str, Any], predictor: Callable[[Dict[str, Any]], Any]) -> Any:
-            return predictor(data)
-
-    inferer = OtherInferer()
-    assert LitClassificationModel(name="dummy.classification", inferer=inferer).inferer is inferer
-    assert LitDetectionModel(name="dummy.detection", inferer=inferer).inferer is inferer
 
 
 def test_detection_score_threshold_kwarg_filters(monkeypatch: pytest.MonkeyPatch) -> None:

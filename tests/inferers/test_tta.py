@@ -6,9 +6,10 @@ import pytest
 import torch
 from torch import Tensor
 
-from torch_pointcloud.inferers import Inferer, SimpleInferer, TTADetectionInferer, TTASegmentationInferer
+from torch_pointcloud.inferers import SimpleInferer, TTADetectionInferer, TTASegmentationInferer
+from torch_pointcloud.models import model_info
 from torch_pointcloud.transforms import Compose, RandomFlip, RandomRotate
-from torch_pointcloud.utils.data import DataKeys
+from torch_pointcloud.utils.data import DataKeys, collate, select_inputs
 from torch_pointcloud.utils.types import Detection3D
 
 
@@ -182,25 +183,6 @@ def test_tta_invalid_aggregate_raises() -> None:
     base = SimpleInferer()
     with pytest.raises(ValueError, match="aggregate"):
         TTASegmentationInferer(base=base, transforms=Compose([]), num_passes=1, aggregate="vote")  # type: ignore[arg-type]
-
-
-def test_tta_base_of_another_task_raises() -> None:
-    """A detection base returns boxes, which the per-point aggregation cannot merge."""
-    with pytest.raises(TypeError, match="TTADetectionInferer"):
-        TTASegmentationInferer(base=TTADetectionInferer(_identity), num_passes=2)  # type: ignore[arg-type]
-
-
-def test_tta_base_subclassing_inferer_directly_is_accepted() -> None:
-    """Only a base of another task family is rejected: a custom inferer outside the families runs like any base."""
-
-    class DoublingInferer(Inferer):
-        def forward(self, data: Dict[str, Any], predictor: Callable[[Dict[str, Any]], Tensor]) -> Tensor:
-            return 2.0 * predictor(data)
-
-    data = _toy_data()
-    predictor = _pos_logits(num_classes=3)
-    out = TTASegmentationInferer(base=DoublingInferer(), num_passes=2)(data, predictor=predictor)
-    torch.testing.assert_close(out, 2.0 * predictor(data))
 
 
 def test_tta_empty_sequence_raises() -> None:
@@ -454,47 +436,82 @@ def test_tta_detection_splits_packed_keys_by_their_scene_index() -> None:
         transformed.append(sample)
         return sample
 
-    TTADetectionInferer(transform, cat_keys=[DataKeys.BOX])(data, predictor=_equivariant_detections)
+    TTADetectionInferer(transform)(data, predictor=_equivariant_detections)
 
     assert [sample[DataKeys.BOX][:, 0].tolist() for sample in transformed] == [[0.0, 1.0], [2.0]]
     assert all(f"batch_{DataKeys.BOX}" not in sample for sample in transformed)
 
 
-def test_tta_detection_keeps_the_pyramid_level_of_each_box() -> None:
-    """The `level` of a multi-level head is a per-box label of no geometry, so every view returns it unchanged."""
+def test_tta_detection_keeps_the_other_per_box_entries() -> None:
+    """Every entry besides `boxes` and `velocity` comes back as the predictor returned it, a custom one included."""
 
-    def predictor(window: Dict[str, Any]) -> Detection3D:
+    def predictor(window: Dict[str, Any]) -> Any:
         det = _equivariant_detections(window)
-        det["level"] = det["batch"] + 1
-        return det
+        return {**det, "level": det["batch"] + 1, "query": det["batch"] + 10}
 
-    out = TTADetectionInferer(_identity, flips=((), (1,)))(_scenes(2), predictor=predictor)
+    out: Dict[str, Any] = {**TTADetectionInferer(_identity, flips=((), (1,)))(_scenes(2), predictor=predictor)}
 
     assert out["batch"].tolist() == [0, 1, 0, 1]
     assert out["level"].tolist() == [1, 2, 1, 2]
+    assert out["query"].tolist() == [10, 11, 10, 11]
 
 
-def test_tta_detection_unknown_predictor_key_raises() -> None:
-    """A per-box entry the inversion does not know could be geometric, so it raises instead of passing through."""
+def test_tta_detection_scenes_without_points_or_detections() -> None:
+    """Scene 1 has no point and scene 2 no detection: the boxes of the others keep their scene index."""
+    data = _scenes(4)
+    data = {key: value[data[DataKeys.BATCH] != 1] for key, value in data.items()}
 
-    def predictor(window: Dict[str, Any]) -> Any:
-        return {**_equivariant_detections(window), "direction_scores": torch.zeros(1, 2)}
+    def predictor(packed: Dict[str, Any]) -> Any:
+        det = _equivariant_detections(packed)
+        keep = det["batch"] != 1  # scene 2 is the second scene of the packed batch
+        return {key: value[keep] for key, value in det.items() if isinstance(value, Tensor)}
 
-    with pytest.raises(ValueError, match="direction_scores"):
-        TTADetectionInferer(_identity)(_scenes(2), predictor=predictor)
+    out = TTADetectionInferer(_identity, rotations=(0.0, 90.0))(data, predictor=predictor)
+
+    assert out["batch"].tolist() == [0, 3, 0, 3]
+    means = torch.stack([data[DataKeys.POS][data[DataKeys.BATCH] == scene].mean(dim=0) for scene in (0, 3, 0, 3)])
+    torch.testing.assert_close(out["boxes"][:, :3], means, atol=1e-5, rtol=0.0)
 
 
-def test_tta_detection_predictor_keys_changing_across_calls_raise() -> None:
-    """Merging calls that disagree on the optional keys would drop or misalign them, so it raises."""
-    calls: List[int] = []
+@pytest.mark.parametrize(
+    "name",
+    [
+        pytest.param("second-dynamic-voxel.kitti.mmdet3d", id="voxels"),
+        pytest.param("tr3d.scannet.mmdet3d", id="colors"),
+    ],
+)
+def test_tta_detection_on_raw_scenes_feeds_what_a_data_loader_feeds(name: str) -> None:
+    """The identity view of a batch of raw scenes gives the model the inputs it gets from a loader whose dataset
+    applies the registered transform."""
+    info = model_info(name, task="detection")
+    transform = info["transform"]
+    assert transform is not None
+    g = torch.Generator().manual_seed(0)
+    samples: List[Dict[str, Any]] = [
+        {
+            DataKeys.POS: torch.rand(n, 3, generator=g) * torch.tensor([40.0, 20.0, 3.0]) - torch.tensor([0, 10, 2]),
+            DataKeys.INTENSITY: torch.rand(n, 1, generator=g),
+            DataKeys.COLOR: torch.rand(n, 3, generator=g) * 255,
+        }
+        for n in (2000, 1500)
+    ]
+    cat_keys = [DataKeys.POS_VOXEL]
+    calls: List[Dict[str, Any]] = []
 
-    def predictor(window: Dict[str, Any]) -> Any:
-        calls.append(1)
-        det = _equivariant_detections(window)
-        return det if len(calls) == 1 else {key: value for key, value in det.items() if key != "velocity"}
+    def predictor(packed: Dict[str, Any]) -> Detection3D:
+        calls.append(packed)
+        return _no_detections()
 
-    with pytest.raises(ValueError, match="different keys"):
-        TTADetectionInferer(_identity, flips=((), (1,)))(_scenes(1), predictor=predictor)
+    torch.manual_seed(0)
+    TTADetectionInferer(transform, cat_keys=cat_keys)(collate(samples), predictor=predictor)
+    torch.manual_seed(0)
+    loaded = collate([transform(sample) for sample in samples], cat_keys=cat_keys)
+
+    assert len(calls) == 1
+    inputs, expected = select_inputs(calls[0], info["input_keys"]), select_inputs(loaded, info["input_keys"])
+    assert len(inputs) == len(expected) > 0
+    for value, reference in zip(inputs, expected):
+        assert torch.equal(value, reference)
 
 
 def test_tta_detection_splits_stacked_keys_by_scene_row() -> None:
@@ -519,24 +536,6 @@ def test_tta_detection_splits_stacked_keys_by_scene_row() -> None:
     assert [value[0, 0].item() for value in transformed] == [0.0, 1.0, 2.0]
     assert [tuple(value.shape) for value in seen] == [(3, 3, 4)]
     assert torch.equal(seen[0], calib)
-
-
-def test_tta_detection_drops_packed_keys_outside_cat_keys() -> None:
-    """Ground truth packed without being listed in `cat_keys` belongs to no scene sample and never reaches the
-    predictor."""
-    data = {
-        **_scenes(2),
-        DataKeys.BOX: torch.zeros(3, 7),
-        f"batch_{DataKeys.BOX}": torch.tensor([0, 0, 1]),
-    }
-    transformed: List[Dict[str, Any]] = []
-
-    def transform(sample: Dict[str, Any]) -> Dict[str, Any]:
-        transformed.append(sample)
-        return sample
-
-    TTADetectionInferer(transform)(data, predictor=_equivariant_detections)
-    assert all(set(sample) == {DataKeys.POS} for sample in transformed)
 
 
 def test_tta_detection_keeps_the_scene_ids_of_a_sparse_unsorted_batch() -> None:

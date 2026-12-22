@@ -79,7 +79,7 @@ data["box"].shape, data["batch_box"].shape  # (K, 7), (K,)
 `PointCloudDataLoader` is a `DataLoader` with this `collate` as `collate_fn`. Datasets do not set these arguments:
 a transform may add keys, so the caller does.
 
-`decollate` splits a batch back into one sample per scene, given the same `stack_keys` and `cat_keys`.
+`decollate` splits a batch back into one sample per scene, given the same `stack_keys`.
 
 ## Sampling keys
 

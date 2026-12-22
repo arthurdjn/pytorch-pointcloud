@@ -1,6 +1,7 @@
 r"""K-pass voxel-partition inferer with per-point scatter-back aggregation."""
 
 import math
+import warnings
 from typing import Any, Callable, Dict, List, Literal, Optional
 
 import torch
@@ -9,13 +10,12 @@ from tqdm import tqdm
 
 from torch_pointcloud.ops.voxelization import voxel_grid_fnv
 from torch_pointcloud.utils.data import DataKeys, collate
-from torch_pointcloud.utils.deprecation import renamed_attribute
 
 from ._utils import apply_transform, check_batch_alignment, index_select_dict
-from .inferer import SegmentationInferer
+from .inferer import Inferer
 
 
-class VoxelPartitionSegmentationInferer(SegmentationInferer):
+class VoxelPartitionSegmentationInferer(Inferer[Tensor]):
     r"""$K$-pass voxel-partition inferer with scatter-back aggregation.
 
     Partitions each batch element's points into FNV voxel buckets at `voxel_size` and runs the
@@ -206,10 +206,14 @@ class VoxelPartitionSegmentationInferer(SegmentationInferer):
         return (logits_sum / counts.clamp_min(1).unsqueeze(-1)).to(out_dtype)
 
 
-_RENAMED = {
-    "VoxelPartitionInferer": "VoxelPartitionSegmentationInferer",
-}
+class VoxelPartitionInferer(VoxelPartitionSegmentationInferer):
+    """Deprecated alias of `VoxelPartitionSegmentationInferer`."""
 
-
-def __getattr__(name: str) -> Any:
-    return globals()[renamed_attribute(name, _RENAMED, __name__)]
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        warnings.warn(
+            "`VoxelPartitionInferer` is deprecated and will be removed in a future release; use "
+            "`VoxelPartitionSegmentationInferer` instead.",
+            FutureWarning,
+            stacklevel=2,
+        )
+        super().__init__(*args, **kwargs)

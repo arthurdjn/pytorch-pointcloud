@@ -254,7 +254,7 @@ def test_decollate_inverts_collate() -> None:
     """Per-point rows, stacked rows, packed rows and listed values all come back to their scene."""
     samples = _scenes()
     batch = collate(samples, stack_keys=[DataKeys.CALIB], cat_keys=[DataKeys.BOX])
-    scenes = decollate(batch, stack_keys=[DataKeys.CALIB], cat_keys=[DataKeys.BOX])
+    scenes = decollate(batch, stack_keys=[DataKeys.CALIB])
     assert len(scenes) == len(samples)
     for scene, sample in zip(scenes, samples):
         assert scene.keys() == sample.keys()
@@ -301,36 +301,19 @@ def test_decollate_stacked_keys_count_trailing_empty_scenes() -> None:
 
 
 def test_decollate_drops_entries_of_no_single_scene() -> None:
-    """A packed key outside `cat_keys` (and its index), and a stacked key outside `stack_keys`, are dropped."""
-    batch = collate(_scenes(), stack_keys=[DataKeys.CALIB], cat_keys=[DataKeys.BOX])
-    scenes = decollate(batch)
+    """A packed key collated without a scene index and a stacked key outside `stack_keys` are dropped."""
+    scenes = decollate(collate(_scenes(), stack_keys=[DataKeys.CALIB]))
     assert set(scenes[0]) == {DataKeys.POS, DataKeys.FRAME}
 
 
-def test_decollate_raises_on_stacked_key_of_another_size() -> None:
+def test_decollate_raises_on_stacked_key_with_too_few_scenes() -> None:
     data: dict[str, Any] = {
         DataKeys.POS: torch.randn(4, 3),
         DataKeys.BATCH: torch.tensor([0, 0, 1, 2]),
         DataKeys.CALIB: torch.randn(2, 3, 4),
     }
-    with pytest.raises(ValueError, match="leading size of at least 3"):
+    with pytest.raises(IndexError):
         decollate(data, stack_keys=[DataKeys.CALIB])
-
-
-def test_decollate_raises_on_cat_key_without_index() -> None:
-    data: dict[str, Any] = {
-        DataKeys.POS: torch.randn(4, 3),
-        DataKeys.BATCH: torch.zeros(4, dtype=torch.long),
-        DataKeys.BOX: torch.randn(2, 7),
-    }
-    with pytest.raises(ValueError, match="no `batch_box` index"):
-        decollate(data, cat_keys=[DataKeys.BOX])
-
-
-def test_decollate_raises_on_key_in_both_stack_and_cat_keys() -> None:
-    batch = collate(_scenes(), stack_keys=[DataKeys.CALIB], cat_keys=[DataKeys.BOX])
-    with pytest.raises(ValueError, match="both"):
-        decollate(batch, stack_keys=[DataKeys.BOX], cat_keys=[DataKeys.BOX])
 
 
 class DummyDetectionDataset(Dataset):

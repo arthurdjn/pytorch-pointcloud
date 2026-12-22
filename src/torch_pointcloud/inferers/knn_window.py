@@ -18,10 +18,9 @@ from torch import Tensor
 from tqdm import tqdm
 
 from torch_pointcloud.utils.data import DataKeys
-from torch_pointcloud.utils.deprecation import renamed_attribute
 
 from ._utils import apply_transform, check_batch_alignment, gaussian_weights, index_select_dict
-from .inferer import SegmentationInferer
+from .inferer import Inferer
 
 WindowMode = Literal["constant", "gaussian"]
 AggregateMode = Literal["mean", "ema"]
@@ -302,7 +301,7 @@ def knn_window_segmentation_inference(
     return output
 
 
-class KNNWindowSegmentationInferer(SegmentationInferer):
+class KNNWindowSegmentationInferer(Inferer[Tensor]):
     """Iterative KNN-window inferer for large-scale point cloud segmentation.
 
     Maintains a per-point coverage score and iteratively crops KNN windows around
@@ -393,11 +392,25 @@ class KNNWindowSegmentationInferer(SegmentationInferer):
         )
 
 
-_RENAMED = {
-    "KNNWindowInferer": "KNNWindowSegmentationInferer",
-    "knn_window_inference": "knn_window_segmentation_inference",
-}
+class KNNWindowInferer(KNNWindowSegmentationInferer):
+    """Deprecated alias of `KNNWindowSegmentationInferer`."""
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        warnings.warn(
+            "`KNNWindowInferer` is deprecated and will be removed in a future release; use "
+            "`KNNWindowSegmentationInferer` instead.",
+            FutureWarning,
+            stacklevel=2,
+        )
+        super().__init__(*args, **kwargs)
 
 
-def __getattr__(name: str) -> Any:
-    return globals()[renamed_attribute(name, _RENAMED, __name__)]
+def knn_window_inference(*args: Any, **kwargs: Any) -> Tensor:
+    """Deprecated alias of `knn_window_segmentation_inference`."""
+    warnings.warn(
+        "`knn_window_inference` is deprecated and will be removed in a future release; use "
+        "`knn_window_segmentation_inference` instead.",
+        FutureWarning,
+        stacklevel=2,
+    )
+    return knn_window_segmentation_inference(*args, **kwargs)

@@ -5,6 +5,7 @@ coarse grid of potentials; each sphere's softmax predictions are blended into th
 an exponential moving average until every region has been covered about `num_votes` times.
 """
 
+import warnings
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import torch
@@ -14,10 +15,9 @@ from tqdm import tqdm
 
 from torch_pointcloud.ops.voxelization import voxel_grid_fnv
 from torch_pointcloud.utils.data import DataKeys, collate
-from torch_pointcloud.utils.deprecation import renamed_attribute
 
 from ._utils import apply_transform, check_batch_alignment, index_select_dict
-from .inferer import SegmentationInferer
+from .inferer import Inferer
 
 
 def _next_sphere(
@@ -226,7 +226,7 @@ def potential_sphere_segmentation_inference(
     return output
 
 
-class PotentialSphereSegmentationInferer(SegmentationInferer):
+class PotentialSphereSegmentationInferer(Inferer[Tensor]):
     r"""Potential-driven sphere voting inferer for large-scale point cloud segmentation.
 
     Covers the scene with radius-defined spheres centered where a coarse potential grid is lowest and blends
@@ -309,11 +309,25 @@ class PotentialSphereSegmentationInferer(SegmentationInferer):
         )
 
 
-_RENAMED = {
-    "PotentialSphereInferer": "PotentialSphereSegmentationInferer",
-    "potential_sphere_inference": "potential_sphere_segmentation_inference",
-}
+class PotentialSphereInferer(PotentialSphereSegmentationInferer):
+    """Deprecated alias of `PotentialSphereSegmentationInferer`."""
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        warnings.warn(
+            "`PotentialSphereInferer` is deprecated and will be removed in a future release; use "
+            "`PotentialSphereSegmentationInferer` instead.",
+            FutureWarning,
+            stacklevel=2,
+        )
+        super().__init__(*args, **kwargs)
 
 
-def __getattr__(name: str) -> Any:
-    return globals()[renamed_attribute(name, _RENAMED, __name__)]
+def potential_sphere_inference(*args: Any, **kwargs: Any) -> Tensor:
+    """Deprecated alias of `potential_sphere_segmentation_inference`."""
+    warnings.warn(
+        "`potential_sphere_inference` is deprecated and will be removed in a future release; use "
+        "`potential_sphere_segmentation_inference` instead.",
+        FutureWarning,
+        stacklevel=2,
+    )
+    return potential_sphere_segmentation_inference(*args, **kwargs)

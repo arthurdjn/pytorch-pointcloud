@@ -33,7 +33,7 @@ scores = inferer(scene, predictor=lambda d: model(d["x"], d["pos"], d["batch"]))
 
 ## Detection
 
-Detection inferers return the raw boxes of every pass, mapped back to the coordinates of the scene. Filter them with a score threshold and `nms3d` as you would a single pass: the NMS also removes the duplicates across passes.
+Detection inferers return the raw boxes of every pass, mapped back to the coordinates of the scene. Filter them with a score threshold and `nms3d` as you would a single pass: the NMS also removes the duplicates across passes. `TTADetectionInferer` applies `transform` itself, once per view, so give it scenes the transform has not run on.
 
 ```python
 import torch

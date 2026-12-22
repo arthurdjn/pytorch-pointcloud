@@ -3,7 +3,6 @@
 from typing import Any, Callable, Dict
 
 import torch
-from torch import Tensor
 
 from .inferer import Inferer
 
@@ -17,9 +16,8 @@ class SimpleInferer(Inferer[Any]):
     returns the predictor output of any type.
 
     Args:
-        softmax: If `True`, softmax the predictor output over the last dim before
-            returning it; only valid for a tensor output. The default returns the
-            predictor output unchanged.
+        softmax: If `True`, softmax the predictor output (a tensor) over the last dim
+            before returning it. The default returns the predictor output unchanged.
 
     Example:
         ```python
@@ -49,10 +47,6 @@ class SimpleInferer(Inferer[Any]):
         predictor: Callable[[Dict[str, Any]], Any],
     ) -> Any:
         out = predictor(data)
-        if not self.softmax:
-            return out
-
-        if not isinstance(out, Tensor):
-            raise TypeError(f"`softmax=True` needs a tensor predictor output, got {type(out).__name__}.")
-
-        return torch.softmax(out, dim=-1)
+        if self.softmax:
+            out = torch.softmax(out, dim=-1)
+        return out
