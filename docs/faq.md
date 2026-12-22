@@ -14,7 +14,7 @@
     which runs them on `pyg-lib`. Install the wheel built for your torch version:
 
     ```bash
-    pip install pyg-lib -f https://data.pyg.org/whl/torch-2.10.0+cu128.html
+    pip install pyg-lib --no-index -f https://data.pyg.org/whl/torch-2.10.0+cu128.html
     ```
 
 ??? faq "A kernel package fails to import after a torch upgrade"

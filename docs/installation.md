@@ -60,7 +60,7 @@ selector writes the commands.
   --index-url https://download.pytorch.org/whl/cu128
 uv pip install torch-pointcloud
 
-uv pip install pyg-lib \
+uv pip install pyg-lib --no-index \
   -f https://data.pyg.org/whl/torch-2.10.0+cu128.html</code></pre>
   </div>
 </div>

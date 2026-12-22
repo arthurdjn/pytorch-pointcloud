@@ -43,7 +43,7 @@ function initInstallSelector() {
     lines.push(pipish + " torch==" + v + " \\", "  --index-url https://download.pytorch.org/whl/" + tag);
     lines.push(pipish + " torch-pointcloud");
     if (state.extras.pyg) {
-      lines.push("", pipish + " pyg-lib \\");
+      lines.push("", pipish + " pyg-lib --no-index \\");
       lines.push("  -f https://data.pyg.org/whl/torch-" + v + "+" + tag + ".html");
     }
     var astral = [];
