@@ -106,13 +106,10 @@ def test_conditions_wrap_in_pdnorm() -> None:
 
 def test_group_norm_matches_torch_group_norm_on_one_cloud() -> None:
     torch.manual_seed(0)
-    norm = GroupNorm(16, num_groups=4)
-    reference = nn.GroupNorm(4, 16)
-    with torch.no_grad():
-        norm.weight.copy_(torch.randn(16))
-        norm.bias.copy_(torch.randn(16))
-        reference.weight.copy_(norm.weight)
-        reference.bias.copy_(norm.bias)
+    norm, reference = GroupNorm(4, 16), nn.GroupNorm(4, 16)
+    nn.init.normal_(reference.weight)
+    nn.init.normal_(reference.bias)
+    norm.load_state_dict(reference.state_dict())
     x = torch.randn(50, 16) * 3 + 1
     expected = reference(x.t().unsqueeze(0)).squeeze(0).t()
     assert torch.allclose(norm(x), expected, atol=1e-5)
@@ -121,7 +118,7 @@ def test_group_norm_matches_torch_group_norm_on_one_cloud() -> None:
 
 def test_group_norm_is_per_batch_element() -> None:
     torch.manual_seed(0)
-    norm = GroupNorm(8, num_groups=2)
+    norm = GroupNorm(2, 8)
     a, b = torch.randn(30, 8), torch.randn(20, 8) * 5 + 2
     batch = torch.cat([torch.zeros(30), torch.ones(20)]).long()
     out = norm(torch.cat([a, b]), batch)
@@ -130,13 +127,39 @@ def test_group_norm_is_per_batch_element() -> None:
     assert torch.equal(norm(torch.cat([a, b]), batch, batch_size=2), out)
 
 
+def test_group_norm_without_affine_is_the_pyg_instance_norm() -> None:
+    torch.manual_seed(0)
+    x, batch = torch.randn(50, 8) * 3 + 1, torch.arange(2).repeat_interleave(25)
+    norm = GroupNorm(8, 8, affine=False)
+    assert not list(norm.parameters())
+    assert torch.allclose(norm(x, batch), GraphInstanceNorm(8)(x, batch), atol=1e-5)
+
+
+@pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16])
+@pytest.mark.parametrize(
+    "device",
+    [
+        pytest.param("cpu"),
+        pytest.param("cuda", marks=pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA is not available")),
+    ],
+)
+def test_group_norm_keeps_its_statistics_in_half_precision(device: str, dtype: torch.dtype) -> None:
+    torch.manual_seed(0)
+    norm = GroupNorm(4, 16).to(device)
+    x = (torch.randn(20000, 16, device=device) + 0.5).to(dtype)
+    batch = torch.arange(2, device=device).repeat_interleave(10000)
+    out = norm(x, batch)
+    assert out.dtype == dtype
+    assert torch.allclose(out.float(), norm(x.float(), batch), atol=0.02)
+
+
 def test_group_norm_rejects_indivisible_channels() -> None:
-    with pytest.raises(ValueError, match="multiple"):
-        GroupNorm(8, num_groups=3)
+    with pytest.raises(ValueError, match="divisible"):
+        GroupNorm(3, 8)
 
 
 def test_group_norm_empty_input() -> None:
-    norm = GroupNorm(8, num_groups=2)
+    norm = GroupNorm(2, 8)
     out = norm(torch.zeros(0, 8), torch.zeros(0, dtype=torch.long))
     assert out.shape == (0, 8)
 
@@ -144,13 +167,12 @@ def test_group_norm_empty_input() -> None:
 def test_create_norm_resolves_group_norm_for_packed_features() -> None:
     norm = create_norm("group_norm", 16, num_groups=4)
     assert isinstance(norm, GroupNorm) and norm.num_groups == 4
-    assert isinstance(create_norm(GroupNorm, 16, num_groups=4), GroupNorm)
     assert isinstance(create_norm("group_norm", 16, dim=2, num_groups=4), nn.GroupNorm)
 
 
 def test_group_norm_in_pyg_mlp_is_per_batch_element() -> None:
     torch.manual_seed(0)
-    mlp = MLP([4, 8], norm=GroupNorm(8, num_groups=2), plain_last=False)
+    mlp = MLP([4, 8], norm=GroupNorm(2, 8), plain_last=False)
     a, b = torch.randn(30, 4), torch.randn(20, 4) * 5 + 2
     batch = torch.cat([torch.zeros(30), torch.ones(20)]).long()
     out = mlp(torch.cat([a, b]), batch, batch_size=2)
