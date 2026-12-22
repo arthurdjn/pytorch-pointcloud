@@ -71,6 +71,8 @@ MODEL_LABELS = {
     "randlanet": "RandLA-Net",
     "recon": "ReCon",
     "second": "SECOND",
+    "sgiformer": "SGIFormer",
+    "softgroup": "SoftGroup",
     "sonata": "Sonata",
     "spformer": "SPFormer",
     "spformer_unet": "SPFormer-UNet",
