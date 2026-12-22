@@ -157,7 +157,6 @@ PRETRAINED_MODELS: List[Tuple[str, str, str]] = [
     ("ptv3-base.scannet200.pointcept", "semantic-segmentation", "scannet20"),
     ("ptv3-ppt.scannet20.pointcept", "semantic-segmentation", "scannet20"),
     ("ptv3-ppt.scannet20.labelmaker", "semantic-segmentation", "scannet20"),
-    ("ptv3-ppt.scannet200.labelmaker", "semantic-segmentation", "scannet20"),
     ("litept-small.scannet20.prs-eth", "semantic-segmentation", "scannet20"),
     ("litept-small.structured3d.prs-eth", "semantic-segmentation", "scannet20"),
     ("litept-base.structured3d.prs-eth", "semantic-segmentation", "scannet20"),

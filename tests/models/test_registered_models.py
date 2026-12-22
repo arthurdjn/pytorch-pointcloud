@@ -196,7 +196,6 @@ SEMANTIC_SEGMENTATION_MODELS = [
     "ptv3-ppt.scannet20.pointcept",
     "ptv3-ppt.s3dis-area5.pointcept",
     "ptv3-ppt.scannet20.labelmaker",
-    "ptv3-ppt.scannet200.labelmaker",
     "litept-small.scannet20.prs-eth",
     "litept-small.nuscenes.prs-eth",
     "litept-large.nuscenes.prs-eth",

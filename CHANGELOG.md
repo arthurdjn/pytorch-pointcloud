@@ -29,7 +29,7 @@ All notable changes to this project are documented in this file. The format is b
 - Fixed example scripts feeding inputs their benchmark protocol does not: the KPConv S3DIS height above the room floor, the PointMLP ScanObjectNN validation batches (shuffled once), the OctFormer ModelNet40 normalization and ScanNet learning-rate groups, the PVCNN++ S3DIS points per block and the Utonia ScanNet coordinate scale.
 - Fixed the stored test outputs of the MinkUNet SemanticKITTI and DGCNN S3DIS checkpoints, which no longer matched their registered transforms on the GPU.
 - Added `CosineSimilarityHead`, `ConditionalLinear` and the PTv3 PPT and LabelMaker checkpoints.
-- Added `--simple`, a single-pass mode, to the PTv3 ScanNet, ScanNet200 and S3DIS benchmarks.
+- Added `--simple`, a single-pass mode, to the PTv3 ScanNet and S3DIS benchmarks.
 - Fixed `forward_features` and `forward_decoder` of the PTv3 models ignoring the default `condition`, and a batch mixing several conditions running with the first.
 
 ## 0.0.22 (2026-11-18)

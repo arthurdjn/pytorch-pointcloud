@@ -36,7 +36,7 @@ neither are marked as such.
 | Pointcept/Utonia                                | `pointcept`      | CC BY-NC 4.0 | 4     | not stated upstream                                                                                                        |
 | facebookresearch/sonata                         | `fair`           | CC BY-NC 4.0 | 3     | Copyright (c) Meta Platforms, Inc. and affiliates                                                                          |
 | facebookresearch/votenet                        | `fair`           | MIT          | 2     | Copyright (c) Facebook, Inc. and its affiliates                                                                            |
-| labelmaker/PTv3-ARKit-LabelMaker (Hugging Face) | `labelmaker`     | MIT          | 2     | not stated upstream                                                                                                        |
+| labelmaker/PTv3-ARKit-LabelMaker (Hugging Face) | `labelmaker`     | MIT          | 1     | not stated upstream                                                                                                        |
 | tiangexiang/CurveNet                            | `tiange-xiang`   | MIT          | 2     | Copyright (c) 2022 Tiange Xiang                                                                                            |
 | DylanWusee/pointconv_pytorch                    | `wenxuan-wu`     | MIT          | 1     | Copyright (c) 2019 Wenxuan Wu                                                                                              |
 | tsunghan-wu/RandLA-Net-pytorch                  | `tsung-han-wu`   | MIT          | 1     | Copyright (c) 2020 Tsunghan Wu                                                                                             |
@@ -60,14 +60,14 @@ Licenses of the datasets the checkpoints were trained on.
 | dataset                                         | terms                                                     | checkpoints |
 | ----------------------------------------------- | --------------------------------------------------------- | ----------- |
 | S3DIS (Stanford 2D-3D-S)                        | academic research agreement                               | 43          |
-| ScanNet                                         | terms of use, non-commercial research and educational use | 30          |
+| ScanNet                                         | terms of use, non-commercial research and educational use | 29          |
 | ScanObjectNN                                    | terms of use, research only                               | 24          |
 | ModelNet40                                      | academic research only                                    | 23          |
 | SemanticKITTI                                   | CC BY-NC-SA 4.0                                           | 23          |
 | ShapeNet, ShapeNetPart                          | non-commercial research and educational use               | 14          |
 | nuScenes                                        | CC BY-NC-SA 4.0                                           | 8           |
-| Structured3D                                    | terms of use, non-commercial research and educational use | 7           |
-| ScanNet++, ARKitScenes (joint training)         | non-commercial                                            | 6           |
+| Structured3D                                    | terms of use, non-commercial research and educational use | 6           |
+| ScanNet++, ARKitScenes (joint training)         | non-commercial                                            | 5           |
 | KITTI                                           | CC BY-NC-SA 3.0                                           | 3           |
 | SUN RGB-D                                       | research use                                              | 3           |
 | DALES                                           | CC BY 3.0, non-commercial                                 | 1           |
