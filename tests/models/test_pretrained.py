@@ -1116,14 +1116,23 @@ def test_pretrained_softgroup(
     models_dir_factory: Callable[..., Path],
 ) -> None:
     """SoftGroup groups the points of the two scenes into proposals; the snapshot is the point semantic logits and
-    offsets, then the class logits, mask IoUs and mask logits of the proposals.
+    offsets, then the class logits, mask IoUs and mask logits of the proposals. The scenes hold a few hundred points,
+    so the grouping links points farther apart and keeps smaller regions than the checkpoint's.
     """
     if not _SPCONV_AVAILABLE or not _PYG_LIB_AVAILABLE:
         pytest.skip("spconv or pyg-lib is not installed")
 
     models_dir = models_dir_factory("*.safetensors")
     model_name = "softgroup.scannet.thang-vu"
-    model, info = create_model(model_name, task="instance-segmentation", pretrained=True, return_info=True)
+    model, info = create_model(
+        model_name,
+        task="instance-segmentation",
+        pretrained=True,
+        return_info=True,
+        radius=0.2,
+        min_points=10,
+        cluster_size_ratio=0.001,
+    )
     model = model.to(DEVICE).eval()
 
     dataset = dataset_factory("scannet20", transform=info["transform"])
@@ -1132,6 +1141,7 @@ def test_pretrained_softgroup(
     with torch.no_grad():
         output = model(*select_inputs(data, info["input_keys"]))
 
+    assert output["proposal_batch"].numel() > 0
     snapshot = torch.cat(
         [
             output["semantic_logits"].flatten(),
