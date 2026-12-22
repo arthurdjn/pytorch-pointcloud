@@ -11,6 +11,8 @@ from torch_pointcloud.losses import (
     pairwise_dice_loss,
 )
 
+_REQUIRES_CUDA = pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA is not available")
+
 
 def test_dice_loss_hand_checked() -> None:
     """Sigmoid $p = 0.5$ everywhere against two of four positives: $1 - (2 + 1) / (2 + 2 + 1)$."""
@@ -45,6 +47,28 @@ def test_pairwise_losses_match_the_elementwise_losses() -> None:
         for i in range(3):
             torch.testing.assert_close(dice[q, i], dice_loss(logits[q], targets[i]))
             torch.testing.assert_close(bce[q, i], F.binary_cross_entropy_with_logits(logits[q], targets[i]))
+
+
+@pytest.mark.parametrize(
+    ("device", "dtype"),
+    [
+        pytest.param("cpu", torch.bfloat16, id="cpu-bfloat16"),
+        pytest.param("cuda", torch.float16, id="cuda-float16", marks=_REQUIRES_CUDA),
+    ],
+)
+def test_mask_losses_sum_long_half_precision_masks_in_single_precision(device: str, dtype: torch.dtype) -> None:
+    """70000 elements overflow a float16 sum, and autocast runs matrix products in half precision."""
+    logits = torch.full((2, 70000), 5.0, device=device)
+    logits[1] = -4.0
+    targets = torch.ones_like(logits)
+    targets[1, 30000:] = 0.0
+    dice, pairwise_dice = dice_loss(logits, targets), pairwise_dice_loss(logits, targets)
+    bce = pairwise_binary_cross_entropy_with_logits(logits, targets)
+    with torch.autocast(device, dtype=dtype):
+        half = logits.to(dtype)
+        torch.testing.assert_close(dice_loss(half, targets.to(dtype)), dice)
+        torch.testing.assert_close(pairwise_dice_loss(half, targets), pairwise_dice)
+        torch.testing.assert_close(pairwise_binary_cross_entropy_with_logits(half, targets), bce)
 
 
 def test_mask_matching_cost_sums_the_weighted_terms() -> None:
