@@ -5,7 +5,7 @@
 :arxiv: [Find Any Part in 3D](https://arxiv.org/abs/2411.13550) by Ziqi Ma, Yisong Yue, Georgia Gkioxari.
 
 Human-annotated parts of Objaverse objects, 5000 points each with color and normal, every object with its own list of
-part names: Objaverse-General holds 100 objects of 100 categories (450 parts), ShapeNetPart-V2 32 objects of the 16
+part names: Objaverse-General holds 100 objects of 100 categories (350 parts), ShapeNetPart-V2 32 objects of the 16
 ShapeNetPart categories sourced from Objaverse.
 """
 
@@ -67,9 +67,9 @@ def load_objaverse_general_data(path: PathLike, /) -> Dict[str, Any]:
 
 
 class ObjaverseGeneral(PointCloudDataset):
-    """The Objaverse-General and ShapeNetPart-V2 benchmarks of open-vocabulary part segmentation.
+    r"""The Objaverse-General and ShapeNetPart-V2 benchmarks of open-vocabulary part segmentation.
 
-    Each sample is one object, Y-up as Objaverse stores it, returned as a dictionary:
+    Each sample is one object in the Y-up frame of Objaverse, returned as a dictionary:
 
     | Key             | Shape    | Dtype   | Meaning                                                  |
     | --------------- | -------- | ------- | -------------------------------------------------------- |
