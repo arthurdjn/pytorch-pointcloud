@@ -1507,6 +1507,7 @@ _S3DIS_COMMON_HPARAMS = dict(
     norm="batch_norm",
     bias=True,
     add_self_loops=False,
+    dropout=0.5,
 )
 
 
@@ -2031,6 +2032,7 @@ _SHAPENETPART_COMMON_HPARAMS = dict(
     norm="batch_norm",
     bias=True,
     add_self_loops=False,
+    dropout=0.5,
 )
 
 _SHAPENETPART_VARIANT_HPARAMS = {

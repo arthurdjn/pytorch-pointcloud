@@ -1,8 +1,9 @@
-from typing import Any, Dict
+from typing import Any, Dict, List
 
 import pytest
 import torch
 from torch import Tensor, nn
+from torch_geometric.nn import MLP
 
 from torch_pointcloud.layers.randlanet_blocks import RandLANetResidualBlock
 from torch_pointcloud.models import model_info
@@ -267,6 +268,32 @@ def test_randlanet_segmentation_reset_classifier(model_seg: RandLANetSegmentatio
 def test_randlanet_segmentation_reset_classifier_ignores_extra_kwargs(model_seg: RandLANetSegmentation) -> None:
     model_seg.reset_classifier(num_classes=7, global_pool="mean")
     assert model_seg.num_classes == 7
+
+
+@pytest.mark.parametrize(
+    "head_channels,expected",
+    [
+        pytest.param([], [0.0], id="linear"),
+        pytest.param([16], [0.5, 0.0], id="one-hidden"),
+        pytest.param([16, 8], [0.0, 0.5, 0.0], id="two-hidden"),
+    ],
+)
+def test_randlanet_segmentation_head_drops_the_last_hidden_layer_only(
+    head_channels: List[int], expected: List[float]
+) -> None:
+    model = RandLANetSegmentation(
+        in_channels=6,
+        num_classes=10,
+        stem_channels=8,
+        encoder_channels=[16, 32],
+        fp_channels=[16, 8],
+        head_channels=head_channels,
+        dropout=0.5,
+        decimation=2,
+        num_neighbors=8,
+    )
+    assert isinstance(model.head, MLP)
+    assert model.head.dropout == expected
 
 
 def test_randlanet_segmentation_num_classes_zero_head_is_identity(model_seg: RandLANetSegmentation) -> None:
