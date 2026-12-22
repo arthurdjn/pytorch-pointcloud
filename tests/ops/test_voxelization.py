@@ -153,7 +153,10 @@ def test_sparse_voxelize_first_point_follows_the_input_order_of_an_unsorted_batc
 @pytest.mark.skipif(not _PYG_LIB_AVAILABLE, reason="pyg-lib is not installed")
 @pytest.mark.parametrize(
     "device",
-    ["cpu", pytest.param("cuda", marks=pytest.mark.skipif(not _CUDA_AVAILABLE, reason="CUDA is not available"))],
+    [
+        pytest.param("cpu"),
+        pytest.param("cuda", marks=pytest.mark.skipif(not _CUDA_AVAILABLE, reason="CUDA is not available")),
+    ],
 )
 def test_sparse_voxelize_gives_each_voxel_the_cell_of_its_points(device: str) -> None:
     """Points on the boundaries of 0.02 cells and between them: no two voxels share their coordinates."""
