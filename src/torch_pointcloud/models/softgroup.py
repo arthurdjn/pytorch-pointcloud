@@ -53,7 +53,8 @@ def proposal_grid(pos: Tensor, proposal: Tensor, num_proposals: int, size: int, 
     r"""Integer coordinates of the points of every proposal in a grid of `size` cells per side, fitted to the proposal.
 
     A proposal is scaled to fill the grid along its longest side, at most by `scale`, and shifted to start at the
-    origin, so every coordinate lies in $[0, \text{size})$.
+    origin, so every coordinate lies in $[0, \text{size})$. The scale is lowered by a margin of 0.01 cells per unit,
+    made for positions in meters.
 
     Args:
         pos: Position of every (proposal, point) pair, shape $(P, 3)$.
@@ -82,10 +83,10 @@ def proposal_grid(pos: Tensor, proposal: Tensor, num_proposals: int, size: int, 
     """
     lo = scatter(pos, proposal, dim=0, dim_size=num_proposals, reduce="min")
     hi = scatter(pos, proposal, dim=0, dim_size=num_proposals, reduce="max")
-    # 0.01 below the scale that maps the longest side onto `size` keeps the far corner inside the grid.
     proposal_scale = (1 / ((hi - lo) / size).max(dim=1).values - 0.01).clamp(max=scale)
     grid = pos * proposal_scale[proposal, None] - (lo * proposal_scale[:, None])[proposal]
-    return grid.long()
+    # Positions far from the origin round past the margin.
+    return grid.long().clamp(0, size - 1)
 
 
 class SoftGroupInstanceSegmentation(InstanceSegmentationModel):
@@ -124,11 +125,11 @@ class SoftGroupInstanceSegmentation(InstanceSegmentationModel):
         cluster_size_ratio: Smallest region kept, as a fraction of `class_num_points`, or as a number of points for
             the classes of unknown size.
         score_threshold: Semantic probability above which a point is grouped for a class.
-        radius: Link radius of the region growing, in the units of `pos`.
+        radius: Link radius of the region growing, in the units of `origin_pos`.
         max_num_neighbors: Number of links of a point, the first points within `radius` in index order.
         min_points: Smallest number of points of a class in a scene for its regions to be grown there.
         proposal_grid_size: Number of grid cells per side of a proposal's voxelization.
-        proposal_scale: Largest scale of a proposal's voxelization, in cells per unit of `pos`.
+        proposal_scale: Largest scale of a proposal's voxelization, in cells per unit of `origin_pos`.
         class_score_threshold: Class probability above which `decode` keeps a (proposal, class) pair.
         mask_threshold: Mask logit above which `decode` keeps a point of a proposal's mask.
 

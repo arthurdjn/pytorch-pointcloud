@@ -72,6 +72,15 @@ def test_proposal_grid_fits_every_proposal_in_the_grid() -> None:
     assert grid[50:].max() <= 5
 
 
+def test_proposal_grid_stays_in_the_grid_far_from_the_origin() -> None:
+    """At 10,000 units from the origin the far corner rounds onto cell `size`."""
+    pos = torch.tensor([[0.0, 0.0, 0.0], [0.45, 0.45, 0.45]]) + 10_000
+
+    grid = proposal_grid(pos, torch.tensor([0, 0]), 1, size=20, scale=50.0)
+
+    assert grid.tolist() == [[0, 0, 0], [19, 19, 19]]
+
+
 @_REQUIRES_SPCONV
 @_REQUIRES_PYG_LIB
 def test_group_grows_one_proposal_per_blob_and_class() -> None:
