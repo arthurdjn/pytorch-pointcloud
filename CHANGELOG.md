@@ -6,6 +6,9 @@ All notable changes to this project are documented in this file. The format is b
 
 ## Unreleased
 
+## 0.0.23 (2026-12-22)
+
+- Fixed a fresh install failing at import with torch 2.16, which `torch-geometric` 2.8.1 does not support: the requirement is `torch<2.16`.
 - Fixed `create_model` skipping the checkpoint keys whose shape differs from the model without a message: it warns with each key and both shapes when no hparam was overridden. The same keys load; an override (`in_channels=C`, `num_classes=K`) is expected to change shapes and stays quiet, except for a key stored in another layout (as many elements, another shape).
 - Fixed `Compose(allow_missing_keys=...)` changing the transforms it is given: it runs copies of them, and `model_info` and `create_model(return_info=True)` return a copy of the registered transform.
 - Fixed `Voxelize`, `voxelize` and `ops.voxelization.sparse_voxelize(origin="min")` giving distinct voxels the same coordinates on CUDA, and the first two on integer positions with a fractional `size`.
