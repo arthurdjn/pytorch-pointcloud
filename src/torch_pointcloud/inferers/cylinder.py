@@ -22,33 +22,12 @@ MergeCriterion = Literal["iou", "overlap"]
 
 
 # inspired by: https://github.com/SmartForest-no/SegmentAnyTree/blob/a3561ed8447bbb7938f059ba65a3e9c97d6e2ee9/torch_points3d/core/data_transform/transforms.py#L184
-def cylinder_centers(xy: Tensor, spacing: float, *, align: bool = False) -> Tensor:
-    r"""Centres of a regular grid covering the bounding box of planar points.
+def _cylinder_centers(xy: Tensor, spacing: float, align: bool = False) -> Tensor:
+    r"""Centres $(M, 2)$ of a regular grid covering the bounding box of the planar points `xy` $(N, 2)$.
 
     The grid starts at the minimum corner of the box and steps by `spacing` up to one step past its maximum, the
     first axis outermost. With `align`, the box is taken in the principal axes of the points (each axis signed so
     that its largest coordinate is positive) and the centres are mapped back to the input frame.
-
-    Args:
-        xy: Planar point positions, shape $(N, 2)$.
-        spacing: Distance between neighbouring centres.
-        align: Lay the grid along the principal axes of `xy` instead of the coordinate axes.
-
-    Returns:
-        The grid centres, shape $(M, 2)$, in the dtype of `xy`; none without points.
-
-    Shape:
-        - xy: $(N, 2)$
-        - output: $(M, 2)$
-
-    Example:
-        ```pycon
-        >>> import torch
-        >>> from torch_pointcloud.inferers.cylinder import cylinder_centers
-        >>> cylinder_centers(torch.tensor([[0.0, 0.0], [10.0, 4.0]]), spacing=8.0).tolist()
-        [[0.0, 0.0], [0.0, 8.0], [8.0, 0.0], [8.0, 8.0], [16.0, 0.0], [16.0, 8.0]]
-
-        ```
     """
     if xy.size(0) == 0:
         return xy.new_zeros(0, 2)
@@ -128,9 +107,9 @@ def _merge_cylinder(
 class CylinderInstanceSegmentationInferer(Inferer[InstanceSegmentation3D]):
     r"""Instance segmentation of large scenes over overlapping vertical cylinders.
 
-    The cylinders have radius `radius` in the $xy$ plane and unbounded height, centred on the grid of
-    `cylinder_centers` with step `spacing` (along the principal axes of the scene with `align`); a point belongs to
-    every cylinder whose axis lies within `radius` of it. A `spacing` of at most $\sqrt{2} \cdot \text{radius}$
+    The cylinders have radius `radius` in the $xy$ plane and unbounded height, centred on a regular grid of step
+    `spacing` over the bounding box of the scene (along its principal axes with `align`); a point belongs to every
+    cylinder whose axis lies within `radius` of it. A `spacing` of at most $\sqrt{2} \cdot \text{radius}$
     puts every point in a cylinder. Each cylinder runs through `transform`, cylinders are collated `sw_batch_size` at
     a time and passed to `predictor`, which returns their instances as an `InstanceSegmentation3D` over the collated
     rows. The instances it flags in `ignore_mask` are left out, which is where its own suppression and thresholds go;
@@ -141,7 +120,8 @@ class CylinderInstanceSegmentationInferer(Inferer[InstanceSegmentation3D]):
     instance of the scene, gets a new id; otherwise its new points join the instance of its class with which it
     overlaps most, when that overlap exceeds `merge_threshold`. The overlap is measured on the points of the
     cylinder, by their intersection over union (`"iou"`) or over the smaller of the two (`"overlap"`). The
-    instances of a cylinder are merged by increasing score.
+    instances of a cylinder are merged by increasing score. An instance that brings no new point is dropped, and its
+    score with it.
 
     When the predictor also returns `semantic_logits`, they are summed per point over the cylinders.
 
@@ -247,7 +227,7 @@ class CylinderInstanceSegmentationInferer(Inferer[InstanceSegmentation3D]):
             points = (batch == scene).nonzero().squeeze(1)
             xy = pos[points, :2]
             cylinders = []
-            for center in cylinder_centers(xy, self.spacing, align=self.align):
+            for center in _cylinder_centers(xy, self.spacing, align=self.align):
                 members = ((xy - center) ** 2).sum(dim=1) <= self.radius**2
                 if bool(members.any()):
                     cylinders.append(points[members.nonzero().squeeze(1)])

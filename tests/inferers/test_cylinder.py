@@ -6,8 +6,8 @@ import torch
 from torch import Tensor
 
 import torch_pointcloud.transforms as T
-from torch_pointcloud.inferers import CylinderInstanceSegmentationInferer, cylinder_centers
-from torch_pointcloud.inferers.cylinder import _merge_cylinder
+from torch_pointcloud.inferers import CylinderInstanceSegmentationInferer
+from torch_pointcloud.inferers.cylinder import _cylinder_centers, _merge_cylinder
 from torch_pointcloud.utils.data import DataKeys
 from torch_pointcloud.utils.imports import _PYG_LIB_AVAILABLE
 from torch_pointcloud.utils.types import InstanceSegmentation3D
@@ -88,12 +88,12 @@ def test_merge_cylinder_matches_the_reference_block_merging(criterion: str, thre
 
 
 def test_cylinder_centers_cover_the_bounding_box() -> None:
-    centers = cylinder_centers(torch.tensor([[0.0, 0.0], [10.0, 4.0]]), spacing=8.0)
+    centers = _cylinder_centers(torch.tensor([[0.0, 0.0], [10.0, 4.0]]), spacing=8.0)
     assert centers.tolist() == [[0.0, 0.0], [0.0, 8.0], [8.0, 0.0], [8.0, 8.0], [16.0, 0.0], [16.0, 8.0]]
 
 
 def test_cylinder_centers_without_points() -> None:
-    assert cylinder_centers(torch.zeros(0, 2), spacing=8.0).shape == (0, 2)
+    assert _cylinder_centers(torch.zeros(0, 2), spacing=8.0).shape == (0, 2)
 
 
 def test_cylinder_inferer_covers_every_point_at_the_largest_spacing() -> None:
@@ -120,8 +120,8 @@ def test_cylinder_centers_align_with_the_principal_axes() -> None:
     """A diagonal strip takes two rows of centres along it once aligned, a full square grid otherwise."""
     t = torch.linspace(0.0, 30.0, 200)
     xy = torch.stack([t, t], dim=1) + torch.tensor([[0.3, -0.3]]) * torch.rand(200, 1)
-    aligned = cylinder_centers(xy, spacing=8.0, align=True)
-    square = cylinder_centers(xy, spacing=8.0)
+    aligned = _cylinder_centers(xy, spacing=8.0, align=True)
+    square = _cylinder_centers(xy, spacing=8.0)
     assert len(aligned) == 2 * 7
     assert len(square) == 5 * 5
     distance_to_strip = (aligned[:, 0] - aligned[:, 1]).abs() / 2**0.5
@@ -183,7 +183,7 @@ def test_cylinder_inferer_merges_each_tree_across_cylinders(sw_batch_size: int) 
     assert torch.equal(masks.any(dim=0), tree)
     assert masks[:, :300].all(dim=1).tolist() == [True, False]
     assert out["batch"].tolist() == [0, 0]
-    centers = cylinder_centers(data[DataKeys.POS][:, :2], 8.0)
+    centers = _cylinder_centers(data[DataKeys.POS][:, :2], 8.0)
     covering = ((data[DataKeys.POS][:, None, :2] - centers[None]) ** 2).sum(dim=-1) <= 64.0
     torch.testing.assert_close(out["semantic_logits"][:, 0], covering.sum(dim=1).float())
 
