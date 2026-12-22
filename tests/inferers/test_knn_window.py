@@ -352,3 +352,39 @@ def test_knn_window_smallest_overlap_predicts_every_point() -> None:
 
     out = knn_window_inference(data, predictor=predictor, roi_num_points=16, overlap=1.1e-3, seed=0)
     assert torch.equal(out, torch.ones(n, 2))
+
+
+@pytest.mark.parametrize(
+    "pos",
+    [
+        pytest.param(
+            torch.rand(2000, 3, generator=torch.Generator().manual_seed(0)) * 100 + 5e5, id="large_coordinates"
+        ),
+        pytest.param(torch.ones(2000, 3), id="identical_points"),
+    ],
+)
+def test_knn_window_covers_its_center_and_finishes(pos: Tensor) -> None:
+    calls = 0
+
+    def predictor(window: Dict[str, Any]) -> Tensor:
+        nonlocal calls
+        calls += 1
+        assert calls <= 2000, "the same centers are predicted again and again"
+        return torch.ones(window[DataKeys.POS].size(0), 2)
+
+    data: Dict[str, Any] = {DataKeys.POS: pos, DataKeys.BATCH: torch.zeros(2000, dtype=torch.long)}
+    out = knn_window_inference(data, predictor=predictor, roi_num_points=128, seed=0)
+    assert torch.equal(out, torch.ones(2000, 2))
+
+
+def test_knn_window_takes_the_nearest_points_at_large_coordinates() -> None:
+    pos = torch.rand(2000, 3, generator=torch.Generator().manual_seed(0)) * 100 + 5e5
+
+    def predictor(window: Dict[str, Any]) -> Tensor:
+        window_pos = window[DataKeys.POS].double()
+        distances = torch.linalg.norm(pos.double() - window_pos[0], dim=1)
+        assert torch.linalg.norm(window_pos - window_pos[0], dim=1).max() == distances.kthvalue(128).values
+        return torch.ones(window_pos.size(0), 2)
+
+    data: Dict[str, Any] = {DataKeys.POS: pos, DataKeys.BATCH: torch.zeros(2000, dtype=torch.long)}
+    knn_window_inference(data, predictor=predictor, roi_num_points=128, seed=0)

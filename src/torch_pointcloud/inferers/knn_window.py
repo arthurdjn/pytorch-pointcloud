@@ -28,15 +28,18 @@ AggregateMode = Literal["mean", "ema"]
 _POSSIBILITY_NOISE = 1e-3  # upper bound of the initial per-point coverage scores
 
 
-def _knn_centers(pos_src: Tensor, centers: Tensor, k: int) -> Tensor:
-    r"""Per-center $k$-nearest indices into `pos_src`.
+def _knn_centers(pos: Tensor, center_index: Tensor, k: int) -> Tensor:
+    r"""Indices of the $k$ points nearest to each of the $M$ points `center_index`, itself always included.
 
     Since $M = \text{sw\_batch\_size}$ is always small, the dense $(M, N)$ distance matrix is cheap.
 
     Returns:
         Indices tensor of shape $(M, k)$.
     """
-    dist = torch.cdist(centers, pos_src)
+    # The matrix product `cdist` uses by default cancels out at large coordinates.
+    dist = torch.cdist(pos[center_index], pos, compute_mode="donot_use_mm_for_euclid_dist")
+    # More than k points can share the position of a center: without its own window it would never be covered.
+    dist.scatter_(1, center_index.unsqueeze(1), -1.0)
     _, idx = dist.topk(k, dim=-1, largest=False)
     return idx
 
@@ -215,7 +218,7 @@ def knn_window_inference(
                 sw = min(sw_batch_size, n_b)
                 _, center_local = torch.topk(possibility, sw, largest=False, sorted=False)
                 center_pos = pos_b[center_local]
-                local_idxs = _knn_centers(pos_b, center_pos, k)
+                local_idxs = _knn_centers(pos_b, center_local, k)
                 flat_idxs = local_idxs.reshape(-1)
                 per_window_dicts: List[Dict[str, Any]] = []
                 inverse_maps: List[Optional[Tensor]] = []

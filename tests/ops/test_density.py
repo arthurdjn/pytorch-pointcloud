@@ -30,3 +30,13 @@ def test_gaussian_kernel_density_unsorted_batch_raises() -> None:
     batch = torch.tensor([0, 1, 0, 1, 0, 1])
     with pytest.raises(ValueError, match="`batch` must be sorted"):
         gaussian_kernel_density(pos, batch, 0.5)
+
+
+def test_gaussian_kernel_density_does_not_depend_on_the_distance_to_the_origin() -> None:
+    torch.manual_seed(0)
+    pos = torch.rand(300, 3) + 1000.0
+    density = gaussian_kernel_density(pos, torch.zeros(300, dtype=torch.long), 0.1)
+
+    squared_distance = torch.cdist(pos.double(), pos.double()).pow(2)
+    expected = (torch.exp(-squared_distance / (2 * 0.1**2)) / (2.5 * 0.1)).mean(dim=1)
+    assert torch.allclose(density, expected.float(), rtol=1e-4)
