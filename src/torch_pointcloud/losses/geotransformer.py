@@ -7,7 +7,6 @@ import torch
 from torch import Tensor, nn
 
 from torch_pointcloud.ops.geometry import transform_points
-from torch_pointcloud.ops.registration import pairwise_squared_distance
 from torch_pointcloud.utils.data import DataKeys
 
 from .assignment import assignment_negative_log_likelihood
@@ -26,6 +25,8 @@ class GeoTransformerLoss(nn.Module):
     - **Fine matching:** the `assignment_negative_log_likelihood` of the optimal-transport scores of every patch
       pair: point pairs closer than `positive_radius` under the ground-truth transform, and the dustbin for the
       points of a patch without a match.
+
+    The coarse loss averages the pairs of the batch, the fine loss the labeled entries of all its patches.
 
     The forward reads the ground-truth superpoint correspondences of the model output, so the model must have
     received the ground-truth transform, and the transform itself from `data[DataKeys.TRANSFORM]`, shape
@@ -94,8 +95,7 @@ class GeoTransformerLoss(nn.Module):
             gt_indices = output["gt_node_corr_indices"][gt_batch == b]
             gt_overlaps = output["gt_node_corr_overlaps"][gt_batch == b]
 
-            squared_distances = pairwise_squared_distance(ref_feats, src_feats, normalized=True)
-            distances = torch.sqrt(squared_distances.clamp(min=1e-12))  # the square root has no gradient at 0
+            distances = torch.cdist(ref_feats, src_feats)
             overlaps = torch.zeros_like(distances)
             overlaps[gt_indices[:, 1], gt_indices[:, 0]] = gt_overlaps
             positive_mask = overlaps > self.positive_overlap

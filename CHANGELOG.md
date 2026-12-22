@@ -6,6 +6,22 @@ All notable changes to this project are documented in this file. The format is b
 
 ## Unreleased
 
+- Added the `registration` task, its data keys and the registration metrics.
+- Added GeoTransformer with the authors' 3DMatch, KITTI and ModelNet40 weights, its loss, and its benchmark and training scripts.
+- Added the `ThreeDMatch`, `KITTIOdometry` and `ModelNet40Registration` datasets.
+- Added `ops.registration`, `ops.cluster.radius_knn`, `ops.cluster.grid_cluster`, `rotation_matrix_to_quaternion`, `load_pickle`, the packed `GroupNorm`, `LogOptimalTransport`, `WeightedCircleLoss`, `assignment_negative_log_likelihood` and the `RandomPairRotate` transform.
+- Added broadcasting of batched transforms over batched point sets to `transform_points`.
+- Added `RandomJitter(distribution="uniform")`, which draws the noise uniformly in `[-sigma, sigma]`.
+- Added `normalize_by_positive_neighbors` to `KPConv`, `KPConvBlock` and `KPResidualBlock`, and `max_num_neighbors` to `KPResidualBlock`.
+- Added a `prefix` argument to `extract_zip`, limiting the extracted members.
+- Added Predator (`PredatorRegistration`) with the authors' 3DMatch, KITTI and ModelNet40 weights, and RegTR (`RegTRRegistration`) with their 3DMatch and ModelNet40 weights, and their benchmark scripts.
+- Added `ops.registration.ransac_registration` and `ModelNet40Registration(protocol="rpm-net")`, the pairs RPM-Net, Predator and RegTR report on.
+- Added the `EdgeConvBlock`, `CrossAttentionBlock` and `TransformerCrossEncoderLayer` layers.
+- Changed `KPConvBlock` and `KPResidualBlock` to pass the batch index to the normalizations that take one.
+
+## 0.0.23 (2026-12-22)
+
+- Fixed a fresh install failing at import with torch 2.16, which `torch-geometric` 2.8.1 does not support: the requirement is `torch<2.16`.
 - Fixed `create_model` skipping the checkpoint keys whose shape differs from the model without a message: it warns with each key and both shapes when no hparam was overridden. The same keys load; an override (`in_channels=C`, `num_classes=K`) is expected to change shapes and stays quiet, except for a key stored in another layout (as many elements, another shape).
 - Fixed `Compose(allow_missing_keys=...)` changing the transforms it is given: it runs copies of them, and `model_info` and `create_model(return_info=True)` return a copy of the registered transform.
 - Fixed `allow_missing_keys=True` still raising on an absent optional key: the feature and attribute keys of `PasteBoxes`, the `ignore_fields` keys of `RelabelBoxes` and the `feature_key` of `HardVoxelize` and `DynamicVoxelize`.
@@ -28,18 +44,6 @@ All notable changes to this project are documented in this file. The format is b
 - Changed the docs build to fail on a macro error or an undefined variable, and the API navigation check to also flag pages without a module.
 - Fixed example scripts feeding inputs their benchmark protocol does not: the KPConv S3DIS height above the room floor, the PointMLP ScanObjectNN validation batches (shuffled once), the OctFormer ModelNet40 normalization and ScanNet learning-rate groups, the PVCNN++ S3DIS points per block and the Utonia ScanNet coordinate scale.
 - Fixed the stored test outputs of the MinkUNet SemanticKITTI and DGCNN S3DIS checkpoints, which no longer matched their registered transforms on the GPU.
-- Added the `registration` task, its data keys and the registration metrics.
-- Added GeoTransformer with the authors' 3DMatch, KITTI and ModelNet40 weights, its loss, and its benchmark and training scripts.
-- Added the `ThreeDMatch`, `KITTIOdometry` and `ModelNet40Registration` datasets.
-- Added `ops.registration`, `rotation_matrix_to_quaternion`, `load_pickle`, `sinusoidal_embedding`, the packed `GroupNorm`, `LogOptimalTransport`, `WeightedCircleLoss`, `assignment_negative_log_likelihood` and the `RandomPairRotate` transform.
-- Added broadcasting of batched transforms over batched point sets to `transform_points`.
-- Added `RandomJitter(distribution="uniform")`, which draws the noise uniformly in `[-sigma, sigma]`.
-- Changed `KPConvBlock`, `KPResidualBlock` and `LinearBlock` to pass the batch index to the normalizations that take one: a `LinearBlock` given a `batch` now computes `layer_norm` (graph mode), `instance_norm` and `graph_norm` per cloud.
-- Added `normalize_by_positive_neighbors` and `max_num_neighbors` to `KPResidualBlock`.
-- Added a `prefix` argument to `extract_zip`, limiting the extracted members.
-- Added Predator (`PredatorRegistration`) with the authors' 3DMatch, KITTI and ModelNet40 weights, and RegTR (`RegTRRegistration`) with their 3DMatch and ModelNet40 weights, and their benchmark scripts.
-- Added `ops.registration.ransac_registration` and `ModelNet40Registration(protocol="rpm-net")`, the pairs RPM-Net, Predator and RegTR report on.
-- Added `ops.cluster.radius_knn`, `ops.cluster.grid_cluster` and the `EdgeConvBlock`, `CrossAttentionBlock` and `TransformerCrossEncoderLayer` layers.
 
 ## 0.0.22 (2026-11-18)
 

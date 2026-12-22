@@ -347,9 +347,8 @@ def grid_cluster(
     r"""Group the points of each sample by cell of a grid of step `size`.
 
     The grid of a sample starts at its minimum corner rounded down to a multiple of `size`, and the cell of a point
-    is its offset from that corner divided by `size`, as the KPConv grid subsampling computes it. A coordinate on a
-    cell boundary falls on the same side on the CPU and on CUDA, the side the weights trained with that subsampling
-    expect: the corner is a multiplication by the inverse of `size` and the cell a division.
+    is its offset from that corner divided by `size`, as in the KPConv grid subsampling. A coordinate on a cell
+    boundary falls on the same side on the CPU and on CUDA.
 
     Args:
         pos: The point coordinates of shape $(N, D)$.

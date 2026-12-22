@@ -1,24 +1,23 @@
-from typing import Any, Dict
+from typing import Any, Dict, List
 
 import numpy as np
 import pytest
 import torch
-import torch.nn.functional as F
 from torch import Tensor
+from torch_geometric.nn import MLP
 from torch_geometric.utils import scatter
 
-from torch_pointcloud.layers import sinusoidal_embedding
 from torch_pointcloud.losses import GeoTransformerLoss
 from torch_pointcloud.models import create_model
 from torch_pointcloud.models.geotransformer import (
-    GeometricAttention,
-    GeometricStructureEmbedding,
     GeometricTransformer,
+    GeoTransformerDecoder,
     GeoTransformerRegistration,
-    KPConvFPN,
+    KPConvEncoder,
 )
 from torch_pointcloud.utils.data import DataKeys
 from torch_pointcloud.utils.imports import _PYG_LIB_AVAILABLE
+from torch_pointcloud.utils.types import FeaturesDict
 
 pytestmark = pytest.mark.skipif(not _PYG_LIB_AVAILABLE, reason="pyg-lib is not installed")
 
@@ -65,71 +64,6 @@ def _pair(num_src: int = 600, num_ref: int = 700, seed: int = 0) -> Dict[str, Te
     }
 
 
-def test_geometric_structure_embedding_is_rigid_invariant() -> None:
-    torch.manual_seed(0)
-    embedding = GeometricStructureEmbedding(16, sigma_d=0.2, sigma_a=15.0, angle_k=3)
-    points = torch.rand(1, 20, 3)
-    angle = torch.tensor(0.7)
-    rotation = torch.tensor(
-        [[torch.cos(angle), -torch.sin(angle), 0.0], [torch.sin(angle), torch.cos(angle), 0.0], [0.0, 0.0, 1.0]]
-    )
-    moved = points @ rotation.T + torch.tensor([0.1, -0.2, 0.3])
-    # The distances come from the expanded squared-distance formula, whose float32 cancellation bounds the match.
-    assert torch.allclose(embedding(points), embedding(moved), atol=1e-3)
-    assert embedding(points).shape == (1, 20, 20, 16)
-
-
-@pytest.mark.parametrize(
-    "num_points",
-    [
-        pytest.param(1, id="single-superpoint"),
-        pytest.param(2, id="one-angle-neighbor"),
-    ],
-)
-def test_geometric_structure_embedding_of_small_sets(num_points: int) -> None:
-    """Fewer superpoints than `angle_k + 1` measure the angles against all the others; a single one has none."""
-    embedding = GeometricStructureEmbedding(16, sigma_d=0.2, sigma_a=15.0, angle_k=3)
-    points = torch.rand(1, num_points, 3)
-    out = embedding(points)
-    assert out.shape == (1, num_points, num_points, 16)
-    assert torch.isfinite(out).all()
-    if num_points == 1:
-        assert torch.equal(out, embedding.proj_d(sinusoidal_embedding(torch.zeros(1, 1, 1), 16)))
-
-
-def test_geometric_attention_matches_scaled_dot_product_attention() -> None:
-    torch.manual_seed(0)
-    attention = GeometricAttention(16, 4)
-    query, key = torch.randn(2, 5, 16), torch.randn(2, 7, 16)
-    q = attention.proj_q(query).view(2, 5, 4, 4).transpose(1, 2)
-    k = attention.proj_k(key).view(2, 7, 4, 4).transpose(1, 2)
-    v = attention.proj_v(key).view(2, 7, 4, 4).transpose(1, 2)
-    expected = F.scaled_dot_product_attention(q, k, v).transpose(1, 2).reshape(2, 5, 16)
-    assert torch.allclose(attention(query, key, key), expected, atol=1e-6)
-
-
-def test_geometric_attention_adds_the_positional_term_to_the_logits() -> None:
-    torch.manual_seed(0)
-    attention = GeometricAttention(16, 4, relative_pos=True)
-    assert attention.proj_p is not None
-    query, key, pos_embed = torch.randn(2, 5, 16), torch.randn(2, 7, 16), torch.randn(2, 5, 7, 16)
-    q = attention.proj_q(query).view(2, 5, 4, 4).transpose(1, 2)
-    k = attention.proj_k(key).view(2, 7, 4, 4).transpose(1, 2)
-    v = attention.proj_v(key).view(2, 7, 4, 4).transpose(1, 2)
-    p = attention.proj_p(pos_embed).view(2, 5, 7, 4, 4).permute(0, 3, 1, 2, 4)  # (B, H, N, M, C / H)
-    logits = (q @ k.transpose(2, 3) + (q.unsqueeze(3) * p).sum(dim=4)) / 2.0
-    expected = (logits.softmax(dim=3) @ v).transpose(1, 2).reshape(2, 5, 16)
-    assert torch.allclose(attention(query, key, key, pos_embed=pos_embed), expected, atol=1e-6)
-
-
-def test_geometric_attention_rejects_invalid_inputs() -> None:
-    with pytest.raises(ValueError, match="multiple of `num_heads`"):
-        GeometricAttention(10, 4)
-    tokens = torch.randn(1, 3, 16)
-    with pytest.raises(ValueError, match="pos_embed"):
-        GeometricAttention(16, 4, relative_pos=True)(tokens, tokens, tokens)
-
-
 def test_geometric_transformer_runs_on_a_single_superpoint() -> None:
     transformer = GeometricTransformer(24, 32, 16, 4, 1, 0.2, 15.0, 3)
     src_feats, ref_feats = transformer(
@@ -146,29 +80,53 @@ def test_geometric_transformer_shapes() -> None:
     assert ref_feats.shape == (1, 12, 16)
 
 
-def test_kpconv_fpn_rejects_inconsistent_configs() -> None:
-    with pytest.raises(ValueError, match="voxel_sizes"):
-        KPConvFPN(
-            1,
-            stem_channels=8,
-            encoder_channels=[8, 16],
-            decoder_channels=[8],
-            voxel_sizes=[],
-            radii=[0.1, 0.2],
-            kp_sigma=[0.1, 0.2],
-            max_num_neighbors=[8, 8],
-        )
-    with pytest.raises(ValueError, match="decoders"):
-        KPConvFPN(
-            1,
-            stem_channels=8,
-            encoder_channels=[8, 16],
-            decoder_channels=[8, 8],
-            voxel_sizes=[0.1],
-            radii=[0.1, 0.2],
-            kp_sigma=[0.1, 0.2],
-            max_num_neighbors=[8, 8],
-        )
+def _create_encoder(**overrides: Any) -> KPConvEncoder:
+    kwargs: Dict[str, Any] = dict(
+        stem_channels=8,
+        encoder_channels=[8, 16],
+        depths=[1, 2],
+        voxel_sizes=[0.05],
+        radii=[0.1, 0.2],
+        kp_sigma=[0.1, 0.2],
+        max_num_neighbors=[8, 8],
+        norm="group_norm",
+        norm_kwargs={"num_groups": 4},
+    )
+    kwargs.update(overrides)
+    return KPConvEncoder(1, **kwargs)
+
+
+@pytest.mark.parametrize(
+    ("overrides", "match"),
+    [
+        pytest.param({"depths": [1]}, "one depth per stage", id="depths"),
+        pytest.param({"voxel_sizes": []}, "one voxel size", id="voxel-sizes"),
+        pytest.param({"radii": [0.1]}, "radii", id="radii"),
+    ],
+)
+def test_kpconv_encoder_rejects_inconsistent_configs(overrides: Dict[str, Any], match: str) -> None:
+    with pytest.raises(ValueError, match=match):
+        _create_encoder(**overrides)
+
+
+def test_kpconv_encoder_stages() -> None:
+    encoder = _create_encoder(depths=[2, 1])
+    pos, batch = torch.rand(300, 3), torch.arange(2).repeat_interleave(150)
+    fine, coarse = encoder(torch.ones(300, 1), pos, batch)
+    assert fine["x"].shape == (300, 8) and torch.equal(fine["pos"], pos) and torch.equal(fine["batch"], batch)
+    assert coarse["x"].shape == (coarse["pos"].size(0), 16) and set(coarse["batch"].tolist()) == {0, 1}
+    assert [len(list(stage.children())) for stage in encoder.stages] == [3, 2]
+
+
+def test_kpconv_encoder_normalizes_over_norm_batch() -> None:
+    torch.manual_seed(0)
+    encoder = _create_encoder().eval()
+    pos, batch = torch.rand(300, 3), torch.arange(2).repeat_interleave(150)
+    x = torch.rand(300, 1)
+    alone = encoder(x[:150], pos[:150], batch[:150])
+    per_cloud, together = encoder(x, pos, batch), encoder(x, pos, batch, torch.zeros_like(batch))
+    assert torch.allclose(per_cloud[0]["x"][:150], alone[0]["x"], atol=1e-5)
+    assert not torch.allclose(together[0]["x"][:150], alone[0]["x"], atol=1e-3)
 
 
 @pytest.mark.parametrize(
@@ -178,32 +136,16 @@ def test_kpconv_fpn_rejects_inconsistent_configs() -> None:
         pytest.param("cuda", marks=pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA is not available")),
     ],
 )
-def test_kpconv_fpn_counts_the_cells_from_the_corner_of_each_cloud(device: str) -> None:
+def test_kpconv_encoder_counts_the_cells_from_the_corner_of_each_cloud(device: str) -> None:
     """Coordinates in millimetres lie on cell boundaries, where the cell follows the rounding of the arithmetic."""
     torch.manual_seed(0)
     voxel_size = 0.05
-    backbone = KPConvFPN(
-        1,
-        stem_channels=8,
-        encoder_channels=[8, 16],
-        decoder_channels=[8],
-        voxel_sizes=[voxel_size],
-        radii=[0.1, 0.2],
-        kp_sigma=[0.1, 0.2],
-        max_num_neighbors=[8, 8],
-        num_groups=4,
-    )
-    backbone = backbone.to(device).eval()
+    encoder = _create_encoder(voxel_sizes=[voxel_size]).to(device).eval()
     pos = (torch.randint(-400, 400, (3000, 3)).double() / 500).float()
     pos[1500:] += torch.tensor([0.31, -0.17, 0.05])
     cloud = torch.arange(2).repeat_interleave(1500)
     with torch.no_grad():
-        _, coarse = backbone(
-            torch.ones(3000, 1, device=device),
-            pos.to(device),
-            cloud.to(device),
-            torch.zeros(3000, dtype=torch.long, device=device),
-        )
+        _, coarse = encoder(torch.ones(3000, 1, device=device), pos.to(device), cloud.to(device))
 
     # The float32 arithmetic of the reference: a multiplication for the corner, a division for the cell.
     size, inverse_size = np.float32(voxel_size), np.float32(1.0 / voxel_size)
@@ -222,6 +164,52 @@ def test_kpconv_fpn_counts_the_cells_from_the_corner_of_each_cloud(device: str) 
         assert pooled.size(0) == expected[index].size(0)
         distances = torch.cdist(expected[index], pooled, compute_mode="donot_use_mm_for_euclid_dist")
         assert distances.min(dim=1).values.max().item() < 1e-6
+
+
+def test_geotransformer_decoder_copies_the_nearest_coarse_features() -> None:
+    torch.manual_seed(0)
+    decoder = GeoTransformerDecoder(6, skip_channels=[2, 4], decoder_channels=[8, 5], num_groups=4)
+    batch = torch.arange(2).repeat_interleave(10)
+    stages: List[FeaturesDict] = [
+        {"x": torch.randn(20, channels), "pos": torch.rand(20, 3), "batch": batch} for channels in (2, 4, 6)
+    ]
+    out = decoder(stages, num_pairs=1)
+    assert out["x"].shape == (20, 5) and torch.equal(out["pos"], stages[0]["pos"])
+
+    layer = decoder.layers[0]
+    assert isinstance(layer, MLP)
+    same_cloud = batch.unsqueeze(1) == batch.unsqueeze(0)
+    distances = torch.cdist(stages[1]["pos"], stages[2]["pos"]).masked_fill(~same_cloud, torch.inf)
+    x = layer(torch.cat([stages[2]["x"][distances.argmin(dim=1)], stages[1]["x"]], dim=1))
+    distances = torch.cdist(stages[0]["pos"], stages[1]["pos"]).masked_fill(~same_cloud, torch.inf)
+    x = decoder.layers[1](torch.cat([x[distances.argmin(dim=1)], stages[0]["x"]], dim=1))
+    assert torch.allclose(out["x"], x, atol=1e-5)
+
+    with pytest.raises(ValueError, match="decoder layer"):
+        GeoTransformerDecoder(6, skip_channels=[4], decoder_channels=[8, 8])
+
+
+@pytest.mark.parametrize(
+    ("batch", "ref_batch"),
+    [
+        pytest.param([0, 0, 1, 1], [0, 0, 0, 0], id="last-reference-empty"),
+        pytest.param([0, 0, 1, 1], [1, 1, 1, 1], id="first-reference-empty"),
+        pytest.param([0, 0, 0, 0], [0, 0, 1, 1], id="last-source-empty"),
+        pytest.param([], [], id="no-pair"),
+    ],
+)
+def test_geotransformer_rejects_a_pair_with_an_empty_cloud(batch: List[int], ref_batch: List[int]) -> None:
+    model = _create_model()
+    pos, ref_pos = torch.rand(len(batch), 3), torch.rand(len(ref_batch), 3)
+    with pytest.raises(ValueError, match="source and reference points"):
+        model(
+            None,
+            pos,
+            torch.tensor(batch, dtype=torch.long),
+            None,
+            ref_pos,
+            torch.tensor(ref_batch, dtype=torch.long),
+        )
 
 
 def test_geotransformer_forward_decode_shapes() -> None:

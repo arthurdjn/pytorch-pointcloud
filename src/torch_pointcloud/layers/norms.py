@@ -99,7 +99,7 @@ def create_norm(
         key = norm.lower().replace("-", "_")
         if dim == 1:
             if key in {"group_norm", "groupnorm", "gn"}:
-                return GroupNorm(channels, **norm_kwargs)
+                return GroupNorm(num_channels=channels, **norm_kwargs)
             return normalization_resolver(norm, channels, **norm_kwargs)
 
         if key in {"batch_norm", "batchnorm", "bn"}:
@@ -125,20 +125,19 @@ def create_norm(
     return norm(channels, **norm_kwargs)
 
 
-class GroupNorm(nn.Module):
-    r"""Group normalization of packed point features, with statistics per batch element.
+class GroupNorm(nn.GroupNorm):
+    r"""`torch.nn.GroupNorm` for packed point features, with statistics per batch element.
 
-    The channels are split into `num_groups` groups and every group is normalized by the mean and variance of its
-    channels over the points of one batch element, then scaled and shifted per channel. `torch.nn.GroupNorm` has no
-    batch index and would pool the statistics over every cloud of the batch; called without `batch`, this layer
-    does the same. It takes the batch index as the PyG normalizations do, `norm(x, batch, batch_size)`, and
-    `create_norm("group_norm", C, num_groups=G)` builds it. PyG's `MLP` does not resolve it by name, and shares an
-    instance passed as its `norm` across all its layers.
+    Every group of channels is normalized by its mean and variance over the points of one batch element, or over all
+    the points without `batch`. `torch.nn.GroupNorm` would read the $N$ rows as $N$ samples and normalize each point
+    alone. The arguments and the parameters are those of the torch layer, the batch index comes as in the PyG
+    normalizations, `norm(x, batch, batch_size)`, and the statistics are computed in at least float32.
 
     Args:
-        in_channels: Number of channels $C$.
-        num_groups: Number of channel groups $G$; `in_channels` must be a multiple of it.
+        num_groups: Number of channel groups $G$; `num_channels` must be a multiple of it.
+        num_channels: Number of channels $C$.
         eps: Added to the variance for numerical stability.
+        affine: Whether to learn a scale and a shift per channel.
 
     Shape:
         - Input: $(N, C)$ features, an optional $(N,)$ batch index and the optional number of batch elements.
@@ -148,7 +147,7 @@ class GroupNorm(nn.Module):
         ```pycon
         >>> import torch
         >>> from torch_pointcloud.layers.norms import GroupNorm
-        >>> norm = GroupNorm(8, num_groups=4)
+        >>> norm = GroupNorm(num_groups=4, num_channels=8)
         >>> x = torch.randn(10, 8)
         >>> norm(x, torch.tensor([0] * 6 + [1] * 4), batch_size=2).shape
         torch.Size([10, 8])
@@ -156,32 +155,18 @@ class GroupNorm(nn.Module):
         ```
     """
 
-    def __init__(self, in_channels: int, num_groups: int, eps: float = 1e-5) -> None:
-        super().__init__()
-        if in_channels % num_groups != 0:
-            raise ValueError(f"`in_channels` ({in_channels}) must be a multiple of `num_groups` ({num_groups}).")
-
-        self.in_channels = in_channels
-        self.num_groups = num_groups
-        self.eps = eps
-        self.weight = nn.Parameter(torch.ones(in_channels))
-        self.bias = nn.Parameter(torch.zeros(in_channels))
-
-    def forward(self, x: Tensor, batch: Optional[Tensor] = None, batch_size: Optional[int] = None) -> Tensor:
-        grouped = x.view(x.size(0), self.num_groups, self.in_channels // self.num_groups)
+    def forward(self, input: Tensor, batch: Optional[Tensor] = None, batch_size: Optional[int] = None) -> Tensor:
         if batch is None:
-            mean = grouped.mean(dim=(0, 2), keepdim=True)
-            var = grouped.var(dim=(0, 2), unbiased=False, keepdim=True)
-        else:
-            if batch_size is None:
-                batch_size = int(batch.max()) + 1 if batch.numel() else 0
-            group_mean = grouped.mean(dim=2)  # (N, G)
-            mean = scatter(group_mean, batch, dim=0, dim_size=batch_size, reduce="mean")[batch].unsqueeze(2)
-            group_var = (grouped - mean).pow(2).mean(dim=2)  # (N, G)
-            var = scatter(group_var, batch, dim=0, dim_size=batch_size, reduce="mean")[batch].unsqueeze(2)
+            batch, batch_size = torch.zeros(input.size(0), dtype=torch.long, device=input.device), 1
 
-        x = ((grouped - mean) / torch.sqrt(var + self.eps)).view_as(x)
-        return x * self.weight + self.bias
-
-    def extra_repr(self) -> str:
-        return f"{self.in_channels}, num_groups={self.num_groups}, eps={self.eps}"
+        # A sum over many points in half precision loses its small terms.
+        x = input.to(torch.promote_types(input.dtype, torch.float32))
+        x = x.view(-1, self.num_groups, self.num_channels // self.num_groups)
+        mean = scatter(x.mean(dim=2), batch, dim=0, dim_size=batch_size, reduce="mean")
+        x = x - mean.index_select(0, batch).unsqueeze(2)
+        var = scatter(x.pow(2).mean(dim=2), batch, dim=0, dim_size=batch_size, reduce="mean")
+        x = x / torch.sqrt(var + self.eps).index_select(0, batch).unsqueeze(2)
+        x = x.view_as(input)
+        if self.affine:
+            x = x * self.weight + self.bias
+        return x.to(input.dtype)

@@ -42,6 +42,7 @@ from .dropouts import (
 )
 from .fps import FPS
 from .geometric_affine import GeometricAffineConv, NormalizeType
+from .geotransformer_blocks import GeometricAttention, GeometricStructureEmbedding, GeometricTransformerLayer
 from .grid_pool import GridPool
 from .grouped_vector_attention import GroupedVectorAttention
 from .kpconv_blocks import KPConv, KPConvBlock, KPResidualBlock, create_kernel_points
@@ -110,7 +111,6 @@ from .serialized_attention import (
     patch_layout,
 )
 from .serialized_pool import SerializedPool, SerializedUpsample
-from .sinusoidal_embedding import sinusoidal_embedding
 from .spconv_blocks import (
     SparseBasicBlock,
     SparseBasicStage,
@@ -189,6 +189,9 @@ __all__ = [
     "FPS",
     "GeometricAffineConv",
     "NormalizeType",
+    "GeometricAttention",
+    "GeometricStructureEmbedding",
+    "GeometricTransformerLayer",
     "GridPool",
     "GroupedVectorAttention",
     "KPConv",
@@ -258,7 +261,6 @@ __all__ = [
     "patch_layout",
     "SerializedPool",
     "SerializedUpsample",
-    "sinusoidal_embedding",
     "SparseBasicBlock",
     "SparseBasicStage",
     "SparseConvBlock",

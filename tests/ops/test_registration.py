@@ -3,6 +3,7 @@ from typing import Tuple
 
 import pytest
 import torch
+from scipy.spatial.transform import Rotation
 from torch import Tensor
 
 from torch_pointcloud.ops.geometry import transform_points
@@ -10,7 +11,6 @@ from torch_pointcloud.ops.registration import (
     local_to_global_registration,
     mutual_topk_correspondences,
     node_correspondences,
-    pairwise_squared_distance,
     point_to_node_partition,
     ransac_registration,
     rotation_angle,
@@ -33,20 +33,6 @@ def _transform(rotation: torch.Tensor, translation: torch.Tensor) -> torch.Tenso
     return transform
 
 
-def test_pairwise_squared_distance_matches_cdist() -> None:
-    torch.manual_seed(0)
-    x, y = torch.randn(5, 3), torch.randn(7, 3)
-    expected = torch.cdist(x, y) ** 2
-    assert torch.allclose(pairwise_squared_distance(x, y), expected, atol=1e-5)
-
-
-def test_pairwise_squared_distance_normalized() -> None:
-    torch.manual_seed(0)
-    x = torch.nn.functional.normalize(torch.randn(4, 8), dim=1)
-    y = torch.nn.functional.normalize(torch.randn(6, 8), dim=1)
-    assert torch.allclose(pairwise_squared_distance(x, y, normalized=True), pairwise_squared_distance(x, y), atol=1e-5)
-
-
 def test_weighted_procrustes_recovers_rigid_transform() -> None:
     torch.manual_seed(0)
     src = torch.randn(50, 3)
@@ -54,6 +40,31 @@ def test_weighted_procrustes_recovers_rigid_transform() -> None:
     ref = transform_points(src, transform)
     estimated = weighted_procrustes(src, ref)
     assert torch.allclose(estimated, transform, atol=1e-5)
+
+
+@pytest.mark.parametrize("reflect", [pytest.param(False, id="noisy"), pytest.param(True, id="reflected")])
+def test_weighted_procrustes_matches_scipy(reflect: bool) -> None:
+    torch.manual_seed(0)
+    src, weights = torch.randn(30, 3, dtype=torch.float64), torch.rand(30, dtype=torch.float64)
+    ref = src @ _rotation("z", 40.0).double().T + 0.3 * torch.randn(30, 3, dtype=torch.float64)
+    if reflect:
+        ref = src * torch.tensor([1.0, 1.0, -1.0])
+    total = weights.sum()
+    src_centered, ref_centered = src - weights @ src / total, ref - weights @ ref / total
+    rotation, _ = Rotation.align_vectors(ref_centered.numpy(), src_centered.numpy(), weights=weights.numpy())
+    estimate = weighted_procrustes(src, ref, weights)
+    assert torch.allclose(estimate[:3, :3], torch.from_numpy(rotation.as_matrix()), atol=1e-10)
+    assert torch.allclose(estimate[:3, 3], weights @ (ref - src @ estimate[:3, :3].T) / total, atol=1e-10)
+
+
+@pytest.mark.parametrize("num_points", [pytest.param(1, id="single"), pytest.param(20, id="collinear")])
+def test_weighted_procrustes_of_a_degenerate_set_is_a_rigid_fit(num_points: int) -> None:
+    torch.manual_seed(0)
+    src = torch.randn(num_points, 1) * torch.tensor([1.0, 2.0, -0.5])
+    ref = transform_points(src, _transform(_rotation("z", 40.0), torch.tensor([0.5, -1.0, 2.0])))
+    estimate = weighted_procrustes(src, ref)
+    assert torch.allclose(transform_points(src, estimate), ref, atol=1e-5)
+    assert torch.allclose(torch.det(estimate[:3, :3]), torch.tensor(1.0), atol=1e-5)
 
 
 def test_weighted_procrustes_ignores_zero_weight_outliers() -> None:
@@ -103,6 +114,15 @@ def test_point_to_node_partition_pads_small_patches() -> None:
     # Node 0 keeps its two nearest points, node 1 its single point padded with the shadow index, node 2 is empty.
     assert knn_indices.tolist() == [[0, 1], [3, 4], [4, 4]]
     assert knn_masks.tolist() == [[True, True], [True, False], [False, False]]
+
+
+def test_point_to_node_partition_measures_distances_outside_autocast() -> None:
+    torch.manual_seed(0)
+    points, nodes = torch.rand(1000, 3) * 3.0, torch.rand(100, 3) * 3.0
+    expected = point_to_node_partition(points, nodes, point_limit=16)
+    with torch.autocast("cpu", dtype=torch.bfloat16):
+        partition = point_to_node_partition(points, nodes, point_limit=16)
+    assert all(torch.equal(out, reference) for out, reference in zip(partition, expected))
 
 
 def test_node_correspondences_overlap_under_transform() -> None:
@@ -175,6 +195,13 @@ def test_mutual_topk_correspondences_keeps_mutual_entries_above_threshold() -> N
     assert mutual_topk_correspondences(scores, k=10, threshold=0.0).shape == (1, 3, 3)
 
 
+def test_mutual_topk_correspondences_keeps_k_entries_of_a_row_longer_than_its_column() -> None:
+    scores = torch.tensor([[[0.4, 0.3, 0.2, 0.1]]])
+    assert mutual_topk_correspondences(scores, k=3, threshold=0.0).tolist() == [[[True, True, True, False]]]
+    selected = mutual_topk_correspondences(scores.transpose(1, 2), k=3, threshold=0.0)
+    assert selected.squeeze(2).tolist() == [[True, True, True, False]]
+
+
 def test_mutual_topk_correspondences_ranks_the_valid_entries_only() -> None:
     scores = torch.tensor([[[0.9, 0.5, 0.0], [0.8, 0.0, 0.0], [0.0, 0.3, 0.6]]])
     # Without column 0, row 0 is matched through its second best entry.
@@ -194,7 +221,7 @@ def test_weighted_procrustes_does_not_depend_on_the_scale_of_the_weights() -> No
     transform = _transform(_rotation("z", 40.0), torch.tensor([1.0, -1.0, 0.7]))
     src = torch.rand(50, 3)
     ref = transform_points(src, transform)
-    for scale in (1.0, 1e-3):
+    for scale in (1.0, 1e-3, 1e-12):
         estimated = weighted_procrustes(src, ref, torch.full((50,), scale))
         assert torch.allclose(estimated, transform, atol=1e-5)
     assert torch.equal(weighted_procrustes(src, ref, torch.zeros(50)), torch.eye(4))

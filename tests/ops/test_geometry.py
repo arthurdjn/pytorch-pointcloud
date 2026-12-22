@@ -481,3 +481,11 @@ def test_transform_points_applies_a_batch_of_transforms() -> None:
     transforms[:, :3, 3] = offsets
     moved = transform_points(points, transforms)
     assert torch.allclose(moved, points + offsets.unsqueeze(1))
+
+
+def test_transform_points_runs_outside_autocast() -> None:
+    points, transform = torch.rand(100, 3) * 3.0, torch.eye(4)
+    transform[:3, 3] = torch.tensor([0.01, 0.02, 0.03])
+    with torch.autocast("cpu", dtype=torch.bfloat16):
+        moved = transform_points(points, transform)
+    assert torch.equal(moved, transform_points(points, transform))

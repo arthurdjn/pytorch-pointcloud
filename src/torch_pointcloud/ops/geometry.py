@@ -44,7 +44,7 @@ def transform_points(points: Tensor, transform: Tensor) -> Tensor:
 
     Where $R$ is a $3 \times 3$ rotation matrix and $t$ is a $3 \times 1$ translation vector. Leading dimensions
     broadcast, so one transform applies to a set of patches $(M, K, 3)$ and a batch of transforms $(B, 4, 4)$ to a
-    batch of point sets $(B, N, 3)$.
+    batch of point sets $(B, N, 3)$. The product runs outside autocast, in the dtype of `points`.
 
     Args:
         points: Points of shape $(\ldots, N, 3)$, in XYZ order.
@@ -66,7 +66,8 @@ def transform_points(points: Tensor, transform: Tensor) -> Tensor:
     """
     rotation = transform[..., :3, :3]
     translation = transform[..., :3, 3]
-    return torch.matmul(points, rotation.transpose(-1, -2)) + translation.unsqueeze(-2)
+    with torch.autocast(points.device.type, enabled=False):
+        return torch.matmul(points, rotation.transpose(-1, -2)) + translation.unsqueeze(-2)
 
 
 def rotate(x: Tensor, R: Tensor) -> Tensor:

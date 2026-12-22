@@ -2,10 +2,13 @@
 models."""
 
 from abc import ABCMeta, abstractmethod
-from typing import Any
+from typing import Any, Tuple
 
+import torch
 import torch.nn as nn
 from torch import Tensor
+
+from torch_pointcloud.utils.types import OptTensor
 
 
 class PretrainingModel(nn.Module, metaclass=ABCMeta):
@@ -369,11 +372,11 @@ class DetectionModel(nn.Module, metaclass=ABCMeta):
 class RegistrationModel(nn.Module, metaclass=ABCMeta):
     r"""Base class for pairwise rigid point cloud registration models.
 
-    A registration model takes a source and a reference point cloud and estimates the rigid transform that moves
-    the source into the reference frame. Subclasses implement `forward_features` (the backbone, run on both
-    clouds), `forward_head` (the matching: correspondences and their scores), `decode` (the transform of every
-    pair) and `num_features`, and compose the first two in `forward`. Like detectors, `decode` is raw: it applies
-    the model's own estimator and nothing else.
+    A registration model takes a source and a reference point cloud and estimates the rigid transform that moves the
+    source into the reference frame. Subclasses implement `forward_features` (the backbone, run on both clouds packed
+    by `pack_pairs`), `forward_head` (the matching: correspondences and their scores), `decode` (the transform of
+    every pair) and `num_features`, and compose the first two in `forward`. Like detectors, `decode` is raw: it
+    applies the model's own estimator and nothing else.
 
     Args:
         in_channels: Number of input feature channels.
@@ -417,6 +420,46 @@ class RegistrationModel(nn.Module, metaclass=ABCMeta):
         Canonical signature: `forward_head(*features)`, taking what `forward_features` returns, with the extra
         keywords of `forward`, and returning the same output as `forward`.
         """
+
+    def pack_pairs(
+        self,
+        x: OptTensor,
+        pos: Tensor,
+        batch: Tensor,
+        ref_x: OptTensor,
+        ref_pos: Tensor,
+        ref_batch: Tensor,
+    ) -> Tuple[Tensor, Tensor, Tensor, int]:
+        r"""Pack the source and reference clouds of $B$ pairs into $2B$ clouds, the sources first.
+
+        Args:
+            x: Source features of shape $(N, C)$; `None` uses a constant feature of `in_channels` ones.
+            pos: Source coordinates of shape $(N, 3)$.
+            batch: Pair index of every source point, shape $(N,)$, sorted.
+            ref_x: Reference features of shape $(M, C)$, or `None`.
+            ref_pos: Reference coordinates of shape $(M, 3)$.
+            ref_batch: Pair index of every reference point, shape $(M,)$, sorted.
+
+        Returns:
+            The features and coordinates of the $N + M$ points, the index of their cloud (that of the pair for a
+            source point, $B$ more for a reference point), and the number of pairs $B$.
+
+        Raises:
+            ValueError: If a pair has no source point or no reference point.
+        """
+        pair = torch.cat([batch, ref_batch])
+        num_pairs = int(pair.max()) + 1 if pair.numel() else 0
+        cloud = torch.cat([batch, ref_batch + num_pairs])
+        sizes = torch.bincount(cloud, minlength=2 * num_pairs).view(2, num_pairs)
+        if num_pairs == 0 or bool((sizes == 0).any()):
+            raise ValueError(
+                "Every pair needs source and reference points, got clouds of "
+                f"{sizes[0].tolist()} source and {sizes[1].tolist()} reference points."
+            )
+
+        x = pos.new_ones(pos.size(0), self.in_channels) if x is None else x
+        ref_x = ref_pos.new_ones(ref_pos.size(0), self.in_channels) if ref_x is None else ref_x
+        return torch.cat([x, ref_x]), torch.cat([pos, ref_pos]), cloud, num_pairs
 
     @abstractmethod
     def decode(self, *args: Any, **kwargs: Any) -> Any:

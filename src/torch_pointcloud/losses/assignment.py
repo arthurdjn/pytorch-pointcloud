@@ -6,8 +6,6 @@ from typing import Optional
 import torch
 from torch import Tensor
 
-from torch_pointcloud.ops.registration import pairwise_squared_distance
-
 
 def assignment_negative_log_likelihood(
     log_assignment: Tensor,
@@ -57,8 +55,8 @@ def assignment_negative_log_likelihood(
     if col_mask is None:
         col_mask = col_points.new_ones(col_points.shape[:2], dtype=torch.bool)
 
-    distances = pairwise_squared_distance(row_points, col_points)  # (B, N, M)
-    matches = (distances < radius**2) & row_mask.unsqueeze(2) & col_mask.unsqueeze(1)
+    distances = torch.cdist(row_points, col_points)  # (B, N, M)
+    matches = (distances < radius) & row_mask.unsqueeze(2) & col_mask.unsqueeze(1)
     labels = torch.zeros_like(log_assignment, dtype=torch.bool)
     labels[:, :-1, :-1] = matches
     labels[:, :-1, -1] = (matches.sum(2) == 0) & row_mask
