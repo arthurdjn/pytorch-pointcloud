@@ -155,13 +155,7 @@ def test_strided_sparse_conv3d_outputs_the_parent_voxels(
 def test_strided_sparse_conv3d_matches_a_dense_convolution(
     device: str,
     spconv_to_device: Callable[[torch.nn.Module, str], None],
-    request: pytest.FixtureRequest,
 ) -> None:
-    # The CPU kernels of the CPU-only spconv wheel race on several threads: their outputs change from run to run.
-    threads = torch.get_num_threads()
-    request.addfinalizer(lambda: torch.set_num_threads(threads))
-    torch.set_num_threads(1)
-
     x = _random_sparse_tensor(device=device)
     conv = StridedSparseConv3d(3, 4, kernel_size=3, stride=2)
     spconv_to_device(conv, device)
@@ -235,14 +229,8 @@ def test_strided_sparse_conv3d_scenes_are_independent_in_a_batch(
     x = spconv.SparseConvTensor(torch.cat([scene.features for scene in scenes]), indices, [12, 12, 12], 2)
     conv = StridedSparseConv3d(3, 4, kernel_size=kernel_size, stride=2)
     spconv_to_device(conv, device)
-    # The CPU kernels of the CPU-only spconv wheel race on several threads: their outputs change from run to run.
-    threads = torch.get_num_threads()
-    torch.set_num_threads(1)
-    try:
-        out = conv(x)
-        alone_scenes = [conv(scene) for scene in scenes]
-    finally:
-        torch.set_num_threads(threads)
+    out = conv(x)
+    alone_scenes = [conv(scene) for scene in scenes]
 
     for i, alone in enumerate(alone_scenes):
         rows = out.indices[:, 0] == i
