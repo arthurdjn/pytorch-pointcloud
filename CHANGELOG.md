@@ -6,6 +6,8 @@ All notable changes to this project are documented in this file. The format is b
 
 ## Unreleased
 
+- Added the `hf-model-cards`, `pretrained-regression` and `deprecation` skills for maintainers.
+
 ## 0.0.23 (2026-12-22)
 
 - Fixed a fresh install failing at import with torch 2.16, which `torch-geometric` 2.8.1 does not support: the requirement is `torch<2.16`.
