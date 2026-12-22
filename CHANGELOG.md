@@ -6,6 +6,10 @@ All notable changes to this project are documented in this file. The format is b
 
 ## Unreleased
 
+- Changed the install commands of the docs to take `pyg-lib` from the PyG index only (`--no-index`).
+- Changed the `lightning` extra to require `lightning>=2.6.6,<3.0`.
+- Fixed `ScanNet` processing a split list with a line that is not a scan id: it raises and names the line.
+
 ## 0.0.23 (2026-12-22)
 
 - Fixed a fresh install failing at import with torch 2.16, which `torch-geometric` 2.8.1 does not support: the requirement is `torch<2.16`.
