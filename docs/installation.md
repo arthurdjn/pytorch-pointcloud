@@ -67,7 +67,7 @@ uv pip install pyg-lib \
 
 ## Compatibility
 
-- Python 3.10+ and `torch>=2.8`. CI runs the tests on CPU with `torch==2.8.0`; the benchmarks use `torch==2.10.0`
+- Python 3.10+ and `torch>=2.8,<2.16`. CI runs the tests on CPU with `torch==2.8.0`; the benchmarks use `torch==2.10.0`
   with CUDA 12.8.
 - The point-based families (PointNet, PointNet++, DGCNN, PointNeXt, RandLA-Net, ...) run on CPU. The sparse-voxel and
   flash-attention families (Point Transformer V3, Sonata, Concerto, Utonia, LitePT, SpUNet, SPVCNN, OctFormer, the
