@@ -14,9 +14,6 @@ All notable changes to this project are documented in this file. The format is b
 - Added ForAINet with the `forainet.for-instance.prs-eth` and `segment-any-tree.for-instance.nibio` checkpoints, the `FORinstance` dataset and their benchmark.
 - Added `CylinderInstanceSegmentationInferer`, `ops.cluster.region_grow`, `ops.cluster.mean_shift` and `ops.mask`.
 - Added the instance precision, recall, F1 and coverage metrics.
-- Changed `instance_matches` to take a model's `decode` output (sparse masks, optional `ignore_mask`) and a `batch` to score a packed batch, and to count the points without an instance as void; the dense-mask call is deprecated and will be removed in a future release.
-- Added a `std` option to `RandomColorShift` for normal per-channel offsets.
-- Added `CylinderInstanceSegmentationInferer`, `ops.cluster.region_grow`, `ops.cluster.mean_shift`, `ops.cluster.nearest`, `ops.cluster.nearest_label` and `ops.mask`.
 - Added SGIFormer (`SGIFormerInstanceSegmentation`) with the authors' ScanNet and ScanNet200 checkpoints `sgiformer-small.scannet.lei-yao`, `sgiformer-large.scannet.lei-yao` and `sgiformer-small.scannet200.lei-yao`, loaded from their Hugging Face repository, and its ScanNet / ScanNet200 benchmark script.
 - Added SoftGroup (`SoftGroupInstanceSegmentation`) with the authors' ScanNet checkpoint `softgroup.scannet.thang-vu` and its ScanNet benchmark script.
 - Added `ops.mask.matrix_nms`, the `SourceRefinementLayer` layer and the `Rotate` transform, and a stemless `SPFormerUNetEncoder(stem_kernel_size=None)`.
