@@ -181,6 +181,24 @@ def test_matrix_nms_sums_half_precision_masks_in_single_precision() -> None:
     assert torch.equal(out, matrix_nms(masks.float(), labels, scores))
 
 
+def test_matrix_nms_in_an_autocast_region() -> None:
+    torch.manual_seed(0)
+    masks, labels, scores = torch.rand(6, 5000), torch.tensor([0, 0, 0, 1, 1, 1]), torch.rand(6)
+
+    with torch.autocast("cpu", dtype=torch.bfloat16):
+        out = matrix_nms(masks, labels, scores)
+
+    assert torch.equal(out, matrix_nms(masks, labels, scores))
+
+
+def test_matrix_nms_ranks_equal_scores_in_the_input_order() -> None:
+    """Of 100 copies of a mask with one score, the first keeps it."""
+    scores = matrix_nms(torch.ones(100, 4), torch.zeros(100, dtype=torch.long), torch.full((100,), 0.5))
+
+    assert scores[0] == 0.5
+    assert (scores[1:] == 0).all()
+
+
 def test_matrix_nms_rejects_an_unknown_kernel() -> None:
     with pytest.raises(ValueError, match="kernel"):
         matrix_nms(torch.ones(1, 2), torch.zeros(1, dtype=torch.long), torch.ones(1), kernel="box")  # type: ignore[arg-type]

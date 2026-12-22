@@ -192,7 +192,7 @@ def matrix_nms(
     r"""Matrix non-maximum suppression: decay the score of every mask by its overlap with the higher-scored masks
     of its class.
 
-    The masks are ranked by score. Mask $j$ keeps its score times $\min_i f(\text{IoU}_{ij}) / f(c_i)$ over the
+    The masks are ranked by score, equal scores in the input order. Mask $j$ keeps its score times $\min_i f(\text{IoU}_{ij}) / f(c_i)$ over the
     masks $i$ of its class ranked above it, where $c_i$ is the largest IoU of mask $i$ with a mask of its class ranked
     above it, and $f(x) = 1 - x$ (`linear`) or $f(x) = e^{-\sigma x^2}$ (`gaussian`). No mask is removed; a duplicate
     of a higher-scored mask gets a score near zero. The masks may be soft: the IoU of two masks $m_i, m_j$ over $R$
@@ -238,11 +238,13 @@ def matrix_nms(
     if num_masks == 0:
         return scores
 
-    sorted_scores, order = torch.sort(scores, descending=True)
+    sorted_scores, order = torch.sort(scores, descending=True, stable=True)
     masks = masks[order].to(torch.promote_types(masks.dtype, torch.float32))
     labels = labels[order]
     area = masks.sum(dim=1).expand(num_masks, num_masks)
-    intersection = masks @ masks.T
+    # The matrix product of an autocast region runs in half precision, whatever the dtype of the masks.
+    with torch.autocast(masks.device.type, enabled=False):
+        intersection = masks @ masks.T
     union = area + area.T - intersection
     # Entry (i, j) of the upper triangle pairs mask j with the higher-ranked mask i of the same class.
     same_class = (labels.unsqueeze(1) == labels.unsqueeze(0)).triu(diagonal=1)
