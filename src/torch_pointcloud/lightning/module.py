@@ -13,7 +13,7 @@ from torch_pointcloud.ops.box3d import count_points_in_boxes, nms3d, projected_i
 from torch_pointcloud.optim import generate_param_groups
 from torch_pointcloud.utils.data import DataKeys, offset_index, select_inputs
 from torch_pointcloud.utils.imports import _LIGHTNING_GITHUB_URL, optional_import
-from torch_pointcloud.utils.types import Boxes3D
+from torch_pointcloud.utils.types import Boxes3D, Detection3D
 
 if TYPE_CHECKING:
     from lightning.pytorch import LightningModule
@@ -38,11 +38,11 @@ class LitModel(LightningModule):
             `functools.partial(torch.optim.AdamW, lr=1e-3)`.
         scheduler: An optional callable that takes an optimizer and returns a learning-rate scheduler.
         criterion: The loss module; defaults to `CrossEntropyLoss`.
-        inferer: Test-time inference strategy (e.g. `TTAInferer`, `SlidingWindowInferer`) run in place of the
-            plain forward on test batches; defaults to `SimpleInferer` (one forward on the whole batch), so
-            every test prediction goes through an inferer. Training and validation are unaffected. The
-            inferer may return probabilities instead of logits (torchmetrics handles both), so no `test/loss`
-            is logged.
+        inferer: Test-time inference strategy (e.g. `TTASegmentationInferer`, `SlidingWindowSegmentationInferer`)
+            run in place of the plain forward on test batches; defaults to `SimpleInferer` (one forward on the
+            whole batch), so every test prediction goes through an inferer. Training and validation are
+            unaffected. The inferer may return probabilities instead of logits (torchmetrics handles both), so
+            no `test/loss` is logged.
         input_keys: Batch-dict keys passed positionally to the model's forward (see `select_inputs`); `None` (the
             default) uses the registered `input_keys` of the model.
         target_key: Batch-dict key for the per-cloud label.
@@ -64,7 +64,7 @@ class LitModel(LightningModule):
         optimizer: Optional[Callable[..., Optimizer]] = None,
         scheduler: Optional[Callable[..., Any]] = None,
         criterion: Optional[nn.Module] = None,
-        inferer: Optional[Inferer] = None,
+        inferer: Optional[Inferer[Any]] = None,
         input_keys: Optional[Sequence[str]] = None,
         target_key: str = DataKeys.LABEL,
         metric_input_keys: Sequence[str] = (),
@@ -79,7 +79,7 @@ class LitModel(LightningModule):
         self.transform = info["transform"]
         self.criterion: Optional[nn.Module] = criterion if criterion is not None else nn.CrossEntropyLoss()
         # Not a serializable hyperparameter, so it stays out of `save_hyperparameters` (like `criterion`).
-        self.inferer: Inferer = inferer if inferer is not None else SimpleInferer()
+        self.inferer: Inferer[Any] = inferer if inferer is not None else SimpleInferer()
         self._optimizer = optimizer
         self._scheduler = scheduler
         self._param_groups = param_groups
@@ -339,7 +339,8 @@ class LitDetectionModel(LitModel):
       evaluation-only (no loss is logged, training raises);
     - `step` (training only) feeds the whole forward output and the batch to the loss, which returns a dict
       of named components (each logged), and reports the total `loss`;
-    - the eval steps are metric-driven, not loss-driven: they run the model's raw `decode`, postprocess it
+    - the eval steps are metric-driven, not loss-driven: they run the model's raw `decode` (through the `inferer` on
+      test batches), postprocess it
       (optional `min_points` filter, drop boxes below `score_threshold`, per-class 3D `nms3d` at `nms_iou`
       on the rotated BEV IoU when `nms_rotated`, and the indoor per-class expansion when `decode` emits
       `class_probs`), and pair the result with the
@@ -375,8 +376,9 @@ class LitDetectionModel(LitModel):
         label_key: Batch-dict key of the per-box ground-truth class labels (defaults to `DataKeys.LABEL`).
         ignore_mask_key: Optional batch-dict key of a per-box ignore mask forwarded to the metric with the
             ground truth (KITTI-style ignore regions).
-        **kwargs: Forwarded to `create_model` and the base (e.g. `optimizer`, `scheduler`, `input_keys`). The
-            base's `inferer` does not apply: detection eval is the decode / postprocess path above.
+        **kwargs: Forwarded to `create_model` and the base (e.g. `optimizer`, `scheduler`, `input_keys`,
+            `inferer`). A `TTADetectionInferer` runs the model's transform itself, so its test batches hold the
+            scenes before that transform, and `min_points` counts the points of those scenes.
     """
 
     def __init__(
@@ -444,9 +446,13 @@ class LitDetectionModel(LitModel):
 
         return {"output": output, "loss": losses["loss"]}
 
-    def _eval_step(self, batch: Dict[str, Any], stage: str) -> Dict[str, Any]:
+    def detect(self, batch: Dict[str, Any]) -> Detection3D:
+        """Forward the batch and decode the raw detections (the predictor handed to the inferer)."""
         output = self.forward(batch)
-        det = self.model.decode(output)
+        return self.model.decode(output)
+
+    def _eval_step(self, batch: Dict[str, Any], stage: str) -> Dict[str, Any]:
+        det: Detection3D = self.inferer(batch, predictor=self.detect) if stage == "test" else self.detect(batch)
         keep = det["scores"] > self.score_threshold
         if self.min_points is not None:
             counts = count_points_in_boxes(
