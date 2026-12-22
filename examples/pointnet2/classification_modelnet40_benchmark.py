@@ -1,4 +1,4 @@
-"""Benchmark the PointNet++ ModelNet40 classifiers, each on the variant it was trained on (single pass, no voting)."""
+"""Benchmark the PointNet++ classifiers on ModelNet40 (single pass, no voting)."""
 
 import os
 from argparse import ArgumentParser, Namespace
@@ -9,7 +9,6 @@ from torch.nn import Module
 from torch.utils.data import DataLoader, Dataset, Subset
 from tqdm import tqdm
 
-import torch_pointcloud.transforms as T
 from torch_pointcloud.config import DATA_DIR
 from torch_pointcloud.datasets import ModelNet40Hdf5, ModelNetNormalResampled
 from torch_pointcloud.metrics import accuracy, confusion_matrix
@@ -23,15 +22,12 @@ DEVICE = "cuda" if CUDA_AVAILABLE else "cpu"
 NUM_WORKERS = CPU_COUNT // 2 if CPU_COUNT is not None else 0
 BATCH_SIZE = 32
 SEED = 42
-NUM_POINTS = 1024
 
-# Each checkpoint's test set: the 10 000-point resampled shapes through the registered transform, or the first
-# points of the 2048-point shapes.
-PROTOCOLS: Dict[str, str] = {
-    "pointnet2-ssg.modelnet40.xu-yan": "resampled",
-    "pointnet2-msg.modelnet40.xu-yan": "resampled",
-    "pointnet2.modelnet40.openpoints": "hdf5",
-}
+MODELS = (
+    "pointnet2-ssg.modelnet40.xu-yan",
+    "pointnet2-msg.modelnet40.xu-yan",
+    "pointnet2.modelnet40.openpoints",
+)
 
 
 def main() -> None:
@@ -52,7 +48,7 @@ def main() -> None:
 
 def parse_args() -> Namespace:
     parser = ArgumentParser(description="Benchmark the PointNet++ classifiers on ModelNet40.")
-    parser.add_argument("--model", default="pointnet2-ssg.modelnet40.xu-yan", choices=sorted(PROTOCOLS))
+    parser.add_argument("--model", default="pointnet2-ssg.modelnet40.xu-yan", choices=sorted(MODELS))
     parser.add_argument("--device", default=DEVICE)
     parser.add_argument("--root", default=DATA_DIR, help="Dataset root directory.")
     parser.add_argument("--seed", default=SEED, type=int)
@@ -64,12 +60,14 @@ def parse_args() -> Namespace:
 
 
 def configure_dataset(args: Namespace) -> Dataset:
+    entry = model_info(args.model)
+
     dataset: Dataset
-    if PROTOCOLS[args.model] == "hdf5":
+    if args.model == "pointnet2.modelnet40.openpoints":  # trained on the HDF5 shapes
         dataset = ModelNet40Hdf5(
             root=args.root,
             train=False,
-            transform=T.Slice(keys=[DataKeys.POS, DataKeys.NORMAL], stop=NUM_POINTS),
+            transform=entry["transform"],
             download=args.download,
         )
     else:
@@ -77,7 +75,7 @@ def configure_dataset(args: Namespace) -> Dataset:
             root=args.root,
             variant="40",
             train=False,
-            transform=model_info(args.model)["transform"],
+            transform=entry["transform"],
             download=args.download,
         )
 

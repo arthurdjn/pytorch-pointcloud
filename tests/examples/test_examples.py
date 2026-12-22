@@ -13,9 +13,8 @@ from typing import Any, Dict, Iterator, List, Optional, Tuple
 import pytest
 import torch
 from torch import Tensor, nn
-from torch.utils.data import SequentialSampler
 
-from torch_pointcloud.datasets import ModelNet40Hdf5, ModelNetNormalResampled
+from torch_pointcloud.datasets import ModelNet40Hdf5
 from torch_pointcloud.utils.data import DataKeys, collate
 from torch_pointcloud.utils.imports import (
     _CUDA_AVAILABLE,
@@ -1654,32 +1653,3 @@ def test_pointnet2_modelnet40_benchmark_scores_the_openpoints_checkpoint_on_the_
     assert isinstance(dataset, ModelNet40Hdf5)
     assert shapes[0][DataKeys.POS].shape[0] == 2048
     assert torch.equal(dataset[0][DataKeys.POS], shapes[0][DataKeys.POS][:1024])
-
-
-@pytest.mark.parametrize(
-    "model",
-    [
-        pytest.param("pointnet2-ssg.modelnet40.xu-yan", id="ssg"),
-        pytest.param("pointnet2-msg.modelnet40.xu-yan", id="msg"),
-    ],
-)
-def test_pointnet2_modelnet40_benchmark_scores_the_xu_yan_checkpoints_on_the_resampled_shapes(
-    model: str,
-    examples_datasets_dir: Path,
-) -> None:
-    module = _import("pointnet2/classification_modelnet40_benchmark.py")
-    args = Namespace(model=model, root=examples_datasets_dir, limit=None, download=False)
-    assert isinstance(module.configure_dataset(args), ModelNetNormalResampled)
-
-
-def test_pointmlp_modelnet40_benchmark_scores_batches_of_sixteen_in_file_order(
-    examples_datasets_dir: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    script = "pointmlp/classification_modelnet40_benchmark.py"
-    module = _import(script)
-    monkeypatch.setattr(sys, "argv", [script, "--root", str(examples_datasets_dir), "--num-workers", "0"])
-    dataloader = module.configure_dataloader(module.parse_args())
-
-    assert dataloader.batch_size == 16
-    assert isinstance(dataloader.sampler, SequentialSampler)

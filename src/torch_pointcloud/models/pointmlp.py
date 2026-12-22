@@ -911,8 +911,8 @@ def pointmlp_elite_seg(**hparams: Any) -> PointMLPSegmentation:
 
 
 # The ModelNet40 weights are the `pointMLP-demo` and `pointMLPElite-demo` checkpoints of ma-xu/pointMLP-pytorch
-# (d2b8dba), trained with one standard deviation over the whole batch like the ScanObjectNN ones below; their
-# accuracy holds on test batches of 16 in file order.
+# (d2b8dba), trained with one standard deviation over the whole batch like the ScanObjectNN ones below.
+# The prediction for a shape depends on the other shapes of its batch; classified one at a time they score lower.
 @register_model(
     "pointmlp-base.modelnet40.xu-ma",
     task="classification",
@@ -927,12 +927,11 @@ def pointmlp_elite_seg(**hparams: Any) -> PointMLPSegmentation:
     transform=T.Compose(
         [
             T.CopyItems(keys=DataKeys.POS, dst_keys=DataKeys.ORIGIN_POS),
-            T.FarthestPointSample(
-                pos_key=DataKeys.POS,
-                keys=[DataKeys.NORMAL],
-                num_samples=1024,
-                allow_missing_keys=True,
+            T.Slice(
+                keys=[DataKeys.POS, DataKeys.NORMAL],
+                stop=1024,
                 dst_index_key=DataKeys.INDEX,
+                allow_missing_keys=True,
             ),
         ]
     ),
@@ -956,12 +955,11 @@ def pointmlp_base_modelnet40_clf(**hparams: Any) -> PointMLPClassification:
     transform=T.Compose(
         [
             T.CopyItems(keys=DataKeys.POS, dst_keys=DataKeys.ORIGIN_POS),
-            T.FarthestPointSample(
-                pos_key=DataKeys.POS,
-                keys=[DataKeys.NORMAL],
-                num_samples=1024,
-                allow_missing_keys=True,
+            T.Slice(
+                keys=[DataKeys.POS, DataKeys.NORMAL],
+                stop=1024,
                 dst_index_key=DataKeys.INDEX,
+                allow_missing_keys=True,
             ),
         ]
     ),

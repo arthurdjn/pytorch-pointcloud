@@ -1,8 +1,4 @@
-"""Benchmark the PointMLP classifiers on ModelNet40 (single pass, no voting).
-
-The ModelNet40 weights normalize with one std over the whole batch (`std_mode="batch"`), so they are scored on
-batches of 16 in file order like the reference.
-"""
+"""Benchmark the PointMLP classifiers on ModelNet40 (single pass, no voting)."""
 
 import os
 from argparse import ArgumentParser, Namespace
@@ -13,11 +9,10 @@ from torch.nn import Module
 from torch.utils.data import DataLoader, Dataset, Subset
 from tqdm import tqdm
 
-import torch_pointcloud.transforms as T
 from torch_pointcloud.config import DATA_DIR
 from torch_pointcloud.datasets import ModelNet40Hdf5
 from torch_pointcloud.metrics import accuracy, confusion_matrix
-from torch_pointcloud.models import create_model
+from torch_pointcloud.models import create_model, model_info
 from torch_pointcloud.utils.data import DataKeys, PointCloudDataLoader
 from torch_pointcloud.utils.random import seed_everything, set_determinism
 
@@ -25,9 +20,8 @@ CUDA_AVAILABLE = torch.cuda.is_available()
 CPU_COUNT = os.cpu_count()
 DEVICE = "cuda" if CUDA_AVAILABLE else "cpu"
 NUM_WORKERS = CPU_COUNT // 2 if CPU_COUNT is not None else 0
-BATCH_SIZE = 16
+BATCH_SIZE = 16  # the reference's: a prediction depends on the other shapes of the batch
 SEED = 42
-NUM_POINTS = 1024
 
 MODELS = (
     "pointmlp-base.modelnet40.xu-ma",
@@ -65,11 +59,13 @@ def parse_args() -> Namespace:
 
 
 def configure_dataset(args: Namespace) -> Dataset:
+    entry = model_info(args.model)
+
     dataset: Dataset
     dataset = ModelNet40Hdf5(
         root=args.root,
         train=False,
-        transform=T.Slice(keys=[DataKeys.POS, DataKeys.NORMAL], stop=NUM_POINTS),
+        transform=entry["transform"],
         download=args.download,
     )
 
@@ -84,12 +80,7 @@ def configure_dataset(args: Namespace) -> Dataset:
 def configure_dataloader(args: Namespace) -> DataLoader:
     dataset = configure_dataset(args)
 
-    return PointCloudDataLoader(
-        dataset,
-        batch_size=args.batch_size,
-        shuffle=False,
-        num_workers=args.num_workers,
-    )
+    return PointCloudDataLoader(dataset, batch_size=args.batch_size, shuffle=False, num_workers=args.num_workers)
 
 
 def configure_model(args: Namespace) -> Module:

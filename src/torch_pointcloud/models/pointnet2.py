@@ -1203,7 +1203,6 @@ _OPENPOINTS_CLS_HPARAMS: Dict[str, Any] = dict(
         [
             T.CopyItems(keys=DataKeys.POS, dst_keys=DataKeys.ORIGIN_POS),
             T.Slice(keys=[DataKeys.POS, DataKeys.NORMAL], stop=1024, dst_index_key=DataKeys.INDEX),
-            T.Rescale(keys=DataKeys.POS, method="centroid"),
         ]
     ),
 )
