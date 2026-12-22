@@ -9,7 +9,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 from torch import Tensor
-from torch_geometric.nn import MLP, global_max_pool, global_mean_pool
+from torch_geometric.nn import MLP, global_max_pool
 
 import torch_pointcloud.transforms as T
 from torch_pointcloud.datasets.modelnet import MODELNET40_CLASSES
@@ -22,6 +22,7 @@ from torch_pointcloud.layers import (
     create_pool,
 )
 from torch_pointcloud.ops.cluster import knn_table
+from torch_pointcloud.ops.math import stable_scatter
 from torch_pointcloud.utils.conversion import ensure_list, ensure_list_size, is_iterable
 from torch_pointcloud.utils.data import DataKeys
 from torch_pointcloud.utils.types import FeaturesDict, OptTensor
@@ -715,7 +716,7 @@ class CurveNetPartSegmentation(PartSegmentationModel):
 
     def forward_head(self, x: Tensor, batch: Tensor, pre_logits: bool = False) -> Tensor:
         x = self.proj(x)
-        gate = torch.sigmoid(self.se(global_mean_pool(x, batch)))  # (B, C)
+        gate = torch.sigmoid(self.se(stable_scatter(x, batch, reduce="mean")))  # (B, C)
         x = x * gate.index_select(0, batch)
         x = F.dropout(x, p=self.dropout, training=self.training)
         return x if pre_logits else self.head(x)

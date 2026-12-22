@@ -7,6 +7,8 @@ import torch.nn as nn
 from torch import Tensor
 from torch_geometric.utils import scatter
 
+from torch_pointcloud.ops.math import stable_scatter
+
 from ._modules import ModuleLike, RegisteredModuleLike, create_module
 
 
@@ -53,7 +55,7 @@ class MinPool(nn.Module):
 
 
 class MeanPool(nn.Module):
-    r"""Per-segment mean pooling over a packed batch, via `torch_geometric.utils.scatter(reduce="mean")`.
+    r"""Per-segment mean pooling over a packed batch, via `stable_scatter(reduce="mean")`.
 
     Args:
         dim: Dimension along which to pool.
@@ -70,7 +72,7 @@ class MeanPool(nn.Module):
         self.dim_size = dim_size
 
     def forward(self, x: Tensor, batch: Tensor) -> Tensor:
-        return scatter(x, batch, dim=self.dim, dim_size=self.dim_size, reduce="mean")
+        return stable_scatter(x, batch, dim=self.dim, dim_size=self.dim_size, reduce="mean")
 
 
 class MulPool(nn.Module):
@@ -95,7 +97,7 @@ class MulPool(nn.Module):
 
 
 class SumPool(nn.Module):
-    r"""Per-segment sum pooling over a packed batch, via `torch_geometric.utils.scatter(reduce="sum")`.
+    r"""Per-segment sum pooling over a packed batch, via `stable_scatter(reduce="sum")`.
 
     Args:
         dim: Dimension along which to pool.
@@ -112,7 +114,7 @@ class SumPool(nn.Module):
         self.dim_size = dim_size
 
     def forward(self, x: Tensor, batch: Tensor) -> Tensor:
-        return scatter(x, batch, dim=self.dim, dim_size=self.dim_size, reduce="sum")
+        return stable_scatter(x, batch, dim=self.dim, dim_size=self.dim_size, reduce="sum")
 
 
 class CatPool(nn.Module):
