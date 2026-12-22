@@ -39,7 +39,7 @@ from torch_pointcloud.metrics import (
 )
 from torch_pointcloud.metrics.instance_segmentation import InstanceMatches
 from torch_pointcloud.models import ForAINetInstanceSegmentation, create_model
-from torch_pointcloud.ops.cluster import nearest, nearest_label
+from torch_pointcloud.ops.cluster import knn_table
 from torch_pointcloud.ops.mask import instance_to_mask, mask_nms, mask_to_instance
 from torch_pointcloud.utils.data import DataKeys, PointCloudDataLoader
 from torch_pointcloud.utils.random import seed_everything, set_determinism
@@ -224,12 +224,16 @@ def evaluate(
         scene: Dict[str, Any] = {key: data[key] for key in (DataKeys.POS, DataKeys.HEIGHT, DataKeys.BATCH)}
         instances = inferer(scene, predictor)
         pos, origin_pos = data[DataKeys.POS], data[DataKeys.ORIGIN_POS]
-        semantic = instances["semantic_logits"][nearest(origin_pos, pos)].argmax(dim=1)
-        # A point takes the tree of its nearest sampled point in a tree when its own class is a tree class; trees
-        # left with fewer than MIN_POINTS points are dropped.
-        instance = mask_to_instance(instances["mask_index"], instances["scores"], pos.size(0))
-        instance = nearest_label(instance, pos, origin_pos, max_distance=MAX_DISTANCE)
-        instance[~torch.isin(semantic, thing_classes)] = -1
+        semantic = instances["semantic_logits"][knn_table(pos, origin_pos, k=1).squeeze(1)].argmax(dim=1)
+        # A point of a tree class takes the tree of its nearest sampled point in a tree, at most MAX_DISTANCE away;
+        # trees left with fewer than MIN_POINTS points are dropped.
+        sampled = mask_to_instance(instances["mask_index"], instances["scores"], pos.size(0))
+        in_tree = (sampled >= 0).nonzero().squeeze(1)
+        instance = torch.full_like(semantic, -1)
+        if in_tree.numel() > 0:
+            neighbor = in_tree[knn_table(pos[in_tree], origin_pos, k=1).squeeze(1)]
+            reached = (pos[neighbor] - origin_pos).norm(dim=1) <= MAX_DISTANCE
+            instance = torch.where(reached & torch.isin(semantic, thing_classes), sampled[neighbor], -1)
         _, inverse, counts = torch.unique(instance, return_inverse=True, return_counts=True)
         instance[(counts < MIN_POINTS)[inverse]] = -1
 
