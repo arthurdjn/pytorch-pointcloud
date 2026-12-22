@@ -11,6 +11,7 @@ from torch_pointcloud.ops.cluster import (
     dense_neighbors,
     fps,
     gather_neighbors,
+    grid_cluster,
     group,
     knn,
     knn_graph,
@@ -18,8 +19,9 @@ from torch_pointcloud.ops.cluster import (
     knn_table,
     radius,
     radius_graph,
+    radius_knn,
 )
-from torch_pointcloud.utils.imports import _PYG_LIB_AVAILABLE
+from torch_pointcloud.utils.imports import _CUDA_AVAILABLE, _PYG_LIB_AVAILABLE
 
 
 def test_fps_with_ratio_and_num_nodes() -> None:
@@ -447,3 +449,96 @@ def test_knn_table_sample_smaller_than_k_raises() -> None:
     batch = torch.tensor([0] * 7 + [1] * 3)
     with pytest.raises(ValueError, match="at least `k`"):
         knn_table(pos, pos, 4, batch_x=batch, batch_y=batch)
+
+
+@pytest.mark.skipif(not _PYG_LIB_AVAILABLE, reason="pyg-lib is not installed")
+def test_radius_knn_matches_brute_force_within_each_sample() -> None:
+    torch.manual_seed(0)
+    x, y = torch.rand(60, 3), torch.rand(40, 3)
+    batch_x = torch.arange(2).repeat_interleave(30)
+    batch_y = torch.arange(2).repeat_interleave(20)
+    query, neighbor = radius_knn(x, y, r=0.3, k=4, batch_x=batch_x, batch_y=batch_y, batch_size=2)
+
+    distances = torch.cdist(y, x)
+    distances[batch_y.unsqueeze(1) != batch_x.unsqueeze(0)] = float("inf")
+    nearest = distances.topk(4, dim=1, largest=False)
+    expected = {(i, int(j)) for i in range(40) for d, j in zip(nearest.values[i], nearest.indices[i]) if d < 0.3}
+    assert set(zip(query.tolist(), neighbor.tolist())) == expected
+    assert 0 < len(expected) < 40 * 4
+
+
+@pytest.mark.skipif(not _PYG_LIB_AVAILABLE, reason="pyg-lib is not installed")
+def test_radius_knn_lists_the_neighbors_of_a_query_closest_first() -> None:
+    torch.manual_seed(0)
+    x = torch.rand(50, 3)
+    query, neighbor = radius_knn(x, x, r=0.5, k=5)
+    distances = (x[query] - x[neighbor]).norm(dim=1)
+    same_query = query[1:] == query[:-1]
+    assert bool((distances[1:] >= distances[:-1])[same_query].all())
+    first = torch.cat([torch.tensor([True]), ~same_query])
+    assert torch.equal(neighbor[first], torch.arange(50))
+
+
+@pytest.mark.skipif(not _PYG_LIB_AVAILABLE, reason="pyg-lib is not installed")
+def test_radius_knn_without_a_neighbor_in_the_ball_returns_no_edge() -> None:
+    x = torch.tensor([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]])
+    y = torch.tensor([[0.0, 0.1, 0.0], [5.0, 5.0, 5.0]])
+    neighbors = radius_knn(x, y, r=0.5, k=2)
+    assert neighbors.tolist() == [[0], [0]]
+
+
+@pytest.mark.skipif(not _PYG_LIB_AVAILABLE, reason="pyg-lib is not installed")
+def test_grid_cluster_groups_the_points_of_a_cell_within_each_sample() -> None:
+    torch.manual_seed(0)
+    pos = torch.rand(400, 3) * 2.0 - 1.0
+    batch = torch.arange(2).repeat_interleave(200)
+    cluster, index = grid_cluster(pos, 0.25, batch=batch, batch_size=2)
+
+    cells = torch.floor(pos.double() / 0.25).long()
+    keys = {tuple(key) for key in torch.cat([batch.unsqueeze(1), cells], dim=1).tolist()}
+    assert cluster.shape == (400,) and index.shape == (len(keys),)
+    assert int(cluster.max()) + 1 == len(keys)
+    same_cluster = cluster.unsqueeze(1) == cluster.unsqueeze(0)
+    same_cell = (cells.unsqueeze(1) == cells.unsqueeze(0)).all(dim=2) & (batch.unsqueeze(1) == batch.unsqueeze(0))
+    assert torch.equal(same_cluster, same_cell)
+    assert torch.equal(cluster[index], torch.arange(len(keys)))
+    assert bool((batch[index][1:] >= batch[index][:-1]).all())
+
+
+@pytest.mark.skipif(not _PYG_LIB_AVAILABLE, reason="pyg-lib is not installed")
+def test_grid_cluster_counts_each_sample_from_its_own_corner() -> None:
+    torch.manual_seed(0)
+    pos = torch.rand(100, 3)
+    shifted = torch.cat([pos, pos + torch.tensor([10.0, -20.0, 30.0])])
+    batch = torch.arange(2).repeat_interleave(100)
+    alone, _ = grid_cluster(pos, 0.5)
+    cluster, _ = grid_cluster(shifted, 0.5, batch=batch)
+    assert torch.equal(cluster[:100], alone)
+    assert torch.equal(cluster[100:] - cluster[100:].min(), alone)
+
+
+@pytest.mark.skipif(not _PYG_LIB_AVAILABLE, reason="pyg-lib is not installed")
+def test_grid_cluster_puts_boundary_coordinates_on_the_side_of_the_reference_arithmetic() -> None:
+    torch.manual_seed(0)
+    # Millimetre coordinates: many lie on a boundary of a 5 cm grid, where the rounding decides the cell.
+    pos = torch.randint(-3000, 3000, (5000, 3)).float() / 1000.0
+    cluster, _ = grid_cluster(pos, 0.05)
+
+    size = torch.tensor(0.05)
+    corner = torch.floor(pos.min(dim=0).values * (1.0 / size)) * size
+    cells = torch.floor((pos - corner) / size).long()
+    _, expected = torch.unique(cells, dim=0, return_inverse=True)
+    same_cluster = cluster[:1000].unsqueeze(1) == cluster.unsqueeze(0)
+    same_cell = expected[:1000].unsqueeze(1) == expected.unsqueeze(0)
+    assert torch.equal(same_cluster, same_cell)
+    assert int(cluster.max()) == int(expected.max())
+
+
+@pytest.mark.skipif(not _CUDA_AVAILABLE, reason="the cells are compared between the CPU and CUDA")
+def test_grid_cluster_gives_the_same_cells_on_cuda() -> None:
+    torch.manual_seed(0)
+    pos = torch.randint(-3000, 3000, (5000, 3)).float() / 1000.0
+    batch = torch.arange(2).repeat_interleave(2500)
+    cluster, _ = grid_cluster(pos, 0.05, batch=batch, batch_size=2)
+    cluster_cuda, _ = grid_cluster(pos.cuda(), 0.05, batch=batch.cuda(), batch_size=2)
+    assert torch.equal(cluster, cluster_cuda.cpu())
