@@ -108,7 +108,6 @@ from .serialized_attention import (
     patch_layout,
 )
 from .serialized_pool import SerializedPool, SerializedUpsample
-from .siglip_text_encoder import SigLIPTextEncoder
 from .spconv_blocks import (
     SparseBasicBlock,
     SparseBasicStage,
@@ -119,7 +118,6 @@ from .spconv_blocks import (
     SubMConv3dBlock,
     SubMConv3dResidualBlock,
 )
-from .text_encoder import TextEncoder, load_text_model
 from .tnet import DynamicTNet, TNet
 from .torchsparse_blocks import TorchSparseConvBlock, TorchSparseResidualBlock
 from .transformer import (
@@ -252,7 +250,6 @@ __all__ = [
     "patch_layout",
     "SerializedPool",
     "SerializedUpsample",
-    "SigLIPTextEncoder",
     "SparseBasicBlock",
     "SparseBasicStage",
     "SparseConvBlock",
@@ -261,8 +258,6 @@ __all__ = [
     "StridedSparseConv3d",
     "SubMConv3dBlock",
     "SubMConv3dResidualBlock",
-    "TextEncoder",
-    "load_text_model",
     "DynamicTNet",
     "TNet",
     "TorchSparseConvBlock",

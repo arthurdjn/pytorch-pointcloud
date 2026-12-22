@@ -31,11 +31,11 @@ class Find3DOpenVocabularySegmentation(OpenVocabularySegmentationModel):
 
     A `PointTransformerV3Encoder` and `PointTransformerV3Decoder` give per-point features, and an MLP projects them
     onto the embedding space of a text encoder. `forward` returns unit vectors, so their product with unit text
-    embeddings (`layers.SigLIPTextEncoder`) is the cosine similarity that labels a point with the part query it
-    matches best, such as `"leg of a chair"`, for any part of any object. The released weights were trained on
-    Objaverse objects labelled by a 2D data engine and read color and normal per point. Each registered checkpoint
-    names its text encoder, the revision of that encoder and its prompt template in `weights["text_model"]`,
-    `weights["text_revision"]` and `weights["prompt_template"]`.
+    embeddings is the cosine similarity that labels a point with the part query it matches best, such as
+    `"leg of a chair"`, for any part of any object. The released weights were trained on Objaverse objects labelled by
+    a 2D data engine and read color and normal per point. Each registered checkpoint names its text encoder, the
+    revision of that encoder and its prompt template in `weights["text_model"]`, `weights["text_revision"]` and
+    `weights["prompt_template"]`.
 
     Note:
         Run the model on a GPU: the sparse convolutions of the positional encoding use the default algorithm of
@@ -206,7 +206,7 @@ class Find3DOpenVocabularySegmentation(OpenVocabularySegmentationModel):
 
     @property
     def num_features(self) -> int:
-        """Channel count $C$ of the per-point decoder features entering the projection."""
+        r"""Channel count $C$ of the per-point decoder features entering the projection."""
         return self.decoder.out_channels
 
     def configure_head(self) -> nn.Module:

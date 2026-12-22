@@ -5,17 +5,17 @@ from argparse import ArgumentParser, Namespace
 from typing import Any, Dict, List
 
 import torch
+import torch.nn.functional as F
 from torch import Tensor
 from torch.utils.data import DataLoader, Dataset, Subset
 from tqdm import tqdm
+from transformers import AutoTokenizer, CLIPTextModelWithProjection
 
 import torch_pointcloud.transforms as T
 from torch_pointcloud.config import DATA_DIR
 from torch_pointcloud.datasets import ScanNet20
-from torch_pointcloud.inferers import SimpleInferer
-from torch_pointcloud.layers import CLIPTextEncoder
 from torch_pointcloud.metrics import accuracy, confusion_matrix, intersection_over_union
-from torch_pointcloud.models import OpenVocabularySegmentationModel, create_model
+from torch_pointcloud.models import OpenVocabularySegmentationModel, create_model, model_info
 from torch_pointcloud.utils.data import DataKeys, PointCloudDataLoader
 from torch_pointcloud.utils.random import seed_everything, set_determinism
 
@@ -24,7 +24,6 @@ CPU_COUNT = os.cpu_count()
 DEVICE = "cuda" if CUDA_AVAILABLE else "cpu"
 NUM_WORKERS = CPU_COUNT // 2 if CPU_COUNT is not None else 0
 SEED = 42
-VOXEL_SIZE = 0.02
 # The ScanNet20 classes the annotation-free setup scores, spelled as the authors prompt them; wall, floor and
 # otherfurniture are left out of the vocabulary and of the score.
 CLASSES = (
@@ -49,27 +48,6 @@ CLASSES = (
 # The CLIP ViT-B/16 checkpoints were scored with ScanNet's own spelling of a class name, the ViT-B/32 ones with CLASSES.
 SPELLING = {"openai/clip-vit-base-patch16": {"refrigerator": "refridgerator"}}
 
-# ScanNet20 labels 3-19 (cabinet to bathtub) become 0-16; unannotated, wall (1), floor (2) and otherfurniture (20) -1.
-TRANSFORM = T.Compose(
-    [
-        T.Relabel(keys=DataKeys.SEGMENT, labels=range(3, 20), default=-1),
-        T.Normalize(keys=DataKeys.COLOR, mean=[127.5, 127.5, 127.5], std=[127.5, 127.5, 127.5]),
-        T.CopyItems(keys=DataKeys.POS, dst_keys="pos_centered"),
-        T.Shift(keys="pos_centered", method="centroid"),
-        T.Cat(keys=[DataKeys.COLOR, "pos_centered"], dst_key=DataKeys.X, dim=1),
-    ]
-)
-INFERER_TRANSFORM = T.Voxelize(
-    pos_key=DataKeys.POS,
-    pos_reduce="first",
-    size=VOXEL_SIZE,
-    origin="min",
-    keys=[DataKeys.X],
-    reduce="mean",
-    dst_pos_grid_key=DataKeys.POS_GRID,
-    dst_inverse_key=DataKeys.INVERSE,
-)
-
 
 def main() -> None:
     args = parse_args()
@@ -80,15 +58,14 @@ def main() -> None:
     model, info = create_model(args.model, task="open-vocabulary-segmentation", pretrained=True, return_info=True)
     weights = info["weights"]
     assert weights is not None
-    text_encoder = CLIPTextEncoder(weights["text_model"], revision=weights["text_revision"])
     spelling = SPELLING.get(weights["text_model"], {})
     prompts = [weights["prompt_template"].format(spelling.get(name, name)) for name in CLASSES]
-    inferer = SimpleInferer(transform=INFERER_TRANSFORM, inverse_key=DataKeys.INVERSE)
+    text = embed_prompts(prompts, weights["text_model"], weights["text_revision"])
     dataloader = configure_dataloader(args)
 
     num_scenes = len(dataloader.dataset)  # type: ignore[arg-type]
     print(f"Test set: {num_scenes} scenes  (single pass, scored at full resolution)")
-    metrics = evaluate(model, text_encoder, prompts, dataloader, inferer, args.device)
+    metrics = evaluate(model, text, dataloader, args.device)
     print("\nResults:")
     for key, value in metrics.items():
         print(f"  {key:<24} {value:.4f}")
@@ -108,12 +85,25 @@ def parse_args() -> Namespace:
     return parser.parse_args()
 
 
+@torch.no_grad()
+def embed_prompts(prompts: List[str], name: str, revision: str) -> Tensor:
+    tokenizer = AutoTokenizer.from_pretrained(name, revision=revision)
+    text_model = CLIPTextModelWithProjection.from_pretrained(name, revision=revision)
+    tokens = tokenizer(prompts, padding=True, return_tensors="pt")
+    return F.normalize(text_model(**tokens).text_embeds, dim=-1)
+
+
 def configure_dataset(args: Namespace) -> Dataset:
+    transform = model_info(args.model, task="open-vocabulary-segmentation")["transform"]
+    assert transform is not None
+    # ScanNet20 classes 2-18 (cabinet to bathtub) become 0-16; wall (0), floor (1) and otherfurniture (19) become -1.
+    transform = T.Compose([transform, T.Relabel(keys=DataKeys.ORIGIN_SEGMENT, labels=range(2, 19), default=-1)])
+
     dataset: Dataset
     dataset = ScanNet20(
         root=args.root,
         split=args.split,
-        transform=TRANSFORM,
+        transform=transform,
         download=args.download,
         force_process=args.force_process,
         num_workers=args.num_workers,
@@ -135,27 +125,21 @@ def configure_dataloader(args: Namespace) -> DataLoader:
 @torch.no_grad()
 def evaluate(
     model: OpenVocabularySegmentationModel,
-    text_encoder: CLIPTextEncoder,
-    prompts: List[str],
+    text: Tensor,
     dataloader: DataLoader,
-    inferer: SimpleInferer,
     device: str,
 ) -> Dict[str, Any]:
     model.to(device).eval()
-    text = text_encoder.to(device)(prompts)
-    num_classes = len(prompts)
+    text = text.to(device)
+    num_classes = len(text)
     cm = torch.zeros(num_classes, num_classes, dtype=torch.long)
-
-    def predictor(d: Dict[str, Any]) -> Tensor:
-        embeddings = model(d[DataKeys.X], d[DataKeys.POS_GRID], d[DataKeys.BATCH])
-        return embeddings @ text.t()
 
     pbar = tqdm(dataloader, total=len(dataloader), desc="Testing")
     for data in pbar:
         data = {key: value.to(device) if torch.is_tensor(value) else value for key, value in data.items()}
-        logits = inferer(data, predictor=predictor)
-        preds = logits.argmax(dim=1)
-        cm += confusion_matrix(preds.cpu(), data[DataKeys.SEGMENT].cpu(), num_classes, ignore_index=-1)
+        embeddings = model(data[DataKeys.X], data[DataKeys.POS_GRID], data[DataKeys.BATCH])
+        preds = (embeddings @ text.t()).argmax(dim=1)[data[DataKeys.INVERSE]]
+        cm += confusion_matrix(preds.cpu(), data[DataKeys.ORIGIN_SEGMENT].cpu(), num_classes, ignore_index=-1)
         pbar.set_postfix({"mIoU": f"{intersection_over_union(cm):.4f}"})
 
     return {
