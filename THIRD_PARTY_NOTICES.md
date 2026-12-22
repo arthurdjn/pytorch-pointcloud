@@ -64,8 +64,8 @@ Licenses of the datasets the checkpoints were trained on.
 | ModelNet40                                      | academic research only                                    | 23          |
 | SemanticKITTI                                   | CC BY-NC-SA 4.0                                           | 23          |
 | ShapeNet, ShapeNetPart                          | non-commercial research and educational use               | 14          |
-| ScanNet                                         | terms of use, non-commercial research and educational use | 27          |
-| nuScenes                                        | CC BY-NC-SA 4.0                                           | 8           |
+| ScanNet                                         | terms of use, non-commercial research and educational use | 29          |
+| nuScenes                                        | CC BY-NC-SA 4.0                                           | 16          |
 | ScanNet++, ARKitScenes (joint training)         | non-commercial                                            | 4           |
 | Structured3D                                    | terms of use, non-commercial research and educational use | 3           |
 | KITTI                                           | CC BY-NC-SA 3.0                                           | 3           |
@@ -136,4 +136,3 @@ Installed separately, only for the architectures that need them.
 | `lightning`, `torchmetrics`                                                                      | Apache-2.0                  |
 | `laspy`                                                                                          | BSD-2-Clause                |
 | `lazrs`                                                                                          | MIT                         |
-| `transformers`                                                                                   | Apache-2.0                  |
