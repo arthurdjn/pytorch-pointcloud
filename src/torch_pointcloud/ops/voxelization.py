@@ -277,11 +277,11 @@ def sparse_voxelize(
     pos: Tensor,
     batch: Tensor,
     voxel_size: float,
-    reduce: str,
-    return_inverse: Literal[True],
+    reduce: str = "mean",
+    return_inverse: Literal[False] = False,
     *,
     origin: Literal["min", "grid"] = ...,
-) -> Tuple[Tensor, IntTensor, Tensor, Tensor]: ...
+) -> Tuple[Tensor, IntTensor, Tensor]: ...
 
 
 @overload
@@ -291,10 +291,10 @@ def sparse_voxelize(
     batch: Tensor,
     voxel_size: float,
     reduce: str = "mean",
-    return_inverse: Literal[False] = False,
+    return_inverse: Literal[True] = ...,
     *,
     origin: Literal["min", "grid"] = ...,
-) -> Tuple[Tensor, IntTensor, Tensor]: ...
+) -> Tuple[Tensor, IntTensor, Tensor, Tensor]: ...
 
 
 def sparse_voxelize(
