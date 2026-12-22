@@ -6,6 +6,19 @@ All notable changes to this project are documented in this file. The format is b
 
 ## Unreleased
 
+- Fixed mean and sum pooling over large groups in half precision on CUDA, which gave wrong values: `MeanPool`, `SumPool`, `TNet`, `VoxelGridPool`, `GeometricAffineConv`, the voxelization functions, and CurveNet, PointNeXt, Point Transformer and SPVCNN under autocast.
+- Added `ops.math.stable_scatter`, a `scatter` that keeps half-precision values exact.
+- Fixed `KNNWindowInferer` never finishing on large coordinates or on many points at one position, and taking points that are not the nearest at large coordinates.
+- Fixed `gaussian_kernel_density` returning wrong densities far from the origin.
+- Fixed `PointRCNNLoss` failing under autocast and losing the gradient of a confident false positive.
+- Fixed the gradient of `sigmoid_focal_loss` at a logit of 0.
+- Fixed `TransFusionHeadLoss` and `MultiGroupAnchorHeadLoss` returning NaN on a box of unknown velocity.
+- Fixed `MultiGroupAnchorHead` decoding on the anchors of another class when `head_class_groups` is not in ascending order.
+- Fixed `DynamicMeanVFE` returning wrong voxels when the batch holds more than $2^{31}$ grid cells.
+- Fixed `safe_divide` giving a NaN gradient at a zero denominator.
+- Fixed `build_octree` returning a CPU octree for points on the GPU.
+- Changed `add_self_loops=True` to add no loop on a graph from points to centers in `PointNet2Conv`, `PointNeXtConv`, `PointConv`, `PointConvDensity`, `GeometricAffineConv` and `PointTransformerConv`: it linked unrelated points.
+
 ## 0.0.23 (2026-12-22)
 
 - Fixed a fresh install failing at import with torch 2.16, which `torch-geometric` 2.8.1 does not support: the requirement is `torch<2.16`.
