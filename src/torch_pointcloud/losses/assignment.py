@@ -55,7 +55,7 @@ def assignment_negative_log_likelihood(
     if col_mask is None:
         col_mask = col_points.new_ones(col_points.shape[:2], dtype=torch.bool)
 
-    distances = torch.cdist(row_points, col_points)  # (B, N, M)
+    distances = torch.cdist(row_points, col_points, compute_mode="donot_use_mm_for_euclid_dist")  # (B, N, M)
     matches = (distances < radius) & row_mask.unsqueeze(2) & col_mask.unsqueeze(1)
     labels = torch.zeros_like(log_assignment, dtype=torch.bool)
     labels[:, :-1, :-1] = matches

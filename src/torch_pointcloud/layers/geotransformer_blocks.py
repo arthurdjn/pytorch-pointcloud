@@ -21,8 +21,7 @@ class GeometricStructureEmbedding(nn.Module):
     distance $d_{ij} / \sigma_d$ and a projection of the sinusoidal embedding of the angles between
     $\vec{p_i p_j}$ and the vectors from $p_i$ to its $k$ nearest superpoints, scaled by $\sigma_a$ and reduced
     over the $k$ neighbors. A set of fewer than `angle_k + 1` superpoints measures the angles against all the
-    others, and a single superpoint has no angular term. The distances lose precision far from the origin: center the
-    points first when their coordinates are large next to their extent.
+    others, and a single superpoint has no angular term.
 
     Args:
         embed_dim: Embedding width $C$.
@@ -65,7 +64,7 @@ class GeometricStructureEmbedding(nn.Module):
     def embedding_indices(self, points: Tensor) -> Tuple[Tensor, Tensor]:
         r"""Distance indices $(B, N, N)$ and angular indices $(B, N, N, k)$ of a superpoint set."""
         batch_size, num_points, _ = points.shape
-        dist_map = torch.cdist(points, points)  # (B, N, N)
+        dist_map = torch.cdist(points, points, compute_mode="donot_use_mm_for_euclid_dist")  # (B, N, N)
         d_indices = dist_map / self.sigma_d
 
         k = min(self.angle_k, num_points - 1)
