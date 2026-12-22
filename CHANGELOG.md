@@ -9,6 +9,10 @@ All notable changes to this project are documented in this file. The format is b
 - Fixed `pointmlp-base.modelnet40.xu-ma` and `pointmlp-elite.modelnet40.xu-ma` running the per-sample standard deviation: they use one over the whole batch, as trained (OA 93.88 to 94.17 and 92.79 to 93.31), and so does the PointMLP ModelNet40 training script.
 - Fixed the PointNet++ ModelNet40 benchmark scoring `pointnet2.modelnet40.openpoints` on the resampled shapes instead of the HDF5 ones it was trained on (OA 91.90 to 92.87).
 - Fixed the registered transforms of the PointMLP ModelNet40 checkpoints, `pointnext-sm-c64.modelnet40.openpoints` and `pointnet2.modelnet40.openpoints` to the protocol of their scores: the first 1024 points, not rescaled.
+
+## 0.0.23 (2026-12-22)
+
+- Fixed a fresh install failing at import with torch 2.16, which `torch-geometric` 2.8.1 does not support: the requirement is `torch<2.16`.
 - Fixed `create_model` skipping the checkpoint keys whose shape differs from the model without a message: it warns with each key and both shapes when no hparam was overridden. The same keys load; an override (`in_channels=C`, `num_classes=K`) is expected to change shapes and stays quiet, except for a key stored in another layout (as many elements, another shape).
 - Fixed `Compose(allow_missing_keys=...)` changing the transforms it is given: it runs copies of them, and `model_info` and `create_model(return_info=True)` return a copy of the registered transform.
 - Fixed `allow_missing_keys=True` still raising on an absent optional key: the feature and attribute keys of `PasteBoxes`, the `ignore_fields` keys of `RelabelBoxes` and the `feature_key` of `HardVoxelize` and `DynamicVoxelize`.
