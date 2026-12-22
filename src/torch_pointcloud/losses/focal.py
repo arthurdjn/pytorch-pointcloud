@@ -62,7 +62,7 @@ def sigmoid_focal_loss(
     alpha_weight = targets * alpha + (1.0 - targets) * (1.0 - alpha)
     pt = targets * (1.0 - prob) + (1.0 - targets) * prob
     focal_weight = alpha_weight * pt.pow(gamma)
-    bce = F.binary_cross_entropy_with_logits(logits, targets.to(logits.dtype), reduction="none")
+    bce = F.binary_cross_entropy_with_logits(logits, targets.to(logits.dtype).expand_as(logits), reduction="none")
     loss = focal_weight * bce
     if weights is not None:
         loss = loss * weights.unsqueeze(-1)

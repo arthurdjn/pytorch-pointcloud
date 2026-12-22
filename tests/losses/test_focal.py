@@ -22,3 +22,9 @@ def test_sigmoid_focal_loss_gradient_at_a_zero_logit() -> None:
     logits = torch.zeros(1, 2, dtype=torch.float64, requires_grad=True)
     targets = torch.tensor([[0.0, 1.0]], dtype=torch.float64)
     assert torch.autograd.gradcheck(lambda x: sigmoid_focal_loss(x, targets), logits)
+
+
+def test_sigmoid_focal_loss_broadcasts_the_targets() -> None:
+    logits = torch.randn(3, 2, 4, generator=torch.Generator().manual_seed(0))
+    targets = torch.tensor([[1.0, 0.0, 0.0, 1.0], [0.0, 0.0, 1.0, 0.0]])
+    assert torch.equal(sigmoid_focal_loss(logits, targets), sigmoid_focal_loss(logits, targets.expand(3, 2, 4)))
