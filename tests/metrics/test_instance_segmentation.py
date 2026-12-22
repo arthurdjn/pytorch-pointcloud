@@ -616,8 +616,9 @@ def test_instance_precision_recall_and_f1_average_over_the_classes() -> None:
     assert instance_precision(matches) == 0.5
     assert instance_recall(matches) == pytest.approx(2 / 3)
     assert instance_f1_score(matches) == pytest.approx(4 / 7)
-    assert instance_precision(matches, average="macro") == pytest.approx((2 / 3 + 0.0) / 2)
-    assert instance_recall(matches, average="macro") == 0.5
+    assert instance_precision(matches, average="macro") == pytest.approx((2 / 3 + 0.0 + 0.0) / 3)
+    assert instance_precision(matches, average="macro", zero_division=1.0) == pytest.approx((2 / 3 + 1.0 + 0.0) / 3)
+    assert instance_recall(matches, average="macro") == pytest.approx((1.0 + 0.0 + 0.0) / 3)
     assert instance_f1_score(matches, average="macro") == pytest.approx((4 / 5 + 0.0 + 0.0) / 3)
     assert instance_precision(matches, average="none").tolist() == pytest.approx([2 / 3, 0.0, 0.0])
     assert instance_recall(matches, average="none", zero_division=1.0).tolist() == pytest.approx([1.0, 0.0, 1.0])
@@ -625,7 +626,9 @@ def test_instance_precision_recall_and_f1_average_over_the_classes() -> None:
     assert instance_f1_score(matches, average="none", class_names=names) == pytest.approx(
         {"tree": 0.8, "shrub": 0.0, "pole": 0.0}
     )
+    # a class with neither predictions nor instances stays out of the mean
     assert instance_recall(matches, average="none", num_classes=4).shape == (4,)
+    assert instance_recall(matches, average="macro", num_classes=4) == pytest.approx(1 / 3)
     with pytest.raises(ValueError, match="class_names"):
         instance_precision(matches, num_classes=2, class_names=names)
 
