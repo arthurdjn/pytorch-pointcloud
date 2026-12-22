@@ -1,5 +1,6 @@
 """Inference strategies for scenes larger than one forward pass: tiling, windows, and refinement."""
 
+from .cylinder import CylinderInstanceSegmentationInferer
 from .inferer import Inferer
 from .knn_window import KNNWindowInferer, knn_window_inference
 from .part_refinement import PartRefinementInferer, part_refinement_inference
@@ -10,6 +11,7 @@ from .tta import TTAInferer, scale_flip_tta_transforms, simple_tta_transforms
 from .voxel_partition import VoxelPartitionInferer
 
 __all__ = [
+    "CylinderInstanceSegmentationInferer",
     "Inferer",
     "KNNWindowInferer",
     "knn_window_inference",

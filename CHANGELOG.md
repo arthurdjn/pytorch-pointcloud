@@ -11,6 +11,9 @@ All notable changes to this project are documented in this file. The format is b
 - Changed `instance_matches` to take a model's `decode` output (sparse masks, optional `ignore_mask`) and a `batch` to score a packed batch, and to count the points without an instance as void; the dense-mask call, by position, is deprecated and will be removed in a future release.
 - Added a `sigma` option to `RandomColorShift` for normal per-channel offsets.
 - Changed the `select_inputs` error for a missing `batch_<key>` input to name the `cat_keys` to collate with.
+- Added ForAINet with the `forainet.for-instance.prs-eth` and `segment-any-tree.for-instance.nibio` checkpoints, the `FORinstance` dataset and their benchmark.
+- Added `CylinderInstanceSegmentationInferer`, `ops.cluster.region_grow`, `ops.cluster.mean_shift` and `ops.mask`.
+- Added the instance precision, recall, F1 and coverage metrics.
 
 ## 0.0.23 (2026-12-22)
 

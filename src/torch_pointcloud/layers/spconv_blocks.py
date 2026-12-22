@@ -16,10 +16,11 @@ from .norms import create_norm
 
 if TYPE_CHECKING:
     import spconv.pytorch as spconv
-    from spconv.pytorch import SparseConv3d, SparseSequential
+    from spconv.pytorch import SparseConv3d, SparseConvTranspose3d, SparseSequential
     from spconv.pytorch import SubMConv3d as SpconvSubMConv3d
 else:
     SparseConv3d, _ = optional_import("spconv.pytorch", "SparseConv3d", url=_SPCONV_GITHUB_URL)
+    SparseConvTranspose3d, _ = optional_import("spconv.pytorch", "SparseConvTranspose3d", url=_SPCONV_GITHUB_URL)
     SparseSequential, _ = optional_import("spconv.pytorch", "SparseSequential", url=_SPCONV_GITHUB_URL)
     SpconvSubMConv3d, _ = optional_import("spconv.pytorch", "SubMConv3d", url=_SPCONV_GITHUB_URL)
 
@@ -201,6 +202,74 @@ class StridedSparseConv3d(SparseConv3d):
         out.spatial_shape = spatial_shape
         out.indices = parents.int().contiguous()
         return out
+
+
+class StridedSparseConvTranspose3d(SparseConvTranspose3d):
+    r"""Transposed strided sparse 3D convolution onto given finer voxels, the transpose of `StridedSparseConv3d`.
+
+    The output voxels are those of `target` (typically the voxels the input was strided from) and nothing else:
+    `spconv.SparseConvTranspose3d` also emits every voxel a window reaches. Output voxel $c$ sums the input voxels
+    $o$ with $c = s o + d$, over the window offsets $d$ centred on $0$ for an odd kernel and starting there for an
+    even one; a target voxel no window reaches is zero.
+
+    Args:
+        in_channels: Number of input channels.
+        out_channels: Number of output channels.
+        kernel_size: Convolution kernel size.
+        stride: Convolution stride $s$.
+        bias: Whether the convolution has a bias term.
+
+    Example:
+        ```python
+        import spconv.pytorch as spconv
+        import torch
+        from torch_pointcloud.layers import StridedSparseConvTranspose3d
+
+        fine = torch.tensor([[0, 0, 0, 0], [0, 1, 0, 0], [0, 3, 3, 3]], dtype=torch.int32, device="cuda")
+        coarse = torch.tensor([[0, 0, 0, 0], [0, 1, 1, 1]], dtype=torch.int32, device="cuda")
+        x = spconv.SparseConvTensor(torch.randn(2, 8, device="cuda"), coarse, [2, 2, 2], 1)
+        target = spconv.SparseConvTensor(torch.zeros(3, 4, device="cuda"), fine, [4, 4, 4], 1)
+        out = StridedSparseConvTranspose3d(8, 4, kernel_size=3, stride=2).cuda()(x, target)
+        out.features.shape  # (3, 4), on the voxels of `target`
+        ```
+    """
+
+    def __init__(
+        self,
+        in_channels: int,
+        out_channels: int,
+        kernel_size: int,
+        stride: int,
+        bias: bool = False,
+    ) -> None:
+        super().__init__(
+            in_channels,
+            out_channels,
+            kernel_size,
+            stride=stride,
+            padding=kernel_size // 2 if kernel_size % 2 else 0,
+            bias=bias,
+        )
+
+    def forward(
+        self,
+        input: "spconv.SparseConvTensor",
+        target: "spconv.SparseConvTensor",
+    ) -> "spconv.SparseConvTensor":
+        # A transposed convolution's output grid ends at (n - 1) s - 2 p + k: widen the input grid until it holds
+        # every target voxel, or spconv drops the voxels on the far boundary.
+        kernel_size, stride, padding = self.kernel_size[0], self.stride[0], self.padding[0]
+        widened = input.replace_feature(input.features)
+        widened.spatial_shape = [
+            max(size, -(-(target_size + 2 * padding - kernel_size) // stride) + 1)
+            for size, target_size in zip(input.spatial_shape, target.spatial_shape)
+        ]
+
+        out = super().forward(widened)
+        index = lookup_coordinates(out.indices, target.indices)
+        features = out.features[index.clamp(min=0)] * (index >= 0).unsqueeze(1).to(out.features.dtype)
+        # `replace_feature` keeps the voxels, the grid and the index cache of `target`.
+        return target.replace_feature(features)
 
 
 class SparseConvBlock(SparseSequential):
@@ -469,6 +538,33 @@ class SparseBasicStage(SparseSequential):
             for i in range(depth)
         )
         super().__init__(blocks)
+
+
+class SparseResNetBlock(SparseBasicBlock):
+    r"""`SparseBasicBlock` with the second activation before the sum: conv, norm, act, conv, norm, act, add the input.
+
+    Nothing follows the sum, where `SparseBasicBlock` activates it; `SparseResidualBlock` normalizes and activates
+    before each convolution instead, and `SubMConv3dResidualBlock` has a single convolution.
+
+    Args:
+        in_channels: Number of input channels.
+        out_channels: Number of output channels.
+        kernel_size: Kernel size of the two convolutions.
+        bias: Whether the two convolutions carry a bias.
+        indice_key: spconv index key shared by the submanifold convolutions.
+        act: Activation passed to `create_act`.
+        act_kwargs: Extra keyword arguments for the activation.
+        norm: Normalization passed to `create_norm`.
+        norm_kwargs: Extra keyword arguments for the normalization.
+        stride: Stride of the first convolution and the skip projection.
+    """
+
+    def forward(self, x: "spconv.SparseConvTensor") -> "spconv.SparseConvTensor":
+        out = self.conv1(x)
+        out = out.replace_feature(self.act(self.norm1(out.features)))
+        out = self.conv2(out)
+        out = out.replace_feature(self.act(self.norm2(out.features)))
+        return out.replace_feature(out.features + self.proj(x).features)
 
 
 class SubMConv3dResidualBlock(SparseModule):
