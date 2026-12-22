@@ -275,6 +275,38 @@ def test_point_bert_dvae_basic() -> None:
     assert out["coarse"].shape == (2, 64, 8, 3)
 
 
+@pytest.mark.parametrize("in_channels", [pytest.param(0, id="coordinates"), pytest.param(3, id="features")])
+def test_point_bert_dvae_labels_the_patches_of_the_masked_transformer(in_channels: int) -> None:
+    model = PointBERTPretraining(
+        in_channels=in_channels, embed_dim=96, depth=1, num_heads=2, num_groups=16, group_size=8, encoder_dims=64
+    )
+    dvae = PointBERTDiscreteVAE(in_channels=0, num_groups=16, group_size=8, encoder_dims=64, num_tokens=128)
+    embedded: Dict[str, torch.Tensor] = {}
+    model.encoder.register_forward_pre_hook(lambda module, args: embedded.__setitem__("model", args[0]))
+    dvae.encoder.register_forward_pre_hook(lambda module, args: embedded.__setitem__("dvae", args[0]))
+    pos, batch = _packed_batch()
+    x = torch.randn(pos.size(0), in_channels) if in_channels > 0 else None
+
+    model.train()
+    dvae.train()
+    out = model(x, pos, batch)
+    labels = dvae.group_logits(out["neighborhood"], out["center"]).argmax(dim=-1)
+
+    assert labels.shape == out["mask"].shape
+    assert torch.equal(embedded["dvae"], embedded["model"][..., :3])
+
+
+def test_point_bert_dvae_tokenize_and_forward_return_the_group_logits() -> None:
+    dvae = PointBERTDiscreteVAE(in_channels=0, num_groups=16, group_size=8, encoder_dims=64, num_tokens=128).eval()
+    pos, batch = _packed_batch()
+
+    out = dvae(None, pos, batch)
+    logits = dvae.group_logits(out["neighborhood"], out["center"])
+
+    torch.testing.assert_close(logits, out["logits"])
+    torch.testing.assert_close(logits, dvae.tokenize(pos, batch))
+
+
 def test_point_bert_reset_classifier_keeps_head_configuration() -> None:
     model = PointBERTClassification(
         in_channels=0,
