@@ -1,4 +1,4 @@
-from typing import Dict, Literal
+from typing import Any, Callable, Dict, Literal
 
 import pytest
 import torch
@@ -7,6 +7,10 @@ from torch import Tensor
 from torch_geometric.nn import MLP
 
 from torch_pointcloud.layers.geometric_affine import GeometricAffineConv
+from torch_pointcloud.layers.point_transformer_conv import PointTransformerConv
+from torch_pointcloud.layers.pointconv_blocks import PointConv, PointConvDensity
+from torch_pointcloud.layers.pointnet2_blocks import PointNet2Conv
+from torch_pointcloud.layers.pointnext_blocks import PointNeXtConv
 from torch_pointcloud.ops.cluster import knn, knn_graph
 from torch_pointcloud.utils.imports import _CUDA_AVAILABLE, _PYG_LIB_AVAILABLE
 
@@ -169,3 +173,38 @@ def test_geometric_affine_add_self_loops_plain_pos() -> None:
     loops = torch.arange(6).repeat(2, 1)
     out_manual = conv(x, pos, batch, torch.cat([ring, loops], dim=1))
     assert torch.allclose(out_auto, out_manual, atol=1e-6)
+
+
+@pytest.mark.parametrize(
+    "make_conv",
+    [
+        pytest.param(lambda loops: PointNet2Conv(MLP([7, 8]), add_self_loops=loops), id="pointnet2"),
+        pytest.param(lambda loops: PointNeXtConv(MLP([7, 8]), add_self_loops=loops), id="pointnext"),
+        pytest.param(lambda loops: PointConv(MLP([7, 8]), MLP([3, 2]), add_self_loops=loops), id="pointconv"),
+        pytest.param(
+            lambda loops: PointConvDensity(MLP([7, 8]), MLP([3, 2]), MLP([1, 1]), add_self_loops=loops),
+            id="pointconv_density",
+        ),
+        pytest.param(lambda loops: GeometricAffineConv(MLP([11, 8]), 4, add_self_loops=loops), id="geometric_affine"),
+        pytest.param(lambda loops: PointTransformerConv(4, 8, add_self_loops=loops), id="point_transformer"),
+    ],
+)
+def test_conv_adds_no_self_loop_from_points_to_centers(make_conv: Callable[[bool], nn.Module]) -> None:
+    """On a graph from points to centers, point `i` and center `i` are unrelated, here in two distant clouds."""
+    torch.manual_seed(0)
+    x, pos, batch = torch.randn(80, 4), torch.rand(80, 3), torch.arange(2).repeat_interleave(40)
+    pos[batch == 1] += 50.0
+    centers = torch.arange(0, 80, 4)
+    row, col = knn(pos, pos[centers], 8, batch, batch[centers])
+    inputs: Dict[str, Any] = dict(x=(x, x[centers]), pos=(pos, pos[centers]), edge_index=torch.stack([col, row]))
+
+    outputs = []
+    for add_self_loops in (False, True):
+        torch.manual_seed(0)
+        conv = make_conv(add_self_loops).eval()
+        if isinstance(conv, GeometricAffineConv):
+            inputs["batch"] = (batch, batch[centers])
+        if isinstance(conv, PointConvDensity):
+            inputs["density"] = (torch.ones(80, 1), torch.ones(20, 1))
+        outputs.append(conv(**inputs))
+    assert torch.equal(outputs[0], outputs[1])

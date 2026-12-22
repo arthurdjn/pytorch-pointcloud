@@ -11,6 +11,7 @@ from torch_geometric.typing import Adj, SparseTensor, torch_sparse
 from torch_geometric.utils import add_self_loops, remove_self_loops, scatter
 from typing_extensions import Unpack
 
+from torch_pointcloud.ops.math import stable_scatter
 from torch_pointcloud.utils.conversion import ensure_option
 from torch_pointcloud.utils.types import MessagePassingParams, OptTensor, PairTensor
 
@@ -39,7 +40,8 @@ class GeometricAffineConv(MessagePassing):
         normalize: Neighborhood normalization mode (`"center"` or `"anchor"`).
         std_mode: Scope of the standard deviation that rescales the offsets: one per graph (`"graph"`) or one
             over every graph in the batch (`"batch"`).
-        add_self_loops: Whether to add self-loops to the edge index.
+        add_self_loops: Whether to add self-loops when the source and target points are the same tensor. A graph from
+            points to centers never gets any.
         **kwargs: Additional `MessagePassing` arguments.
     """
 
@@ -89,7 +91,7 @@ class GeometricAffineConv(MessagePassing):
         if isinstance(batch, tuple) and len(batch) == 2:
             batch = batch[1] if self.flow == "source_to_target" else batch[0]
 
-        if self.add_self_loops:
+        if self.add_self_loops and pos_src is pos_dst:
             if isinstance(edge_index, Tensor):
                 edge_index, _ = remove_self_loops(edge_index)
                 edge_index, _ = add_self_loops(edge_index, num_nodes=min(pos_src.size(0), pos_dst.size(0)))
@@ -137,7 +139,7 @@ class GeometricAffineConv(MessagePassing):
         else:
             edge_batch = batch[index]
             sq_msg_mean_c = msg.pow(2).mean(dim=-1)
-            sigma_sq = scatter(sq_msg_mean_c, edge_batch, dim=0, reduce="mean")
+            sigma_sq = stable_scatter(sq_msg_mean_c, edge_batch, dim=0, reduce="mean")
             sigma = torch.sqrt(sigma_sq + self.eps)
             msg = msg / sigma[edge_batch].view(-1, 1)
 

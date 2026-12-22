@@ -26,7 +26,8 @@ class PointNet2Conv(MessagePassing):
 
     Args:
         local_nn: Network applied to each message of shape $(E, C + D)$, or $(E, C)$ when `use_pos` is false.
-        add_self_loops: Whether to add self-loops to the edge index.
+        add_self_loops: Whether to add self-loops when the source and target points are the same tensor. A graph from
+            points to centers never gets any.
         use_pos: Concatenate the relative position $p_j - p_i$ to the neighbor features.
         pos_first: Concatenate the relative position before the features (`cat([p_j - p_i, x_j])`) instead of after.
         pos_scale: Divide the relative position by this value, e.g. the ball-query radius to normalize it.
@@ -66,7 +67,7 @@ class PointNet2Conv(MessagePassing):
         if isinstance(pos, Tensor):
             pos = (pos, pos)
 
-        if self.add_self_loops:
+        if self.add_self_loops and pos[0] is pos[1]:
             if isinstance(edge_index, Tensor):
                 edge_index, _ = remove_self_loops(edge_index)
                 edge_index, _ = add_self_loops(edge_index, num_nodes=min(pos[0].size(0), pos[1].size(0)))

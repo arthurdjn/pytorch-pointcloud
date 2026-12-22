@@ -9,7 +9,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 from torch import Tensor
-from torch_geometric.nn import MLP, global_max_pool, global_mean_pool
+from torch_geometric.nn import MLP, global_max_pool
 
 import torch_pointcloud.transforms as T
 from torch_pointcloud.datasets.modelnet import MODELNET40_CLASSES
@@ -18,6 +18,7 @@ from torch_pointcloud.datasets.scanobjectnn import SCANOBJECTNN_CLASSES
 from torch_pointcloud.layers import PoolLike, create_pool
 from torch_pointcloud.layers.pointnet2_blocks import PointNet2FeaturePropagation
 from torch_pointcloud.layers.pointnext_blocks import PointNeXtResidualBlock, PointNeXtSetAbstraction
+from torch_pointcloud.ops.math import stable_scatter
 from torch_pointcloud.utils.conversion import ensure_list, ensure_tuple, ensure_tuple_size
 from torch_pointcloud.utils.data import DataKeys
 from torch_pointcloud.utils.types import AggrType, FeaturesDict, OptTensor
@@ -107,7 +108,8 @@ class PointNeXtEncoder(nn.Module):
         norm: Normalization function to use for the encoder blocks.
         norm_kwargs: Keyword arguments for the normalization function.
         bias: Whether to use a bias for the encoder blocks.
-        add_self_loops: Whether the neighborhood graphs include self-loops.
+        add_self_loops: Whether to add self-loops to the graphs of the residual blocks. The graphs of the set
+            abstractions, from points to centers, never get any.
         aggr: Aggregation used to pool neighbor features.
     """
 
@@ -646,7 +648,7 @@ class PointNeXtPartSegmentation(PartSegmentationModel):
             x = F.dropout(x, p=float(self.dropout), training=self.training)
 
         x_max = global_max_pool(x, batch)[batch]  # (N, C)
-        x_avg = global_mean_pool(x, batch)[batch]  # (N, C)
+        x_avg = stable_scatter(x, batch, reduce="mean")[batch]  # (N, C)
         x = torch.cat([x, x_max, x_avg], dim=1)
         return x if pre_logits else self.head(x)
 
@@ -685,8 +687,8 @@ class PointNeXtClassification(ClassificationModel):
             The number of radiuses should be equal to the number of blocks + 1.
         num_neighbors: Maximum number of neighbors for each encoder stage.
             The number of num_neighbors should be equal to the number of blocks + 1.
-        add_self_loops: Whether to include the center point as its
-            own neighbor in grouping operations.
+        add_self_loops: Whether to add self-loops to the graphs of the residual blocks. The graphs of the set
+            abstractions, from points to centers, never get any.
         spatial_dim: Spatial dimensionality of point clouds (typically 3).
         act: Activation function.
         act_kwargs: Additional arguments for the activation function.
@@ -909,8 +911,8 @@ class PointNeXtSegmentation(SemanticSegmentationModel):
             The number of radiuses should be equal to the number of blocks + 1.
         num_neighbors: Maximum number of neighbors for each encoder stage.
             The number of num_neighbors should be equal to the number of blocks + 1.
-        add_self_loops: Whether to include the center point as its
-            own neighbor in grouping operations.
+        add_self_loops: Whether to add self-loops to the graphs of the residual blocks. The graphs of the set
+            abstractions, from points to centers, never get any.
         spatial_dim: Spatial dimensionality of point clouds (typically 3).
         act: Activation function.
         act_kwargs: Additional arguments for the activation function.
