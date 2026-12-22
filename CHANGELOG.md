@@ -13,7 +13,7 @@ All notable changes to this project are documented in this file. The format is b
 - Fixed `PointRCNNLoss` failing under autocast and losing the gradient of a confident false positive.
 - Fixed the gradient of `sigmoid_focal_loss` at a logit of 0.
 - Fixed `TransFusionHeadLoss` and `MultiGroupAnchorHeadLoss` returning NaN on a box of unknown velocity.
-- Fixed `MultiGroupAnchorHead` decoding on the anchors of another class when `head_class_groups` is not in ascending order.
+- Changed `MultiGroupAnchorHead` to raise a `ValueError` when `head_class_groups` does not list the classes in ascending order: it decoded on the anchors of another class.
 - Fixed `DynamicMeanVFE` returning wrong voxels when the batch holds more than $2^{31}$ grid cells.
 - Fixed `safe_divide` giving a NaN gradient at a zero denominator.
 - Fixed `build_octree` returning a CPU octree for points on the GPU.

@@ -619,7 +619,8 @@ class MultiGroupAnchorHead(nn.Module):
         anchor_sizes: Per-class box size $(d_x, d_y, d_z)$, shape $(\text{num\_classes}, 3)$.
         anchor_bottom_heights: Per-class anchor bottom $z$, shape $(\text{num\_classes},)$.
         head_class_groups: Class-index groups, one per RPN head (e.g. `[[0], [1, 2], ...]`); the
-            classes in each group share one `AnchorGroupHead`.
+            classes in each group share one `AnchorGroupHead`. The flattened groups must enumerate the classes in
+            ascending order.
         anchor_rotations: Yaw angles (radians) shared by all classes.
         feature_map_stride: BEV feature-map stride of the head.
         shared_conv_num_filter: Channels of the shared conv.
@@ -662,6 +663,12 @@ class MultiGroupAnchorHead(nn.Module):
         super().__init__()
         if len(anchor_sizes) != num_classes:
             raise ValueError(f"Expected {num_classes} anchor sizes (one per class), got {len(anchor_sizes)}.")
+        # The anchors and the per-head outputs are both laid out class 0..C-1, so any other grouping would misalign them.
+        if [c for group in head_class_groups for c in group] != list(range(num_classes)):
+            raise ValueError(
+                f"`head_class_groups` must cover classes 0..{num_classes - 1} exactly once, in ascending order, "
+                f"got {[list(g) for g in head_class_groups]}."
+            )
 
         self.encode_angle_by_sincos = encode_angle_by_sincos
         self.code_size = code_size + 1 if encode_angle_by_sincos else code_size
@@ -676,9 +683,7 @@ class MultiGroupAnchorHead(nn.Module):
             anchors = torch.cat([anchors, pad], dim=-1)
             per_class_anchors.append(anchors.permute(3, 4, 0, 1, 2, 5).reshape(-1, self.code_size))
 
-        # The group heads predict in the order of the groups.
-        anchors = torch.cat([per_class_anchors[i] for group in head_class_groups for i in group], dim=0)
-        self.register_buffer("anchors", anchors, persistent=False)
+        self.register_buffer("anchors", torch.cat(per_class_anchors, dim=0), persistent=False)
 
         self.shared_conv = Conv2dBlock(
             input_channels,

@@ -266,17 +266,14 @@ def test_multi_level_anchor_head_needs_one_scale_per_level() -> None:
         _make_multi_level_head([1, 2], [1.0])
 
 
-def test_anchor_head_multi_decodes_each_group_on_its_own_anchors() -> None:
-    """The groups in another order give the same detections, in the order of the groups."""
-    torch.manual_seed(0)
-    head = _make_multi_head([[0], [1]]).eval()
-    swapped = _make_multi_head([[1], [0]]).eval()
-    swapped.shared_conv.load_state_dict(head.shared_conv.state_dict())
-    swapped.rpn_heads[0].load_state_dict(head.rpn_heads[1].state_dict())
-    swapped.rpn_heads[1].load_state_dict(head.rpn_heads[0].state_dict())
-
-    x = torch.randn(1, 8, 4, 4)
-    det, det_swapped = head.decode(head(x)), swapped.decode(swapped(x))
-    order = torch.arange(64).roll(32)
-    assert torch.equal(det_swapped["labels"], det["labels"][order])
-    assert torch.allclose(det_swapped["boxes"], det["boxes"][order])
+@pytest.mark.parametrize(
+    "head_class_groups",
+    [
+        pytest.param([[1], [0]], id="descending"),
+        pytest.param([[0], [0, 1]], id="repeated"),
+        pytest.param([[0]], id="missing"),
+    ],
+)
+def test_anchor_head_multi_rejects_misordered_class_groups(head_class_groups: Sequence[Sequence[int]]) -> None:
+    with pytest.raises(ValueError, match="head_class_groups"):
+        _make_multi_head(head_class_groups)
