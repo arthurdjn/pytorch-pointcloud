@@ -233,6 +233,24 @@ def test_load_pcd_ascii_with_mixed_types_and_counts(tmp_path: Path) -> None:
     assert np.allclose(points["z"], [-2.0, 3.0])
 
 
+def test_load_pcd_ascii_keeps_64_bit_integers(tmp_path: Path) -> None:
+    path = tmp_path / "cloud.pcd"
+    path.write_bytes(_pcd_header("x id", "4 8", "F U", "1 1", 2, "ascii") + b"0.5 9007199254740993\nnan 7\n")
+    points = load_pcd(path)
+    assert points["id"].tolist() == [9007199254740993, 7]
+    assert np.isnan(points["x"][1])
+
+
+@pytest.mark.filterwarnings("error")
+def test_load_pcd_ascii_checks_the_declared_number_of_points(tmp_path: Path) -> None:
+    path = tmp_path / "cloud.pcd"
+    path.write_bytes(_pcd_header("x y", "4 4", "F F", "1 1", 0, "ascii"))
+    assert load_pcd(path).shape == (0,)
+    path.write_bytes(_pcd_header("x y", "4 4", "F F", "1 1", 3, "ascii") + b"0 1\n2 3\n")
+    with pytest.raises(ValueError, match="declares 3 points, the file holds 2"):
+        load_pcd(path)
+
+
 def test_load_pcd_skips_the_padding_fields_of_a_binary_layout(tmp_path: Path) -> None:
     """PCL names every padding run of a point layout `_`; the fields between them keep their offsets."""
     layout = np.dtype(

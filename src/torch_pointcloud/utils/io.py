@@ -6,7 +6,7 @@ from typing import Any, BinaryIO, Dict, List, Mapping, Optional, Tuple
 
 import numpy as np
 import torch
-from numpy.lib.recfunctions import repack_fields, unstructured_to_structured
+from numpy.lib.recfunctions import repack_fields
 from safetensors import safe_open
 from safetensors.torch import save_file
 from torch import Tensor
@@ -422,8 +422,9 @@ def load_pcd(file_path: PathLike) -> np.ndarray:
                 raise ValueError("Truncated PCD file: fewer bytes than the header declares.")
             points = np.frombuffer(data, dtype=dtype).copy()
         elif encoding == "ascii":
-            values = np.loadtxt(f, dtype=np.float64, ndmin=2).reshape(num_points, sum(counts))
-            points = unstructured_to_structured(values, dtype=dtype)
+            points = np.loadtxt(f, dtype=dtype, ndmin=1) if num_points > 0 else np.empty(0, dtype=dtype)
+            if len(points) != num_points:
+                raise ValueError(f"The PCD header declares {num_points} points, the file holds {len(points)}.")
         else:
             raise ValueError(f"Unsupported PCD encoding {encoding!r}: only 'ascii' and 'binary' are read.")
     return repack_fields(points[fields])
