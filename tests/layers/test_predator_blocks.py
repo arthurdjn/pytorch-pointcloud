@@ -44,6 +44,12 @@ def test_edge_conv_block_uses_every_other_point_of_a_small_cloud() -> None:
     assert torch.allclose(out, expected, atol=1e-6)
 
 
+@pytest.mark.parametrize("num_points", [0, 1])
+def test_edge_conv_block_rejects_a_cloud_without_edges(num_points: int) -> None:
+    with pytest.raises(ValueError, match="at least two points"):
+        EdgeConvBlock(8, k=4)(torch.randn(num_points, 8), torch.rand(num_points, 3))
+
+
 @pytest.mark.skipif(not _PYG_LIB_AVAILABLE, reason="pyg-lib is not installed")
 def test_edge_conv_block_backward_reaches_every_layer() -> None:
     block = EdgeConvBlock(8, k=4)

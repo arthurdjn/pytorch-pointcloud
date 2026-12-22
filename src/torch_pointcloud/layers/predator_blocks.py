@@ -52,6 +52,9 @@ class EdgeConvBlock(nn.Module):
         self.norm3 = create_norm("instance_norm", channels) or nn.Identity()
 
     def forward(self, x: Tensor, pos: Tensor) -> Tensor:
+        if x.size(0) < 2:
+            raise ValueError(f"An edge convolution needs a cloud of at least two points, got {x.size(0)}.")
+
         k = min(self.k, x.size(0) - 1)
         table = knn_table(pos, pos, k + 1)[:, 1:]  # (N, k), the point itself dropped
 

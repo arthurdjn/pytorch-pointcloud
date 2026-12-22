@@ -8,13 +8,12 @@ from torch_pointcloud.models import create_model
 from torch_pointcloud.models.predator import (
     OverlapAttention,
     PredatorDecoder,
-    PredatorEncoder,
     PredatorOutput,
     PredatorRegistration,
 )
-from torch_pointcloud.ops.cluster import grid_cluster
 from torch_pointcloud.utils.data import DataKeys
 from torch_pointcloud.utils.imports import _PYG_LIB_AVAILABLE
+from torch_pointcloud.utils.types import FeaturesDict
 
 pytestmark = pytest.mark.skipif(not _PYG_LIB_AVAILABLE, reason="pyg-lib is not installed")
 
@@ -61,78 +60,6 @@ def _forward(model: PredatorRegistration, *pairs: Dict[str, Tensor]) -> Predator
         return model(None, pos, batch, None, ref_pos, ref_batch)
 
 
-def test_predator_encoder_stage_shapes() -> None:
-    encoder = PredatorEncoder(
-        1,
-        stem_channels=8,
-        encoder_channels=[16, 32],
-        depths=[2, 1],
-        voxel_sizes=[0.2],
-        radii=[0.25, 0.5],
-        kp_sigma=[0.2, 0.4],
-        max_num_neighbors=[16, 16],
-    )
-    pos = torch.rand(300, 3)
-    cloud = torch.cat([torch.zeros(150, dtype=torch.long), torch.ones(150, dtype=torch.long)])
-    stages, groups = encoder(torch.ones(300, 1), pos, cloud, torch.zeros(300, dtype=torch.long))
-    assert len(stages) == len(groups) == 2
-    assert stages[0]["x"].shape == (300, 16) and torch.equal(stages[0]["pos"], pos)
-    assert stages[1]["x"].shape[1] == 32 and stages[1]["x"].size(0) < 300
-    assert set(stages[1]["batch"].tolist()) == {0, 1} and groups[1].shape == stages[1]["batch"].shape
-    assert [len(list(stage.children())) for stage in encoder.stages] == [3, 2]
-
-
-def test_predator_encoder_subsamples_to_the_barycenters_of_the_grid_cells() -> None:
-    torch.manual_seed(0)
-    encoder = PredatorEncoder(
-        1,
-        stem_channels=8,
-        encoder_channels=[16, 32],
-        depths=[1, 1],
-        voxel_sizes=[0.2],
-        radii=[0.25, 0.5],
-        kp_sigma=[0.2, 0.4],
-        max_num_neighbors=[16, 16],
-    )
-    pos = torch.rand(300, 3)
-    cloud = torch.arange(2).repeat_interleave(150)
-    pair = torch.zeros(300, dtype=torch.long)
-    stages, groups = encoder(torch.ones(300, 1), pos, cloud, pair)
-
-    cluster, index = grid_cluster(pos, 0.2, batch=cloud, batch_size=2)
-    count = torch.bincount(cluster).float()
-    inverse_count = 1.0 / count
-    expected = torch.zeros(count.size(0), 3).index_add_(0, cluster, pos) * inverse_count.unsqueeze(1)
-    assert torch.equal(stages[1]["pos"], expected)
-    assert torch.equal(stages[1]["batch"], cloud[index])
-    assert torch.equal(groups[1], pair[index])
-
-
-def test_predator_encoder_rejects_inconsistent_configs() -> None:
-    with pytest.raises(ValueError, match="one depth per stage"):
-        PredatorEncoder(
-            1,
-            stem_channels=8,
-            encoder_channels=[16, 32],
-            depths=[1],
-            voxel_sizes=[0.2],
-            radii=[0.25, 0.5],
-            kp_sigma=[0.2, 0.4],
-            max_num_neighbors=[16, 16],
-        )
-    with pytest.raises(ValueError, match="radii"):
-        PredatorEncoder(
-            1,
-            stem_channels=8,
-            encoder_channels=[16, 32],
-            depths=[1, 1],
-            voxel_sizes=[0.2],
-            radii=[0.25],
-            kp_sigma=[0.2, 0.4],
-            max_num_neighbors=[16, 16],
-        )
-
-
 def test_overlap_attention_updates_the_reference_from_the_updated_source() -> None:
     torch.manual_seed(0)
     module = OverlapAttention(8, num_heads=2, k=4, layers=["cross"]).eval()
@@ -153,7 +80,7 @@ def test_overlap_attention_rejects_unknown_layers() -> None:
 
 def test_predator_decoder_rejects_mismatched_stages() -> None:
     with pytest.raises(ValueError, match="one decoder stage per encoder stage transition"):
-        PredatorDecoder(18, skip_channels=[16, 32], decoder_channels=[[16]], radii=[0.1, 0.2, 0.4])
+        PredatorDecoder(18, skip_channels=[16, 32], decoder_channels=[[16]])
 
 
 def test_predator_forward_decode_shapes() -> None:
@@ -173,6 +100,34 @@ def test_predator_forward_decode_shapes() -> None:
     num_matches = registration["src_points"].size(0)
     assert 0 < num_matches <= 200
     assert registration["ref_points"].shape == (num_matches, 3) and registration["batch"].shape == (num_matches,)
+
+
+def test_predator_decoder_copies_the_nearest_coarse_features() -> None:
+    torch.manual_seed(0)
+    decoder = PredatorDecoder(6, skip_channels=[4], decoder_channels=[[5]])
+    batch = torch.arange(2).repeat_interleave(10)
+    fine: FeaturesDict = {"x": torch.randn(20, 4), "pos": torch.rand(20, 3), "batch": batch}
+    coarse: FeaturesDict = {"x": torch.empty(20, 0), "pos": torch.rand(20, 3), "batch": batch}
+    x = torch.randn(20, 6)
+    same_cloud = batch.unsqueeze(1) == batch.unsqueeze(0)
+    distances = torch.cdist(fine["pos"], coarse["pos"]).masked_fill(~same_cloud, torch.inf)
+    expected = decoder.stages[0](torch.cat([x[distances.argmin(dim=1)], fine["x"]], dim=1))
+    assert torch.allclose(decoder(x, [fine, coarse], num_pairs=1), expected, atol=1e-5)
+
+
+def test_predator_rejects_a_pair_with_an_empty_cloud() -> None:
+    model = _create_model()
+    first, second = _pair(seed=0), _pair(seed=1)
+    second[DataKeys.REF_POS], second[DataKeys.BATCH_REF_POS] = torch.zeros(0, 3), torch.zeros(0, dtype=torch.long)
+    with pytest.raises(ValueError, match="source and reference points"):
+        _forward(model, first, second)
+
+
+def test_predator_rejects_a_cloud_of_a_single_coarse_point() -> None:
+    data = _pair()
+    data[DataKeys.REF_POS] = data[DataKeys.REF_POS] * 0.01
+    with pytest.raises(ValueError, match="at least two points"):
+        _forward(_create_model().eval(), data)
 
 
 def test_predator_batch_matches_single_pairs() -> None:

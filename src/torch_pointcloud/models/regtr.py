@@ -19,7 +19,7 @@ from torch_pointcloud.utils.types import FeaturesDict, OptTensor, Registration3D
 
 from ._base import RegistrationModel
 from ._registry import WeightsDict, register_model
-from .predator import PredatorEncoder
+from .geotransformer import KPConvEncoder
 
 
 class RegTROutput(TypedDict):
@@ -30,12 +30,12 @@ class RegTROutput(TypedDict):
         src_batch: Pair index of every source keypoint, shape $(N,)$.
         src_feats: Source keypoint features after the transformer, shape $(N, C)$.
         src_corr: Predicted position of every source keypoint in the reference frame, shape $(N, 3)$.
-        src_overlap: Logit of every source keypoint lying in the overlap, shape $(N,)$.
+        src_overlap: Probability that every source keypoint lies in the overlap, shape $(N,)$.
         ref_pos: Reference keypoints, shape $(M, 3)$.
         ref_batch: Pair index of every reference keypoint, shape $(M,)$.
         ref_feats: Reference keypoint features after the transformer, shape $(M, C)$.
         ref_corr: Predicted position of every reference keypoint in the source frame, shape $(M, 3)$.
-        ref_overlap: Overlap logit of every reference keypoint, shape $(M,)$.
+        ref_overlap: Overlap probability of every reference keypoint, shape $(M,)$.
     """
 
     src_pos: Tensor
@@ -81,9 +81,9 @@ class RegTRRegistration(RegistrationModel):
     :arxiv: [REGTR: End-to-end Point Cloud Correspondences with Transformers](https://arxiv.org/abs/2203.14517)
     by Zi Jian Yew, Gim Hee Lee.
 
-    A `PredatorEncoder`, normalized per cloud, downsamples both clouds to keypoints; their projected features and a
+    A `KPConvEncoder`, normalized per cloud, downsamples both clouds to keypoints; their projected features and a
     sinusoidal embedding of their coordinates go through a `CrossEncoder`, after which an `MLP` regresses, for every
-    keypoint, its corresponding position in the other cloud, and a linear layer the logit of its lying in the
+    keypoint, its corresponding position in the other cloud, and a linear layer the probability that it lies in the
     overlap. `decode` fits the transform of every pair to the correspondences of both directions by weighted
     Procrustes, weighted by the overlap probabilities. No RANSAC is involved.
 
@@ -149,9 +149,9 @@ class RegTRRegistration(RegistrationModel):
         self.corr_head = MLP([embed_dim, embed_dim, embed_dim, 3], act="relu", norm=None, plain_last=True)
         self.overlap_head = nn.Linear(embed_dim, 1)
 
-    def configure_encoder(self) -> PredatorEncoder:
-        """Build the `PredatorEncoder` shared by the two clouds."""
-        return PredatorEncoder(
+    def configure_encoder(self) -> KPConvEncoder:
+        """Build the `KPConvEncoder` shared by the two clouds."""
+        return KPConvEncoder(
             self.in_channels,
             stem_channels=self.stem_channels,
             encoder_channels=self.encoder_channels,
@@ -161,6 +161,7 @@ class RegTRRegistration(RegistrationModel):
             kp_sigma=self.kp_sigma,
             max_num_neighbors=self.max_num_neighbors,
             kernel_size=self.kernel_size,
+            norm="instance_norm",
         )
 
     @property
@@ -191,15 +192,8 @@ class RegTRRegistration(RegistrationModel):
             The keypoints of the $2B$ clouds packed together, the sources first ($0 \ldots B-1$) then the
             references ($B \ldots 2B-1$), as a `FeaturesDict` holding `x`, `pos` and that cloud index as `batch`.
         """
-        batch_size = int(batch.max()) + 1 if batch.numel() else 0
-        if x is None:
-            x = pos.new_ones(pos.size(0), self.in_channels)
-        if ref_x is None:
-            ref_x = ref_pos.new_ones(ref_pos.size(0), self.in_channels)
-
-        cloud = torch.cat([batch, ref_batch + batch_size])
-        stages, _ = self.encoder(torch.cat([x, ref_x]), torch.cat([pos, ref_pos]), cloud, cloud)
-        return stages[-1]
+        x, pos, cloud, _ = self.pack_pairs(x, pos, batch, ref_x, ref_pos, ref_batch)
+        return self.encoder(x, pos, cloud)[-1]
 
     def forward_head(self, keypoints: FeaturesDict) -> RegTROutput:
         r"""Condition the keypoint features of every pair on each other and regress their correspondences.
@@ -230,12 +224,12 @@ class RegTRRegistration(RegistrationModel):
             "src_batch": keypoints["batch"][:num_src],
             "src_feats": src_feats,
             "src_corr": self.corr_head(src_feats),
-            "src_overlap": self.overlap_head(src_feats).squeeze(1),
+            "src_overlap": torch.sigmoid(self.overlap_head(src_feats).squeeze(1)),
             "ref_pos": keypoints["pos"][num_src:],
             "ref_batch": keypoints["batch"][num_src:] - batch_size,
             "ref_feats": ref_feats,
             "ref_corr": self.corr_head(ref_feats),
-            "ref_overlap": self.overlap_head(ref_feats).squeeze(1),
+            "ref_overlap": torch.sigmoid(self.overlap_head(ref_feats).squeeze(1)),
         }
 
     def forward(
@@ -276,7 +270,7 @@ class RegTRRegistration(RegistrationModel):
         """
         src_points = torch.cat([output["src_pos"], output["ref_corr"]])
         ref_points = torch.cat([output["src_corr"], output["ref_pos"]])
-        scores = torch.sigmoid(torch.cat([output["src_overlap"], output["ref_overlap"]]))
+        scores = torch.cat([output["src_overlap"], output["ref_overlap"]])
         batch = torch.cat([output["src_batch"], output["ref_batch"]])
         order = torch.argsort(batch, stable=True)
         src_points, ref_points, scores, batch = src_points[order], ref_points[order], scores[order], batch[order]

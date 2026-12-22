@@ -67,6 +67,8 @@ def test_regtr_forward_decode_shapes() -> None:
     assert output["src_feats"].shape == (num_src, 16) and output["ref_feats"].shape == (num_ref, 16)
     assert output["src_corr"].shape == (num_src, 3) and output["ref_corr"].shape == (num_ref, 3)
     assert output["src_overlap"].shape == (num_src,) and output["ref_overlap"].shape == (num_ref,)
+    for key in ("src_overlap", "ref_overlap"):
+        assert ((output[key] >= 0) & (output[key] <= 1)).all()
     assert registration["transform"].shape == (1, 4, 4)
     rotation = registration["transform"][0, :3, :3]
     assert torch.allclose(rotation @ rotation.T, torch.eye(3), atol=1e-4)
@@ -88,6 +90,46 @@ def test_regtr_batch_matches_single_pairs() -> None:
         assert torch.allclose(registration["transform"][pair], model.decode(alone)["transform"][0], atol=1e-4)
 
 
+def test_regtr_decode_weights_the_correspondences_by_their_overlap() -> None:
+    model = _create_model()
+    src_pos = torch.rand(30, 3)
+    shift = torch.tensor([0.5, 0.0, -0.2])
+    corr, overlap = src_pos + shift, torch.ones(30)
+    corr[20:], overlap[20:] = torch.rand(10, 3) + 3.0, 0.0
+    output: RegTROutput = {
+        "src_pos": src_pos,
+        "src_batch": torch.zeros(30, dtype=torch.long),
+        "src_feats": torch.zeros(30, 16),
+        "src_corr": corr,
+        "src_overlap": overlap,
+        "ref_pos": torch.zeros(1, 3),
+        "ref_batch": torch.zeros(1, dtype=torch.long),
+        "ref_feats": torch.zeros(1, 16),
+        "ref_corr": torch.zeros(1, 3),
+        "ref_overlap": torch.zeros(1),
+    }
+    registration = model.decode(output)
+    assert torch.allclose(registration["transform"][0, :3, 3], shift, atol=1e-5)
+    assert torch.equal(registration["scores"], torch.cat([overlap, torch.zeros(1)]))
+
+
+def test_regtr_rejects_a_pair_with_an_empty_cloud() -> None:
+    first, second = _pair(seed=0), _pair(seed=1)
+    second[DataKeys.POS], second[DataKeys.BATCH] = torch.zeros(0, 3), torch.zeros(0, dtype=torch.long)
+    with pytest.raises(ValueError, match="source and reference points"):
+        _forward(_create_model(), first, second)
+
+
+def test_regtr_registers_clouds_of_a_single_keypoint() -> None:
+    model = _create_model().eval()
+    data = _pair()
+    data[DataKeys.POS], data[DataKeys.REF_POS] = data[DataKeys.POS] * 0.01, data[DataKeys.REF_POS] * 0.01
+    output = _forward(model, data)
+    transform = model.decode(output)["transform"]
+    assert output["src_pos"].shape == output["ref_pos"].shape == (1, 3)
+    assert torch.allclose(torch.det(transform[:, :3, :3]), torch.ones(1), atol=1e-5)
+
+
 def test_regtr_decode_fits_the_regressed_correspondences() -> None:
     model = _create_model()
     src_pos, ref_pos = torch.rand(30, 3), torch.rand(20, 3)
@@ -97,12 +139,12 @@ def test_regtr_decode_fits_the_regressed_correspondences() -> None:
         "src_batch": torch.zeros(30, dtype=torch.long),
         "src_feats": torch.zeros(30, 16),
         "src_corr": src_pos + shift,
-        "src_overlap": torch.full((30,), 5.0),
+        "src_overlap": torch.full((30,), 0.9),
         "ref_pos": ref_pos,
         "ref_batch": torch.zeros(20, dtype=torch.long),
         "ref_feats": torch.zeros(20, 16),
         "ref_corr": ref_pos - shift,
-        "ref_overlap": torch.full((20,), 5.0),
+        "ref_overlap": torch.full((20,), 0.9),
     }
     registration = model.decode(output)
     assert torch.allclose(registration["transform"][0, :3, 3], shift, atol=1e-5)

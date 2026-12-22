@@ -3,25 +3,25 @@
 {{ paper("2011.13005") }}
 """
 
-from typing import Any, Dict, List, Optional, Sequence, Tuple, TypedDict
+from typing import Any, List, Optional, Sequence, Tuple, TypedDict
 
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
 from torch import Tensor
 from torch_geometric.nn import MLP
-from torch_geometric.utils import degree, scatter, to_dense_batch
+from torch_geometric.utils import to_dense_batch
 
 import torch_pointcloud.transforms as T
-from torch_pointcloud.layers.kpconv_blocks import KPConvBlock, KPResidualBlock
 from torch_pointcloud.layers.predator_blocks import CrossAttentionBlock, EdgeConvBlock
-from torch_pointcloud.ops.cluster import dense_neighbors, gather_neighbors, grid_cluster, knn, radius_knn
+from torch_pointcloud.ops.cluster import knn
 from torch_pointcloud.ops.registration import ransac_registration
 from torch_pointcloud.utils.data import DataKeys
 from torch_pointcloud.utils.types import FeaturesDict, OptTensor, Registration3D
 
 from ._base import RegistrationModel
 from ._registry import WeightsDict, register_model
+from .geotransformer import KPConvEncoder
 
 
 class PredatorOutput(TypedDict):
@@ -50,153 +50,6 @@ class PredatorOutput(TypedDict):
     ref_feats: Tensor
     ref_overlap: Tensor
     ref_saliency: Tensor
-
-
-class PredatorEncoder(nn.Module):
-    r"""KPConv encoder of Predator: a stem stage at the input resolution, then grid-subsampled stages.
-
-    The stem stage is a `KPConvBlock` followed by `depths[0]` `KPResidualBlock`s; every further stage grid-subsamples
-    the points, then runs a strided residual block and `depths[i]` residual blocks at the doubled radius. Every layer
-    is an instance normalization without affine parameters and a leaky ReLU, with no bias. Neighborhoods are the
-    `max_num_neighbors` nearest points within each stage's radius, so the clouds of a batch never mix. A subsampling
-    replaces the points of a cell of `grid_cluster` by their barycenter.
-
-    Args:
-        in_channels: Number of input feature channels.
-        stem_channels: Output width of the stem convolution.
-        encoder_channels: Output width of each stage.
-        depths: Number of non-strided residual blocks of each stage.
-        voxel_sizes: Grid size of each subsampling, one per stage transition.
-        radii: Neighborhood radius of each stage.
-        kp_sigma: Kernel extent of each stage.
-        max_num_neighbors: Neighbor limit of each stage.
-        kernel_size: Number of kernel points of every convolution.
-
-    Inputs:
-        x: Point features of shape $(N, \text{in\_channels})$.
-        pos: Point coordinates of shape $(N, 3)$.
-        cloud: Index of the cloud every point belongs to, shape $(N,)$, sorted; the neighborhoods stay within it.
-        batch: Index of the group every point is normalized with, shape $(N,)$.
-
-    Outputs:
-        One `FeaturesDict` per stage, holding `x`, `pos` and the `cloud` index as `batch`, and the normalization
-        group of the points of each stage.
-    """
-
-    def __init__(
-        self,
-        in_channels: int,
-        *,
-        stem_channels: int,
-        encoder_channels: Sequence[int],
-        depths: Sequence[int],
-        voxel_sizes: Sequence[float],
-        radii: Sequence[float],
-        kp_sigma: Sequence[float],
-        max_num_neighbors: Sequence[int],
-        kernel_size: int = 15,
-    ) -> None:
-        super().__init__()
-        num_stages = len(encoder_channels)
-        if len(depths) != num_stages or len(voxel_sizes) != num_stages - 1:
-            raise ValueError("Expected one depth per stage and one voxel size per stage transition.")
-        if len(radii) != num_stages or len(kp_sigma) != num_stages or len(max_num_neighbors) != num_stages:
-            raise ValueError("Expected `radii`, `kp_sigma` and `max_num_neighbors` to match `encoder_channels`.")
-
-        self.encoder_channels = tuple(encoder_channels)
-        self.voxel_sizes = tuple(voxel_sizes)
-        self.radii = tuple(radii)
-        self.max_num_neighbors = tuple(max_num_neighbors)
-
-        block_kwargs: Dict[str, Any] = dict(
-            spatial_dim=3,
-            kernel_size=kernel_size,
-            act="leaky_relu",
-            act_kwargs={"negative_slope": 0.1},
-            norm="instance_norm",
-            bias=False,
-            normalize_by_positive_neighbors=True,
-        )
-        self.stages = nn.ModuleList()
-        for i in range(num_stages):
-            blocks: List[nn.Module] = []
-            if i == 0:
-                stem = KPConvBlock(
-                    in_channels=in_channels,
-                    out_channels=stem_channels,
-                    kp_radius=radii[0],
-                    kp_sigma=kp_sigma[0],
-                    **block_kwargs,
-                )
-                blocks.append(stem)
-            else:
-                strided = KPResidualBlock(
-                    in_channels=encoder_channels[i - 1],
-                    out_channels=encoder_channels[i - 1],
-                    kp_radius=radii[i - 1],
-                    kp_sigma=kp_sigma[i - 1],
-                    strided=True,
-                    max_num_neighbors=max_num_neighbors[i - 1],
-                    **block_kwargs,
-                )
-                blocks.append(strided)
-
-            stage_channels = stem_channels if i == 0 else encoder_channels[i - 1]
-            for j in range(depths[i]):
-                block = KPResidualBlock(
-                    in_channels=stage_channels if j == 0 else encoder_channels[i],
-                    out_channels=encoder_channels[i],
-                    kp_radius=radii[i],
-                    kp_sigma=kp_sigma[i],
-                    **block_kwargs,
-                )
-                blocks.append(block)
-            self.stages.append(nn.ModuleList(blocks))
-
-    def forward(self, x: Tensor, pos: Tensor, cloud: Tensor, batch: Tensor) -> Tuple[List[FeaturesDict], List[Tensor]]:
-        num_clouds = int(cloud.max()) + 1
-        batch_size = int(batch.max()) + 1
-        stages: List[FeaturesDict] = []
-        groups: List[Tensor] = []
-        for i, modules in enumerate(self.stages):
-            assert isinstance(modules, nn.ModuleList)
-            blocks = list(modules)
-            if i > 0:
-                prev_pos, prev_cloud, prev_batch = pos, cloud, batch
-                cluster, first = grid_cluster(pos, self.voxel_sizes[i - 1], batch=cloud, batch_size=num_clouds)
-                # A barycenter is the sum of its cell times the inverse of its count: a division rounds a few of
-                # them to the other side of a cell boundary of the next subsampling.
-                count = degree(cluster, dtype=pos.dtype)
-                inverse_count = 1.0 / count
-                pos = scatter(pos, cluster, dim=0, reduce="sum") * inverse_count.unsqueeze(1)
-                cloud, batch = cloud[first], batch[first]
-                neighbors = radius_knn(
-                    prev_pos,
-                    pos,
-                    self.radii[i - 1],
-                    self.max_num_neighbors[i - 1],
-                    batch_x=prev_cloud,
-                    batch_y=cloud,
-                    batch_size=num_clouds,
-                )
-                edge_index = neighbors.flip(0)
-                x = blocks.pop(0)(x, (prev_pos, pos), edge_index, (prev_batch, batch), batch_size)
-
-            neighbors = radius_knn(
-                pos,
-                pos,
-                self.radii[i],
-                self.max_num_neighbors[i],
-                batch_x=cloud,
-                batch_y=cloud,
-                batch_size=num_clouds,
-            )
-            edge_index = neighbors.flip(0)
-            for block in blocks:
-                x = block(x, pos, edge_index, batch, batch_size)
-            stages.append({"x": x, "pos": pos, "batch": cloud})
-            groups.append(batch)
-        return stages, groups
 
 
 class OverlapAttention(nn.Module):
@@ -246,20 +99,18 @@ class OverlapAttention(nn.Module):
 class PredatorDecoder(nn.Module):
     r"""Upsampling decoder of Predator: from the coarsest stage back to the input points.
 
-    Every decoder stage copies the features of the nearest coarser point within the coarser stage's radius (zero
-    when there is none), concatenates the encoder features of the finer stage and runs an `MLP` of the widths of
-    `decoder_channels`, with an instance normalization per group and a leaky ReLU; the last layer of the last stage
-    is a plain linear layer. No layer has a bias.
+    Every decoder stage copies the features of the nearest coarser point, concatenates the encoder features of the
+    finer stage and runs an `MLP` of the widths of `decoder_channels`, with a leaky ReLU and an instance normalization
+    over the two clouds of a pair; the last layer of the last stage is a plain linear layer. No layer has a bias.
 
     Args:
         in_channels: Width of the coarsest features.
         skip_channels: Width of the encoder features of each stage but the coarsest, from the finest.
         decoder_channels: Widths of the layers of each decoder stage, from the coarsest.
-        radii: Neighborhood radius of each encoder stage.
 
     Shape:
-        - Input: $(N_c, C_\text{in})$ coarsest features, the encoder stages and their normalization groups, and the
-          number of groups.
+        - Input: $(N_c, C_\text{in})$ coarsest features, the encoder stages of $2B$ packed clouds, the $B$ sources
+          first, and the number of pairs $B$.
         - Output: $(N, C_\text{out})$ features of the finest stage.
     """
 
@@ -268,13 +119,11 @@ class PredatorDecoder(nn.Module):
         in_channels: int,
         skip_channels: Sequence[int],
         decoder_channels: Sequence[Sequence[int]],
-        radii: Sequence[float],
     ) -> None:
         super().__init__()
-        if len(decoder_channels) != len(skip_channels) or len(radii) != len(skip_channels) + 1:
+        if len(decoder_channels) != len(skip_channels):
             raise ValueError("Expected one decoder stage per encoder stage transition.")
 
-        self.radii = tuple(radii)
         self.stages = nn.ModuleList()
         for i, channels in enumerate(decoder_channels):
             last = i == len(decoder_channels) - 1
@@ -290,22 +139,15 @@ class PredatorDecoder(nn.Module):
             )
             in_channels = channels[-1]
 
-    def forward(self, x: Tensor, stages: List[FeaturesDict], groups: List[Tensor], num_groups: int) -> Tensor:
-        num_clouds = int(stages[0]["batch"].max()) + 1
+    def forward(self, x: Tensor, stages: List[FeaturesDict], num_pairs: int) -> Tensor:
         for i, mlp in enumerate(self.stages):
             fine, coarse = stages[-2 - i], stages[-1 - i]
-            neighbors = radius_knn(
-                coarse["pos"],
-                fine["pos"],
-                self.radii[-1 - i],
-                1,
-                batch_x=coarse["batch"],
-                batch_y=fine["batch"],
-                batch_size=num_clouds,
+            _, nearest = knn(coarse["pos"], fine["pos"], k=1, batch_x=coarse["batch"], batch_y=fine["batch"])
+            x = mlp(
+                torch.cat([x.index_select(0, nearest), fine["x"]], dim=1),
+                batch=fine["batch"] % num_pairs,
+                batch_size=num_pairs,
             )
-            nearest, _ = dense_neighbors(neighbors.flip(0), x.size(0), fine["pos"].size(0), max_num_neighbors=1)
-            upsampled = gather_neighbors(x, nearest).squeeze(1)
-            x = mlp(torch.cat([upsampled, fine["x"]], dim=1), groups[-2 - i], num_groups)
         return x
 
 
@@ -314,7 +156,7 @@ class PredatorRegistration(RegistrationModel):
     :arxiv: [PREDATOR: Registration of 3D Point Clouds with Low Overlap](https://arxiv.org/abs/2011.13005)
     by Shengyu Huang, Zan Gojcic, Mikhail Usvyatsov, Andreas Wieser, Konrad Schindler.
 
-    A `PredatorEncoder` encodes the two clouds of every pair, normalized together; at the coarsest stage the
+    A `KPConvEncoder` encodes the two clouds of every pair, normalized together; at the coarsest stage the
     `OverlapAttention` module exchanges information between them, and every coarse point gets an overlap score and a
     cross-overlap score, the soft nearest neighbor of its feature in the other cloud weighting that cloud's overlap
     scores. The `PredatorDecoder` upsamples the features and the two scores back to the input points, where it
@@ -352,7 +194,7 @@ class PredatorRegistration(RegistrationModel):
         num_samples: Number of points of each cloud sampled by `decode`.
         ransac_sample_size: Number of correspondences of a RANSAC hypothesis.
         max_iterations: Number of RANSAC hypotheses drawn.
-        max_validations: Number of hypotheses passing the checks after which RANSAC stops.
+        max_validations: Number of hypotheses passing the checks that RANSAC scores.
     """
 
     def __init__(
@@ -407,9 +249,9 @@ class PredatorRegistration(RegistrationModel):
         self.log_temperature = nn.Parameter(torch.tensor(-5.0))
         self.decoder = self.configure_decoder()
 
-    def configure_encoder(self) -> PredatorEncoder:
-        """Build the `PredatorEncoder` shared by the two clouds."""
-        return PredatorEncoder(
+    def configure_encoder(self) -> KPConvEncoder:
+        """Build the `KPConvEncoder` shared by the two clouds."""
+        return KPConvEncoder(
             self.in_channels,
             stem_channels=self.stem_channels,
             encoder_channels=self.encoder_channels,
@@ -419,11 +261,12 @@ class PredatorRegistration(RegistrationModel):
             kp_sigma=self.kp_sigma,
             max_num_neighbors=self.max_num_neighbors,
             kernel_size=self.kernel_size,
+            norm="instance_norm",
         )
 
     def configure_decoder(self) -> PredatorDecoder:
         """Build the `PredatorDecoder` from the attended coarse features and their two scores."""
-        return PredatorDecoder(self.embed_dim + 2, self.encoder_channels[:-1], self.decoder_channels, self.radii)
+        return PredatorDecoder(self.embed_dim + 2, self.encoder_channels[:-1], self.decoder_channels)
 
     @property
     def num_features(self) -> int:
@@ -438,7 +281,7 @@ class PredatorRegistration(RegistrationModel):
         ref_x: OptTensor,
         ref_pos: Tensor,
         ref_batch: Tensor,
-    ) -> Tuple[List[FeaturesDict], List[Tensor]]:
+    ) -> List[FeaturesDict]:
         r"""Run the encoder on the source and reference clouds of the batch.
 
         Args:
@@ -451,26 +294,17 @@ class PredatorRegistration(RegistrationModel):
 
         Returns:
             The encoder stages of the $2B$ clouds packed together, the sources first ($0 \ldots B-1$) then the
-            references ($B \ldots 2B-1$), each a `FeaturesDict` holding `x`, `pos` and that cloud index as `batch`,
-            and the pair index of the points of every stage.
+            references ($B \ldots 2B-1$), each a `FeaturesDict` holding `x`, `pos` and that cloud index as `batch`.
         """
-        batch_size = int(batch.max()) + 1 if batch.numel() else 0
-        if x is None:
-            x = pos.new_ones(pos.size(0), self.in_channels)
-        if ref_x is None:
-            ref_x = ref_pos.new_ones(ref_pos.size(0), self.in_channels)
+        x, pos, cloud, num_pairs = self.pack_pairs(x, pos, batch, ref_x, ref_pos, ref_batch)
+        return self.encoder(x, pos, cloud, cloud % num_pairs)
 
-        cloud = torch.cat([batch, ref_batch + batch_size])
-        pair = torch.cat([batch, ref_batch])
-        return self.encoder(torch.cat([x, ref_x]), torch.cat([pos, ref_pos]), cloud, pair)
-
-    def forward_head(self, stages: List[FeaturesDict], groups: List[Tensor]) -> PredatorOutput:
+    def forward_head(self, stages: List[FeaturesDict]) -> PredatorOutput:
         r"""Attend the coarse features of the two clouds, score their overlap, and decode the point descriptors and
         scores.
 
         Args:
             stages: Encoder stages of the $2B$ packed clouds, from `forward_features`.
-            groups: Pair index of the points of every stage, from `forward_features`.
 
         Returns:
             The `PredatorOutput` of the batch.
@@ -497,7 +331,7 @@ class PredatorRegistration(RegistrationModel):
             ref_latents.append(torch.cat([ref_scores, ref_cross, ref_x], dim=1))
 
         latent = torch.cat(src_latents + ref_latents)
-        out = self.decoder(latent, stages, groups, batch_size)
+        out = self.decoder(latent, stages, batch_size)
 
         num_src = int((fine["batch"] < batch_size).sum())
         # The last two channels are the overlap and the saliency logits.
@@ -539,14 +373,27 @@ class PredatorRegistration(RegistrationModel):
         Returns:
             The `PredatorOutput` of the batch, decoded into transforms by `decode`.
         """
-        stages, groups = self.forward_features(x, pos, batch, ref_x, ref_pos, ref_batch)
-        return self.forward_head(stages, groups)
+        stages = self.forward_features(x, pos, batch, ref_x, ref_pos, ref_batch)
+        return self.forward_head(stages)
 
     def sample_points(
-        self, scores: Tensor, batch: Tensor, batch_size: int, generator: Optional[torch.Generator]
+        self,
+        scores: Tensor,
+        batch: Tensor,
+        batch_size: int,
+        generator: Optional[torch.Generator] = None,
     ) -> Tensor:
-        r"""Indices of `num_samples` points of every cloud drawn without replacement with probability proportional to
-        `scores`, or of all its points when it has no more, sorted by cloud."""
+        r"""Draw `num_samples` points of every cloud without replacement, with probability proportional to `scores`.
+
+        Args:
+            scores: Non-negative weight of every point, shape $(N,)$.
+            batch: Cloud of every point, shape $(N,)$, sorted.
+            batch_size: Number of clouds.
+            generator: Random generator of the draws.
+
+        Returns:
+            The indices of the drawn points, sorted; a cloud of `num_samples` points or fewer keeps them all.
+        """
         dense, mask = to_dense_batch(scores, batch, batch_size=batch_size)
         index, _ = to_dense_batch(torch.arange(scores.size(0), device=scores.device), batch, batch_size=batch_size)
         # Weighted sampling without replacement as the top keys log(p) + Gumbel noise (Efraimidis-Spirakis).
