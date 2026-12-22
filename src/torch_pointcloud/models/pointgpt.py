@@ -361,6 +361,7 @@ class PointGPTClassification(ClassificationModel):
     traversal of the centers, and consumed by a causally-masked GPT extractor that prepends a
     start-of-sequence and a class token. The global feature concatenates the class-token output with
     the pooled patch outputs (`global_pool`, max-pool by default), so the head input dimension is $2 \cdot \text{embed\_dim}$.
+    The auxiliary generation loss that the authors add to the classification loss is not part of the model.
 
     Args:
         in_channels: The number of input channels (PointGPT uses coordinates only, so $0$).
