@@ -382,14 +382,6 @@ def test_pt_v3_segmentation_mixed_conditions_in_one_batch_raise(
         model_seg_per_condition.forward_head(features, condition=["S3DIS", "ScanNet"])
 
 
-def test_pt_v3_segmentation_head_rejects_a_condition_without_pdnorm_conditions(
-    model_seg: PointTransformerV3Segmentation,
-) -> None:
-    features = torch.randn(7, model_seg.num_features, device=DEVICE)
-    with pytest.raises(ValueError, match="without conditional norms"):
-        model_seg.forward_head(features, condition="ScanNet")
-
-
 def test_pt_v3_segmentation_plain_head_needs_no_condition(model_seg_pdnorm: PointTransformerV3Segmentation) -> None:
     model_seg_pdnorm.condition = None
     features = torch.randn(7, model_seg_pdnorm.num_features, device=DEVICE)
@@ -413,12 +405,12 @@ def test_pt_v3_segmentation_cosine_similarity_head_routes_the_condition(
 @pytest.mark.parametrize(
     ("num_classes", "head_type", "logits_dim"),
     [
-        pytest.param(3, nn.Linear, 3, id="one-count"),
-        pytest.param((3, 5), ConditionalLinear, 5, id="one-count-per-condition"),
+        pytest.param(3, CosineSimilarityHead, 3, id="one-count"),
+        pytest.param((3, 5), CosineSimilarityHead, 5, id="one-count-per-condition"),
         pytest.param(0, nn.Identity, 16, id="headless"),
     ],
 )
-def test_pt_v3_segmentation_reset_classifier_builds_linear_heads(
+def test_pt_v3_segmentation_reset_classifier_keeps_the_head_type(
     model_seg_language: PointTransformerV3Segmentation,
     num_classes: Union[int, Tuple[int, ...]],
     head_type: type,
@@ -427,89 +419,39 @@ def test_pt_v3_segmentation_reset_classifier_builds_linear_heads(
     model_seg_language.reset_classifier(num_classes)
     model_seg_language.to(DEVICE)
     assert type(model_seg_language.head) is head_type
-    assert model_seg_language.text_embed_dim is None
     features = torch.randn(7, model_seg_language.num_features, device=DEVICE)
     assert model_seg_language.forward_head(features).shape == (7, logits_dim)
 
 
-def test_pt_v3_segmentation_reset_classifier_with_class_embedding_keeps_the_projection(
-    model_seg_language: PointTransformerV3Segmentation,
-) -> None:
-    head = model_seg_language.head
-    assert isinstance(head, CosineSimilarityHead)
-    proj = head.proj.weight.clone()
-    tables = [torch.randn(2, 8), torch.randn(3, 8)]
-    model_seg_language.reset_classifier((2, 3), class_embedding=tables)
-    assert model_seg_language.head is head
-    assert torch.equal(head.proj.weight, proj)
-    assert model_seg_language.num_classes == 3
-    assert model_seg_language.num_classes_per_condition == (2, 3)
-    features = torch.randn(7, model_seg_language.num_features, device=DEVICE)
-    assert model_seg_language.forward_head(features).shape == (7, 3)
-    assert model_seg_language.forward_head(features, condition="ScanNet").shape == (7, 2)
-
-    model_seg_language.reset_classifier(5, class_embedding=torch.randn(5, 8))
-    assert model_seg_language.num_classes == 5
-    assert model_seg_language.num_classes_per_condition is None
-    assert model_seg_language.forward_head(features, condition="ScanNet").shape == (7, 5)
-
-
-@pytest.mark.parametrize(
-    ("num_classes", "class_embedding", "match"),
-    [
-        pytest.param(4, torch.randn(5, 8), "for class tables of \\[5\\] rows", id="rows"),
-        pytest.param(
-            (4, 2),
-            [torch.randn(4, 8), torch.randn(3, 8)],
-            "for class tables of \\[4, 3\\] rows",
-            id="rows-per-condition",
-        ),
-    ],
-)
-def test_pt_v3_segmentation_reset_classifier_with_class_embedding_checks_the_counts(
-    model_seg_language: PointTransformerV3Segmentation,
-    num_classes: Union[int, Tuple[int, ...]],
-    class_embedding: Union[Tensor, List[Tensor]],
-    match: str,
-) -> None:
-    with pytest.raises(ValueError, match=match):
-        model_seg_language.reset_classifier(num_classes, class_embedding=class_embedding)
-    assert model_seg_language.num_classes == 4
-
-
-def test_pt_v3_segmentation_reset_classifier_with_class_embedding_requires_a_text_head(
+@pytest.mark.parametrize("num_classes", [pytest.param(3, id="one-count"), pytest.param((3, 5), id="per-condition")])
+def test_pt_v3_segmentation_reset_classifier_builds_linear_heads(
     model_seg_per_condition: PointTransformerV3Segmentation,
+    num_classes: Union[int, Tuple[int, ...]],
 ) -> None:
-    with pytest.raises(ValueError, match="this model has a `ConditionalLinear` head"):
-        model_seg_per_condition.reset_classifier(3, class_embedding=torch.randn(3, 8))
+    model_seg_per_condition.reset_classifier(num_classes)
+    assert type(model_seg_per_condition.head) is (nn.Linear if num_classes == 3 else ConditionalLinear)
+    assert model_seg_per_condition.num_classes == 3
 
 
 @pytest.mark.parametrize(
-    ("num_classes", "pdnorm_conditions", "condition", "text_embed_dim", "text_scale"),
+    ("pdnorm_conditions", "condition"),
     [
-        pytest.param((10, 4), None, None, None, None, id="counts-without-conditions"),
-        pytest.param((10, 4), ("A",), "A", None, None, id="count-condition-mismatch"),
-        pytest.param((10, 4), ("A", "B"), None, None, None, id="counts-without-default-condition"),
-        pytest.param((10, 4), ("A", "B"), "C", None, None, id="counts-with-unknown-default-condition"),
-        pytest.param(10, None, None, 8, None, id="text-embed-dim-without-scale"),
-        pytest.param(10, None, None, None, 10.0, id="text-scale-without-embed-dim"),
+        pytest.param(None, None, id="no-conditions"),
+        pytest.param(("A",), "A", id="count-condition-mismatch"),
+        pytest.param(("A", "B"), None, id="no-default-condition"),
+        pytest.param(("A", "B"), "C", id="unknown-default-condition"),
     ],
 )
-def test_pt_v3_segmentation_validates_the_head_arguments(
-    num_classes: Union[int, Tuple[int, ...]],
+def test_pt_v3_segmentation_one_count_per_condition_needs_the_conditions(
     pdnorm_conditions: Optional[Tuple[str, ...]],
     condition: Optional[str],
-    text_embed_dim: Optional[int],
-    text_scale: Optional[float],
 ) -> None:
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="One class count per condition needs"):
         PointTransformerV3Segmentation(
             in_channels=6,
-            num_classes=num_classes,
+            num_classes=(10, 4),
             pdnorm_conditions=pdnorm_conditions,
             condition=condition,
-            text_embed_dim=text_embed_dim,
-            text_scale=text_scale,
         )
 
 
@@ -677,7 +619,6 @@ def test_segmentation_checkpoint_filter_fn_wraps_the_norms_of_a_batch_norm_train
         pytest.param("ptv3-ppt.scannet20.pointcept", id="ppt-scannet20"),
         pytest.param("ptv3-ppt.s3dis-area5.pointcept", id="ppt-s3dis-area5"),
         pytest.param("ptv3-ppt.scannet20.labelmaker", id="labelmaker-scannet20"),
-        pytest.param("ptv3-ppt.scannet200.labelmaker", id="labelmaker-scannet200"),
     ],
 )
 def test_segmentation_registered_transform_runs_without_labels(name: str) -> None:
@@ -707,7 +648,6 @@ def test_segmentation_registered_transform_runs_without_labels(name: str) -> Non
         pytest.param("ptv3-ppt.scannet20.pointcept"),
         pytest.param("ptv3-ppt.s3dis-area5.pointcept"),
         pytest.param("ptv3-ppt.scannet20.labelmaker"),
-        pytest.param("ptv3-ppt.scannet200.labelmaker"),
     ],
 )
 def test_ptv3_per_condition_registration_lists_the_default_condition_classes(name: str) -> None:

@@ -834,11 +834,10 @@ def create_model(
 
         load_state_dict(model, state_dict, source=", ".join(urls), allow_weights_mismatch=overridden)
         if rebuild_head:
-            # A model with one head per condition reports the count of its default one: either form keeps the head.
-            num_classes = kwargs["num_classes"]
-            registered_num_classes = entry["hparams"].get("num_classes", model.num_classes)
-            if num_classes != model.num_classes and ensure_tuple(num_classes) != ensure_tuple(registered_num_classes):
-                model.reset_classifier(num_classes)
+            # With one head per condition, `model.num_classes` is the count of the default condition only.
+            loaded = [ensure_tuple(model.num_classes), ensure_tuple(entry["hparams"].get("num_classes"))]
+            if ensure_tuple(kwargs["num_classes"]) not in loaded:
+                model.reset_classifier(kwargs["num_classes"])
     elif checkpoint_path is not None:
         path = Path(checkpoint_path)
         if not path.exists():

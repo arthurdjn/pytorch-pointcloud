@@ -188,29 +188,17 @@ def _default_num_classes(
     conditions: Optional[Sequence[str]],
     condition: Optional[str],
 ) -> int:
-    """Return the class count of the default `condition`.
-
-    Args:
-        num_classes: A class count, or one count per entry of `conditions`.
-        conditions: Condition names the model was built with, or `None`.
-        condition: Default condition of the model, or `None`.
-
-    Returns:
-        `num_classes` itself when it is a count, otherwise the count of `condition`.
-
-    Raises:
-        ValueError: If `num_classes` is a sequence and `condition` does not name one of its entries.
-    """
+    """Return `num_classes`, or the count of the default `condition` when there is one count per condition."""
     if not isinstance(num_classes, Sequence):
-        return int(num_classes)
-    if condition is None or conditions is None or condition not in conditions or len(conditions) != len(num_classes):
+        return num_classes
+
+    if conditions is None or condition is None or condition not in conditions or len(conditions) != len(num_classes):
         raise ValueError(
-            f"One `num_classes` per condition takes one count per entry of `pdnorm_conditions` and a default "
-            f"`condition` among them, got num_classes={tuple(num_classes)!r}, "
-            f"pdnorm_conditions={None if conditions is None else tuple(conditions)!r} and condition={condition!r}."
+            "One class count per condition needs `pdnorm_conditions` of the same length and a default `condition` "
+            f"among them, got {num_classes=}, pdnorm_conditions={conditions!r} and {condition=}."
         )
 
-    return int(num_classes[list(conditions).index(condition)])
+    return num_classes[list(conditions).index(condition)]
 
 
 class PointTransformerV3Block(nn.Module):
@@ -1427,14 +1415,24 @@ class PointTransformerV3Segmentation(SemanticSegmentationModel):
 
     This segmentation variant uses an encoder-decoder architecture with skip connections.
 
-    Multi-dataset checkpoints condition the model on the dataset of each batch, as in :arxiv: [Point Prompt
+    A model trained on several datasets is conditioned on the dataset of each batch, as in :arxiv: [Point Prompt
     Training](https://arxiv.org/abs/2308.09718): `pdnorm_conditions` gives every norm one set of statistics per dataset,
-    and `num_classes` with one count per entry of `pdnorm_conditions` gives one head per dataset (`ConditionalLinear`),
-    both selected by the `condition` argument of `forward`. `text_embed_dim` and `text_scale` replace the linear heads
-    by a `CosineSimilarityHead`, whose class weights are fixed text embeddings of the class names: random unit vectors
-    until a state dict or `reset_classifier(num_classes, class_embedding=...)` fills them. A registered checkpoint names
-    the classes of its default `condition` (`model_info(name)["weights"]["classes"]`); the other conditions score the
-    label sets they were trained on.
+    and `num_classes` with one count per entry of `pdnorm_conditions` gives one head per dataset, both selected by the
+    `condition` argument of `forward`. The heads are linear (`ConditionalLinear`), or score fixed embeddings of the
+    class names with `text_embed_dim` (`CosineSimilarityHead`).
+
+    A registered checkpoint predicts the classes of its default `condition`. Pass another one to `create_model` to
+    predict the classes of that dataset, e.g. `create_model("ptv3-ppt.scannet20.labelmaker", pretrained=True,
+    condition="ScanNet200")`. The registered conditions score these label sets, in this order:
+
+    | Condition        | Classes                                                                  |
+    | ---------------- | ------------------------------------------------------------------------ |
+    | `"ScanNet"`      | `SCANNET20_CLASSES`                                                      |
+    | `"ScanNet200"`   | `SCANNET200_CLASSES`                                                     |
+    | `"S3DIS"`        | `S3DIS_CLASSES`                                                          |
+    | `"Structured3D"` | `STRUCTURED3D_CLASSES`                                                   |
+    | `"ScanNet++"`    | the 100 classes of the ScanNet++ benchmark, not listed in this package   |
+    | `"ALC"`          | the 185 classes of ARKit LabelMaker, not listed in this package          |
 
     Args:
         in_channels: Number of input channels.
@@ -1478,9 +1476,9 @@ class PointTransformerV3Segmentation(SemanticSegmentationModel):
             structure some released checkpoints were trained with.
         pdnorm_conditions: Ordered condition names; when given, every norm holds one inner norm per condition.
         condition: Default condition used when `forward` receives none.
-        text_embed_dim: Width of the text-embedding space of a `CosineSimilarityHead`, whose class tables start as
-            random unit vectors. `None` builds linear heads.
-        text_scale: Scale of the cosine similarities of the `CosineSimilarityHead`; required with `text_embed_dim`.
+        text_embed_dim: Width of the class embeddings of a `CosineSimilarityHead`, random unit vectors until a state
+            dict fills them. `None` builds linear heads.
+        text_scale: Scale of the cosine similarities of the `CosineSimilarityHead`.
     """
 
     def __init__(
@@ -1520,11 +1518,8 @@ class PointTransformerV3Segmentation(SemanticSegmentationModel):
         pdnorm_conditions: Optional[Sequence[str]] = None,
         condition: Optional[str] = None,
         text_embed_dim: Optional[int] = None,
-        text_scale: Optional[float] = None,
+        text_scale: float = 100.0,
     ) -> None:
-        if (text_embed_dim is None) != (text_scale is None):
-            raise ValueError(f"`text_embed_dim` and `text_scale` go together, got {text_embed_dim=} and {text_scale=}.")
-
         super().__init__(
             in_channels=in_channels,
             num_classes=_default_num_classes(num_classes, pdnorm_conditions, condition),
@@ -1636,35 +1631,24 @@ class PointTransformerV3Segmentation(SemanticSegmentationModel):
         return self.decoder.out_channels
 
     def configure_head(self) -> nn.Module:
-        if self.num_classes_per_condition is None:
-            if self.num_classes == 0:
-                return nn.Identity()
-            if self.text_embed_dim is not None and self.text_scale is not None:
-                return CosineSimilarityHead(self.num_features, self.text_embed_dim, self.num_classes, self.text_scale)
-            return nn.Linear(self.num_features, self.num_classes)
-        assert self.pdnorm_conditions is not None
-        if self.text_embed_dim is not None and self.text_scale is not None:
+        num_classes = self.num_classes_per_condition or self.num_classes
+        if num_classes == 0:
+            return nn.Identity()
+        if self.text_embed_dim is not None:
+            conditions = None if self.num_classes_per_condition is None else self.pdnorm_conditions
             return CosineSimilarityHead(
                 self.num_features,
                 self.text_embed_dim,
-                self.num_classes_per_condition,
+                num_classes,
                 self.text_scale,
-                conditions=self.pdnorm_conditions,
+                conditions=conditions,
             )
-        return ConditionalLinear(self.num_features, self.num_classes_per_condition, self.pdnorm_conditions)
+        if self.num_classes_per_condition is not None and self.pdnorm_conditions is not None:
+            return ConditionalLinear(self.num_features, self.num_classes_per_condition, self.pdnorm_conditions)
+        return nn.Linear(self.num_features, self.num_classes)
 
-    def reset_classifier(
-        self,
-        num_classes: Union[int, Sequence[int]],
-        class_embedding: Union[Tensor, Sequence[Tensor], None] = None,
-        **kwargs: Any,
-    ) -> None:
-        r"""Resets the segmentation head with new parameters.
-
-        Without `class_embedding` the new head is linear, also on a model built with `text_embed_dim`: fixed class
-        embeddings only score the classes they were computed for. With `class_embedding`, the `CosineSimilarityHead`
-        keeps its trained projection and scores the given class embeddings instead, which must come from the text
-        encoder the projection was trained against.
+    def reset_classifier(self, num_classes: Union[int, Sequence[int]], **kwargs: Any) -> None:
+        """Resets the segmentation head with new parameters.
 
         Note:
             To set an empty segmentation head, use `num_classes=0`.
@@ -1672,45 +1656,11 @@ class PointTransformerV3Segmentation(SemanticSegmentationModel):
         Args:
             num_classes: Number of output classes, or one count per entry of `pdnorm_conditions` for one head per
                 condition.
-            class_embedding: New class tables of a model built with `text_embed_dim`: one $(K, D)$ table, or one
-                $(K_i, D)$ table per entry of `pdnorm_conditions`, with the row counts of `num_classes`.
             **kwargs: Additional keyword arguments to pass to the segmentation head.
-
-        Example:
-            ```python
-            import torch
-            from torch_pointcloud.models.point_transformer_v3 import PointTransformerV3Segmentation
-
-            model = PointTransformerV3Segmentation(6, 20, use_flash_attn=False, text_embed_dim=512, text_scale=100.0)
-            class_embedding = torch.randn(3, 512)  # text embeddings of three class names
-            model.reset_classifier(3, class_embedding=class_embedding)
-            print(model.num_classes)  # 3
-            ```
         """
-        default_num_classes = _default_num_classes(num_classes, self.pdnorm_conditions, self.condition)
-        num_classes_per_condition = tuple(num_classes) if isinstance(num_classes, Sequence) else None
-        if class_embedding is None:
-            self.num_classes = default_num_classes
-            self.num_classes_per_condition = num_classes_per_condition
-            self.text_embed_dim = None
-            self.text_scale = None
-            self.head = self.configure_head()
-            return
-
-        if not isinstance(self.head, CosineSimilarityHead):
-            raise ValueError(
-                f"`class_embedding` replaces the class tables of a `CosineSimilarityHead`; this model has a "
-                f"`{type(self.head).__name__}` head."
-            )
-        tables = [class_embedding] if isinstance(class_embedding, Tensor) else list(class_embedding)
-        rows = tuple(table.shape[0] for table in tables)
-        if rows != (num_classes_per_condition or (default_num_classes,)):
-            raise ValueError(f"Got num_classes={num_classes!r} for class tables of {list(rows)!r} rows.")
-
-        conditions = None if num_classes_per_condition is None else self.pdnorm_conditions
-        self.head.reset_class_embedding(class_embedding, conditions=conditions)
-        self.num_classes = default_num_classes
-        self.num_classes_per_condition = num_classes_per_condition
+        self.num_classes = _default_num_classes(num_classes, self.pdnorm_conditions, self.condition)
+        self.num_classes_per_condition = tuple(num_classes) if isinstance(num_classes, Sequence) else None
+        self.head = self.configure_head()
 
     @overload
     def forward_features(
@@ -1763,13 +1713,12 @@ class PointTransformerV3Segmentation(SemanticSegmentationModel):
         pre_logits: bool = False,
         condition: Union[str, Sequence[str], None] = None,
     ) -> Tensor:
-        if condition is not None or self.num_classes_per_condition is not None:
-            condition = _resolve_condition(condition, self.condition, self.pdnorm_conditions)
         if self.dropout:
             x = F.dropout(x, p=float(self.dropout), training=self.training)
         if pre_logits:
             return x
-        if isinstance(self.head, (ConditionalLinear, CosineSimilarityHead)):
+        if self.num_classes_per_condition is not None:
+            condition = _resolve_condition(condition, self.condition, self.pdnorm_conditions)
             return self.head(x, condition=condition)
         return self.head(x)
 
@@ -2343,8 +2292,8 @@ def ptv3_ppt_scannet20(**hparams: Any) -> PointTransformerV3Segmentation:
     weights=WeightsDict(
         url="hf://torch-pointcloud/ptv3-ppt.s3dis-area5.pointcept/resolve/3676e453f49e4e11ee727337450fed575ed4dbd3/model.safetensors",
         dataset="s3dis-area5",
-        # NOTE: the authors' test log scores 75.39 on rooms carrying the mesh normals of the 2D-3D-S release
-        # (`preprocess_s3dis.py --parse_normal`); `Stanford3dDataset_v1.2` has none, so the transform estimates them.
+        # NOTE: the authors' test log scores 75.39 on rooms with the mesh normals of 2D-3D-S. `Stanford3dDataset_v1.2`
+        # has none, so the transform estimates them, which costs 0.8 mIoU in a single pass; the rest is unexplained.
         metrics={"mIoU": 74.02, "OA": 92.31, "simple/mIoU": 72.71, "simple/OA": 91.74},
         classes=S3DIS_CLASSES,
         author="pointcept",
@@ -2426,48 +2375,4 @@ def ptv3_ppt_s3dis_area5(**hparams: Any) -> PointTransformerV3Segmentation:
     ),
 )
 def ptv3_ppt_scannet20_labelmaker(**hparams: Any) -> PointTransformerV3Segmentation:
-    return PointTransformerV3Segmentation(**hparams)
-
-
-@register_model(
-    "ptv3-ppt.scannet200.labelmaker",
-    task="semantic-segmentation",
-    input_keys=("x", "pos_grid", "batch"),
-    weights=WeightsDict(
-        url="hf://torch-pointcloud/ptv3-ppt.scannet200.labelmaker/resolve/d69fabff23544235d4d5c8ebc87d9e56ab72282a/model.safetensors",
-        dataset="scannet200",
-        # NOTE: trained on the ScanNet train and val scenes with their 20-class labels and on the ScanNet200 train
-        # scenes, so the ScanNet200 val scenes are not held out.
-        metrics={"simple/mIoU": 38.33, "simple/OA": 86.75},
-        classes=SCANNET200_CLASSES,
-        author="labelmaker",
-        license="MIT",
-    ),
-    transform=segmentation_transforms(range(1, 201)),
-    hparams=dict(
-        in_channels=6,
-        num_classes=(20, 200, 100, 25, 185),
-        serialization_orders=("z", "z-trans", "hilbert", "hilbert-trans"),
-        shuffle_serialization_orders=True,
-        strides=(2, 2, 2, 2),
-        encoder_depths=(3, 3, 3, 6, 3),
-        encoder_channels=(48, 96, 192, 384, 512),
-        encoder_num_heads=(3, 6, 12, 24, 32),
-        encoder_patch_size=(1024, 1024, 1024, 1024, 1024),
-        decoder_depths=(3, 3, 3, 3),
-        decoder_channels=(384, 192, 96, 64),
-        decoder_num_heads=(24, 12, 6, 4),
-        decoder_patch_size=(1024, 1024, 1024, 1024),
-        mlp_ratio=4,
-        drop_path=0.3,
-        use_flash_attn=True,
-        pooling="serialized",
-        stem_type="sparse_conv",
-        norm="batch_norm",
-        norm_kwargs={"eps": 1e-3, "momentum": 0.01},
-        pdnorm_conditions=("ScanNet", "ScanNet200", "ScanNet++", "Structured3D", "ALC"),
-        condition="ScanNet200",
-    ),
-)
-def ptv3_ppt_scannet200_labelmaker(**hparams: Any) -> PointTransformerV3Segmentation:
     return PointTransformerV3Segmentation(**hparams)

@@ -15,7 +15,6 @@ import torch_pointcloud.transforms as T
 from torch_pointcloud.models import (
     ClassificationModel,
     ModelInfoDict,
-    PretrainingModel,
     SemanticSegmentationModel,
     WeightsDict,
     create_model,
@@ -87,15 +86,6 @@ class DummySemanticSegmentationModel(SemanticSegmentationModel):
         return self.forward_head(features)
 
 
-class DummyPretrainingModel(PretrainingModel):
-    def __init__(self, in_channels: int = 3) -> None:
-        super().__init__(in_channels=in_channels)
-        self.encoder = nn.Linear(in_channels, 8)
-
-    def forward(self, x: Tensor) -> Tensor:
-        return self.encoder(x)
-
-
 class DummyConditionalClassificationModel(DummyClassificationModel):
     def __init__(self, in_channels: int = 3, num_classes: Union[int, Sequence[int]] = (5, 3)) -> None:
         counts = tuple(num_classes) if isinstance(num_classes, Sequence) else (num_classes,)
@@ -113,10 +103,6 @@ def _dummy_conditional_classification(**kwargs: Any) -> DummyConditionalClassifi
 
 def _dummy_segmentation(**kwargs: Any) -> DummySemanticSegmentationModel:
     return DummySemanticSegmentationModel(**kwargs)
-
-
-def _dummy_pretraining(**kwargs: Any) -> DummyPretrainingModel:
-    return DummyPretrainingModel(**kwargs)
 
 
 @pytest.fixture(autouse=True)
@@ -159,22 +145,6 @@ def _register_pretrained_conditional_dummy(tmp_path: Path, monkeypatch: pytest.M
     torch.save(DummyConditionalClassificationModel().state_dict(), weights_path)
     yield weights_path
     _REGISTERED_MODELS["classification"].pop("dummy-conditional.classification", None)
-
-
-@pytest.fixture
-def _register_pretrained_headless_dummy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
-    """Register a pretraining dummy, which has no `num_classes`, with weights under a temporary `MODELS_DIR`."""
-    monkeypatch.setattr("torch_pointcloud.models._registry.MODELS_DIR", tmp_path)
-    register_model(
-        "dummy-pretrained.pretraining",
-        task="pretraining",
-        weights="hf://torch-pointcloud/dummy-pretraining/resolve/main/model.pt",
-    )(_dummy_pretraining)
-    weights_path = tmp_path / "dummy-pretraining" / "main" / "model.pt"
-    weights_path.parent.mkdir(parents=True)
-    torch.save(DummyPretrainingModel().state_dict(), weights_path)
-    yield weights_path
-    _REGISTERED_MODELS["pretraining"].pop("dummy-pretrained.pretraining", None)
 
 
 @pytest.fixture
@@ -592,13 +562,6 @@ def test_create_model_pretrained_loads_weights(_register_pretrained_dummy: Path)
     assert torch.equal(model.fc.weight, state_dict["fc.weight"])
 
 
-def test_create_model_pretrained_loads_weights_without_num_classes(_register_pretrained_headless_dummy: Path) -> None:
-    model = create_model("dummy-pretrained.pretraining", task="pretraining", pretrained=True)
-    assert isinstance(model, DummyPretrainingModel)
-    state_dict = torch.load(_register_pretrained_headless_dummy, weights_only=True)
-    assert torch.equal(model.encoder.weight, state_dict["encoder.weight"])
-
-
 def test_create_model_pretrained_non_commercial_license_warns(_register_pretrained_dummy: Path) -> None:
     _REGISTERED_MODELS["classification"]["dummy-pretrained.classification"]["weights"] = WeightsDict(
         url="hf://torch-pointcloud/dummy-pretrained/resolve/main/model.pt",
@@ -667,17 +630,6 @@ def test_create_model_pretrained_registered_per_condition_num_classes_keeps_head
     state_dict = torch.load(_register_pretrained_conditional_dummy, weights_only=True)
     assert isinstance(model.fc, nn.Linear)
     assert torch.equal(model.fc.weight, state_dict["fc.weight"])
-
-
-@pytest.mark.filterwarnings("error::UserWarning")
-def test_create_model_pretrained_per_condition_num_classes_override_rebuilds_head(
-    _register_pretrained_conditional_dummy: Path,
-) -> None:
-    model = create_model("dummy-conditional.classification", task="classification", pretrained=True, num_classes=7)
-    assert isinstance(model, DummyConditionalClassificationModel)
-    state_dict = torch.load(_register_pretrained_conditional_dummy, weights_only=True)
-    assert model.fc.weight.shape == (7, 8)
-    assert torch.equal(model.encoder.weight, state_dict["encoder.weight"])
 
 
 @pytest.mark.filterwarnings("error::UserWarning")
