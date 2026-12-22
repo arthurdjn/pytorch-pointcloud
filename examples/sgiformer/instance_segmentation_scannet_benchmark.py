@@ -56,6 +56,8 @@ def parse_args() -> Namespace:
     parser.add_argument("--seed", default=SEED, type=int)
     parser.add_argument("--num-workers", default=NUM_WORKERS, type=int)
     parser.add_argument("--limit", default=None, type=int, help="Evaluate at most this many scenes.")
+    parser.add_argument("--download", action="store_true", help="Download ScanNet if missing.")
+    parser.add_argument("--force-process", action="store_true", help="Force re-processing the dataset.")
     args = parser.parse_args()
     args.model = args.model or MODELS[args.dataset]
     return args
@@ -72,6 +74,8 @@ def configure_dataset(args: Namespace) -> Dataset:
             use_axis_alignment=False,
             return_superpoint=True,
             transform=transform,
+            download=args.download,
+            force_process=args.force_process,
             num_workers=args.num_workers,
         )
     else:
@@ -81,6 +85,8 @@ def configure_dataset(args: Namespace) -> Dataset:
             use_axis_alignment=False,
             return_superpoint=True,
             transform=transform,
+            download=args.download,
+            force_process=args.force_process,
             num_workers=args.num_workers,
         )
     if args.limit is not None:
