@@ -176,7 +176,8 @@ class SPFormerUNetEncoder(nn.Module):
         in_channels: Number of input feature channels.
         channels: Per-level channel widths, deepest level last.
         depths: Number of residual blocks per level; an `int` is broadcast to every level.
-        stem_kernel_size: Kernel size of the submanifold stem convolution.
+        stem_kernel_size: Kernel size of the submanifold stem convolution, or `None` for no stem, when the input
+            already has `channels[0]` channels.
         spatial_padding: Padding (in voxels) added to the inferred spatial shape.
         act: Activation passed to `create_act`.
         act_kwargs: Extra keyword arguments for the activation.
@@ -194,13 +195,18 @@ class SPFormerUNetEncoder(nn.Module):
         channels: Sequence[int],
         depths: Union[int, Sequence[int]],
         *,
-        stem_kernel_size: int = 3,
+        stem_kernel_size: Optional[int] = 3,
         spatial_padding: int = 96,
         act: Union[str, Callable, None] = "relu",
         act_kwargs: Optional[Dict[str, Any]] = None,
         norm: Union[str, Callable, None] = "batch_norm",
         norm_kwargs: Optional[Dict[str, Any]] = None,
     ) -> None:
+        if stem_kernel_size is None and in_channels != channels[0]:
+            raise ValueError(
+                f"Without a stem, `in_channels` must equal `channels[0]`, got {in_channels} and {channels[0]}."
+            )
+
         super().__init__()
         self.in_channels = in_channels
         self.channels = ensure_tuple(channels)
@@ -214,14 +220,16 @@ class SPFormerUNetEncoder(nn.Module):
         norm_kwargs = norm_kwargs or {}
         act_kwargs = act_kwargs or {}
 
-        self.stem = spconv.SubMConv3d(
-            in_channels,
-            self.channels[0],
-            kernel_size=stem_kernel_size,
-            padding=stem_kernel_size // 2,
-            bias=False,
-            indice_key="subm1",
-        )
+        self.stem: nn.Module = nn.Identity()
+        if stem_kernel_size is not None:
+            self.stem = spconv.SubMConv3d(
+                in_channels,
+                self.channels[0],
+                kernel_size=stem_kernel_size,
+                padding=stem_kernel_size // 2,
+                bias=False,
+                indice_key="subm1",
+            )
 
         self.blocks = nn.ModuleList()
         for i in range(self.num_levels):

@@ -7,6 +7,7 @@ Reference implementation: :github: [facebookresearch/3detr](https://github.com/f
 """
 
 import math
+import warnings
 from typing import Any, Callable, Dict, List, Optional, Tuple, TypedDict, Union
 
 import torch
@@ -16,7 +17,7 @@ from torch import Tensor
 import torch_pointcloud.transforms as T
 from torch_pointcloud.datasets.scannet import SCANNET_DETECTION_CLASSES
 from torch_pointcloud.datasets.sunrgbd import SUNRGBD_CLASSES
-from torch_pointcloud.layers import create_act, create_norm
+from torch_pointcloud.layers import create_act, create_norm, positional_encoding
 from torch_pointcloud.layers.pointnet2_blocks import PointNet2SetAbstraction
 from torch_pointcloud.layers.transformer import TransformerDecoderLayer, TransformerEncoderLayer
 from torch_pointcloud.ops.cluster import fps
@@ -312,40 +313,23 @@ class TransformerDecoder(nn.Module):
         return torch.stack(intermediate)
 
 
-class PositionEmbeddingFourier(nn.Module):
-    r"""Fixed Fourier-feature positional embedding (Tancik et al.) over normalized coordinates.
-
-    Mirrors 3DETR's `PositionEmbeddingCoordsSine(pos_type="fourier")`: coordinates are min-max normalized
-    to $[0, 1]$ against the per-scene point-cloud range, scaled by $2\pi$, projected by a fixed Gaussian
-    matrix and mapped through sine/cosine.
-
-    Args:
-        d_pos: Output embedding dimension (must be even).
-        d_in: Input coordinate dimension.
-    """
-
-    gauss_b: Tensor
+class PositionEmbeddingFourier(positional_encoding.PositionEmbeddingFourier):
+    r"""Deprecated alias of `layers.PositionEmbeddingFourier` with the former arguments and a $(B, d, N)$ output."""
 
     def __init__(self, d_pos: int, d_in: int = 3) -> None:
-        super().__init__()
-        if d_pos % 2 != 0:
-            raise ValueError(f"`d_pos` must be even, got {d_pos}.")
+        warnings.warn(
+            "`torch_pointcloud.models.threedetr.PositionEmbeddingFourier(d_pos, d_in)` is deprecated and will be "
+            "removed in a future release; use `torch_pointcloud.layers.PositionEmbeddingFourier(embed_dim, "
+            "spatial_dim)` instead, which returns the embedding in the last dimension and takes range corners "
+            "broadcastable to the positions.",
+            FutureWarning,
+            stacklevel=2,
+        )
+        super().__init__(d_pos, d_in)
 
-        self.d_pos = d_pos
-        self.register_buffer("gauss_b", torch.empty(d_in, d_pos // 2).normal_())
-
-    @torch.no_grad()
     def forward(self, pos: Tensor, input_range: Tuple[Tensor, Tensor]) -> Tensor:
-        bsize, npoints, d_in = pos.shape
-        d_out = self.d_pos // 2
         lo, hi = input_range
-        # A scene flat along one axis has no extent there.
-        diff = (hi - lo).clamp(min=1e-6).unsqueeze(1)
-        pos_normalized = (pos - lo.unsqueeze(1)) / diff
-        pos_normalized = pos_normalized * (2 * math.pi)
-        proj = torch.mm(pos_normalized.reshape(-1, d_in), self.gauss_b[:, :d_out]).view(bsize, npoints, d_out)
-        embed = torch.cat([proj.sin(), proj.cos()], dim=2).permute(0, 2, 1)
-        return embed
+        return super().forward(pos, (lo.unsqueeze(1), hi.unsqueeze(1))).permute(0, 2, 1)
 
 
 class GenericConvMLP(nn.Module):
@@ -585,9 +569,9 @@ class ThreeDETRDetection(DetectionModel):
             out_use_act=True,
         )
 
-    def configure_pos_embedding(self) -> PositionEmbeddingFourier:
+    def configure_pos_embedding(self) -> positional_encoding.PositionEmbeddingFourier:
         """Build the Fourier position embedding."""
-        return PositionEmbeddingFourier(d_pos=self.decoder_embed_dim, d_in=3)
+        return positional_encoding.PositionEmbeddingFourier(self.decoder_embed_dim)
 
     def configure_query_projection(self) -> GenericConvMLP:
         """Build the query projection."""
@@ -710,7 +694,8 @@ class ThreeDETRDetection(DetectionModel):
                 sampled - torch.arange(batch_size, device=enc_xyz.device).repeat_interleave(self.num_queries) * num_enc
             ).view(batch_size, self.num_queries)
         query_xyz = torch.gather(enc_xyz, 1, query_idx.unsqueeze(-1).expand(-1, -1, 3))
-        pos_embed = self.pos_embedding(query_xyz, point_cloud_dims)
+        lo, hi = point_cloud_dims
+        pos_embed = self.pos_embedding(query_xyz, (lo.unsqueeze(1), hi.unsqueeze(1))).transpose(1, 2)
         query_embed = self.query_projection(pos_embed)
         return query_xyz, query_embed
 
@@ -738,7 +723,8 @@ class ThreeDETRDetection(DetectionModel):
         query_idx: OptTensor = None,
     ) -> ThreeDETROutput:
         query_xyz, query_embed = self.get_query_embeddings(enc_xyz, point_cloud_dims, query_idx)
-        enc_pos = self.pos_embedding(enc_xyz, point_cloud_dims).permute(2, 0, 1)
+        lo, hi = point_cloud_dims
+        enc_pos = self.pos_embedding(enc_xyz, (lo.unsqueeze(1), hi.unsqueeze(1))).permute(1, 0, 2)
         query_embed = query_embed.permute(2, 0, 1)
         tgt = torch.zeros_like(query_embed)
         box_features = self.decoder(tgt, enc_features, pos=enc_pos, query_pos=query_embed)

@@ -90,7 +90,7 @@ from .pools import (
     create_adaptive_pool,
     create_pool,
 )
-from .positional_encoding import PositionEmbeddingSine
+from .positional_encoding import PositionEmbeddingFourier, PositionEmbeddingSine
 from .pvcnn_blocks import PVConv, SE3d, Voxelization
 from .radius_max_pool import RadiusMaxPool
 from .randlanet_blocks import (
@@ -109,6 +109,7 @@ from .serialized_attention import (
     patch_layout,
 )
 from .serialized_pool import SerializedPool, SerializedUpsample
+from .source_refinement_layer import SourceRefinementLayer
 from .spconv_blocks import (
     SparseBasicBlock,
     SparseBasicStage,
@@ -247,6 +248,7 @@ __all__ = [
     "Point3DRoPE",
     "PatchLayout",
     "RelativePositionalEncoding",
+    "PositionEmbeddingFourier",
     "PositionEmbeddingSine",
     "SerializedAttention",
     "SerializedAttentionRoPE",
@@ -254,6 +256,7 @@ __all__ = [
     "patch_layout",
     "SerializedPool",
     "SerializedUpsample",
+    "SourceRefinementLayer",
     "SparseBasicBlock",
     "SparseBasicStage",
     "SparseConvBlock",
