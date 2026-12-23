@@ -3,7 +3,7 @@
 {{ paper("2007.16100") }}
 """
 
-from functools import lru_cache
+from types import SimpleNamespace
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -14,7 +14,6 @@ from typing import (
     Optional,
     Sequence,
     Tuple,
-    Type,
     TypedDict,
     Union,
     overload,
@@ -45,66 +44,31 @@ if TYPE_CHECKING:
     import torchsparse.nn as spnn
     import torchsparse.nn.functional as spF
     from torchsparse.tensor import SparseTensor
-    from torchsparse.tensor import SparseTensor as _PointTensorBase
-else:
-    _PointTensorBase = object
 
 
-torchsparse, _IS_TORCHSPARSE_AVAILABLE = optional_import("torchsparse", url=_TORCHSPARSE_GITHUB_URL)
+torchsparse, _ = optional_import("torchsparse", url=_TORCHSPARSE_GITHUB_URL)
 spnn, _ = optional_import("torchsparse.nn", url=_TORCHSPARSE_GITHUB_URL)
 spF, _ = optional_import("torchsparse.nn.functional", url=_TORCHSPARSE_GITHUB_URL)
 SparseTensor, _ = optional_import("torchsparse.tensor", "SparseTensor", url=_TORCHSPARSE_GITHUB_URL)
 
 
-def __getattr__(name: str) -> Type["PointTensor"]:
-    # Pickle saves the concrete class by reference through this module attribute (its `__qualname__`),
-    # so unpickling in a fresh process builds it on demand.
-    if name == "_PointTensorConcrete":
-        return _point_tensor_cls()
+class PointTensor:
+    r"""Point features with the point to voxel mappings already computed, one per voxel stride.
 
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    The voxelization helpers (`initial_voxelize`, `point_to_voxel`, `voxel_to_point`) share the mappings and expect
+    the coordinates in batch-first layout $[b, x, y, z]$, like the `C` of a `SparseTensor` of `torchsparse`.
 
-
-# Creating the `SparseTensor` subclass at module scope would resolve `torchsparse` (and initialize CUDA)
-# at import time, so the concrete class is built lazily on first instantiation.
-@lru_cache
-def _point_tensor_cls() -> Type["PointTensor"]:
-    if not _IS_TORCHSPARSE_AVAILABLE:
-        raise ImportError(
-            f"Optional module `torchsparse` is required to use `PointTensor`. "
-            f"Install it from {_TORCHSPARSE_GITHUB_URL}."
-        )
-
-    class _PointTensor(PointTensor, SparseTensor):
-        pass
-
-    _PointTensor.__name__ = "PointTensor"
-    _PointTensor.__qualname__ = "_PointTensorConcrete"
-    return _PointTensor
-
-
-class PointTensor(_PointTensorBase):
-    """A SparseTensor subclass that caches per-stride point↔voxel mappings.
-
-    The voxelization helpers (`initial_voxelize`, `point_to_voxel`, `voxel_to_point`)
-    expect coordinates in **batch-FIRST** layout `[B, X, Y, Z]` (matching torchsparse's
-    `SparseTensor.C`).
+    Args:
+        feats: Point features $(N, C)$, stored as `F`.
+        coords: Batch-first point coordinates $(N, 4)$, stored as `C`.
+        stride: Voxel stride of the coordinates, stored as `s`.
     """
 
-    def __new__(cls, *args: Any, **kwargs: Any) -> "PointTensor":
-        concrete = _point_tensor_cls() if cls is PointTensor else cls
-        return super().__new__(concrete)
-
-    def __init__(
-        self,
-        feats: Tensor,
-        coords: Tensor,
-        stride: Union[int, Tuple[int, ...]] = 1,
-    ) -> None:
-        super().__init__(feats=feats, coords=coords, stride=stride)
-        self._caches.idx_query = dict()
-        self._caches.idx_query_devox = dict()
-        self._caches.weights_devox = dict()
+    def __init__(self, feats: Tensor, coords: Tensor, stride: Union[int, Tuple[int, ...]] = 1) -> None:
+        self.F = feats
+        self.C = coords
+        self.s = ensure_tuple_size(stride, 3)
+        self._caches = SimpleNamespace(idx_query={}, idx_query_devox={}, weights_devox={})
 
 
 def _sphashquery(query: Tensor, target: Tensor, kernel_size: int = 1) -> Tensor:

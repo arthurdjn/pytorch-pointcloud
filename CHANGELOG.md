@@ -7,6 +7,7 @@ All notable changes to this project are documented in this file. The format is b
 ## Unreleased
 
 - Fixed `OctreeConvBlock`, `OctreeDeconvBlock` and OctFormer turning off the `triton` kernel of every `ocnn` convolution built after them.
+- Changed `models.spvcnn.PointTensor` to a plain class instead of a `torchsparse` tensor: it holds `F`, `C` and `s`, without the `feats`, `coords` and `stride` aliases and the tensor methods.
 
 ## 0.0.23 (2026-12-22)
 
