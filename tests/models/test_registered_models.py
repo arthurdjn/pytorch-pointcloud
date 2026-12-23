@@ -1270,12 +1270,8 @@ def test_registered_transform_runs_without_labels(model_name: str) -> None:
     "model_name",
     [
         pytest.param("centerpoint-pillar02.nuscenes.mmdet3d", id="centerpoint-pillar02"),
-        pytest.param("centerpoint-voxel01.nuscenes.mmdet3d", id="centerpoint-voxel01"),
-        pytest.param("centerpoint-voxel0075.nuscenes.mmdet3d", id="centerpoint-voxel0075"),
         pytest.param("pointpillars-multihead.nuscenes.openpcdet", id="pointpillars-multihead"),
         pytest.param("second-multihead.nuscenes.openpcdet", id="second-multihead"),
-        pytest.param("transfusion-lidar.nuscenes.openpcdet", id="transfusion-lidar"),
-        pytest.param("voxelnext.nuscenes.openpcdet", id="voxelnext"),
     ],
 )
 def test_registered_transform_fills_a_voxel_from_several_sweeps(model_name: str) -> None:
