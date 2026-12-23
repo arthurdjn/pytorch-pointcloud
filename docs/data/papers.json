@@ -134,6 +134,11 @@
     "date": "November 2020",
     "title": "Cylindrical and Asymmetrical 3D Convolution Networks for LiDAR Segmentation"
   },
+  "2011.13005": {
+    "crop": 0.47,
+    "date": "November 2020",
+    "title": "PREDATOR: Registration of 3D Point Clouds with Low Overlap"
+  },
   "2012.09164": {
     "crop": 0.47,
     "date": "December 2020",
@@ -193,6 +198,11 @@
     "crop": 0.47,
     "date": "March 2022",
     "title": "TransFusion: Robust LiDAR-Camera Fusion for 3D Object Detection with Transformers"
+  },
+  "2203.14517": {
+    "crop": 0.47,
+    "date": "March 2022",
+    "title": "REGTR: End-to-end Point Cloud Correspondences with Transformers"
   },
   "2205.14401": {
     "crop": 0.47,

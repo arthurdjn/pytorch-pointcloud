@@ -47,7 +47,7 @@ from .grid_pool import GridPool
 from .grouped_vector_attention import GroupedVectorAttention
 from .kpconv_blocks import KPConv, KPConvBlock, KPResidualBlock, create_kernel_points
 from .linear_blocks import LinearBlock
-from .norms import GroupNorm, create_norm
+from .norms import GroupNorm, InstanceNorm, create_norm
 from .octree_attention import OctreeAttention, OctreeRelativePositionEncoding, OctreeT
 from .octree_blocks import OctreeConvBlock, OctreeDeconvBlock
 from .optimal_transport import LogOptimalTransport
@@ -92,6 +92,7 @@ from .pools import (
     create_pool,
 )
 from .positional_encoding import PositionEmbeddingSine
+from .predator_blocks import CrossAttentionBlock, EdgeConvBlock
 from .pvcnn_blocks import PVConv, SE3d, Voxelization
 from .radius_max_pool import RadiusMaxPool
 from .randlanet_blocks import (
@@ -128,6 +129,7 @@ from .transformer import (
     PackedAttention,
     PackedTransformerBlock,
     TransformerBlock,
+    TransformerCrossEncoderLayer,
     TransformerDecoderLayer,
     TransformerEncoderLayer,
 )
@@ -198,6 +200,7 @@ __all__ = [
     "create_kernel_points",
     "LinearBlock",
     "GroupNorm",
+    "InstanceNorm",
     "create_norm",
     "OctreeAttention",
     "OctreeRelativePositionEncoding",
@@ -251,6 +254,8 @@ __all__ = [
     "PatchLayout",
     "RelativePositionalEncoding",
     "PositionEmbeddingSine",
+    "CrossAttentionBlock",
+    "EdgeConvBlock",
     "SerializedAttention",
     "SerializedAttentionRoPE",
     "SerializedAttentionRPE",
@@ -274,6 +279,7 @@ __all__ = [
     "PackedAttention",
     "PackedTransformerBlock",
     "TransformerBlock",
+    "TransformerCrossEncoderLayer",
     "TransformerDecoderLayer",
     "TransformerEncoderLayer",
     "TransFusionDecoderLayer",

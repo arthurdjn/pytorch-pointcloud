@@ -14,7 +14,11 @@ All notable changes to this project are documented in this file. The format is b
 - Added `RandomJitter(distribution="uniform")`, which draws the noise uniformly in `[-sigma, sigma]`.
 - Added `normalize_by_positive_neighbors` to `KPConv`, `KPConvBlock` and `KPResidualBlock`, and `max_num_neighbors` to `KPResidualBlock`.
 - Added a `prefix` argument to `extract_zip`, limiting the extracted members.
+- Added Predator (`PredatorRegistration`) with the authors' 3DMatch, KITTI and ModelNet40 weights, and RegTR (`RegTRRegistration`) with their 3DMatch and ModelNet40 weights, and their benchmark scripts.
+- Added `ops.registration.ransac_registration` and `ModelNet40Registration(protocol="rpm-net")`, the pairs RPM-Net, Predator and RegTR report on.
+- Added the `EdgeConvBlock`, `CrossAttentionBlock` and `TransformerCrossEncoderLayer` layers.
 - Changed `KPConvBlock` and `KPResidualBlock` to pass the batch index to the normalizations that take one.
+- Fixed `create_norm("instance_norm")` losing its statistics over many points in half precision.
 
 ## 0.0.23 (2026-12-22)
 

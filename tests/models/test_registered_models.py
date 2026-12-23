@@ -343,6 +343,11 @@ REGISTRATION_MODELS = [
     "geotransformer.3dmatch.zheng-qin",
     "geotransformer.kitti.zheng-qin",
     "geotransformer.modelnet40.zheng-qin",
+    "predator.3dmatch.prs-eth",
+    "predator.kitti.prs-eth",
+    "predator.modelnet40.prs-eth",
+    "regtr.3dmatch.zi-jian-yew",
+    "regtr.modelnet40.zi-jian-yew",
 ]
 
 

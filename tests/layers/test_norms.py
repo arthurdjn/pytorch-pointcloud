@@ -8,7 +8,7 @@ from torch_geometric.nn.norm import BatchNorm as GraphBatchNorm
 from torch_geometric.nn.norm import InstanceNorm as GraphInstanceNorm
 from torch_geometric.nn.norm import LayerNorm as GraphLayerNorm
 
-from torch_pointcloud.layers.norms import GroupNorm, create_norm, is_graph_layer_norm
+from torch_pointcloud.layers.norms import GroupNorm, InstanceNorm, create_norm, is_graph_layer_norm
 from torch_pointcloud.layers.pdnorm import PDNorm
 
 
@@ -25,7 +25,6 @@ def test_none_or_identity_idiom() -> None:
     "norm,expected",
     [
         pytest.param("batch_norm", GraphBatchNorm, id="batch_norm"),
-        pytest.param("instance_norm", GraphInstanceNorm, id="instance_norm"),
         pytest.param("layer_norm", GraphLayerNorm, id="layer_norm"),
     ],
 )
@@ -143,14 +142,30 @@ def test_group_norm_without_affine_is_the_pyg_instance_norm() -> None:
         pytest.param("cuda", marks=pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA is not available")),
     ],
 )
-def test_group_norm_keeps_its_statistics_in_half_precision(device: str, dtype: torch.dtype) -> None:
+@pytest.mark.parametrize(
+    "norm",
+    [
+        pytest.param(GroupNorm(4, 16), id="group_norm"),
+        pytest.param(InstanceNorm(16, affine=True), id="instance_norm"),
+    ],
+)
+def test_norm_keeps_its_statistics_in_half_precision(norm: nn.Module, device: str, dtype: torch.dtype) -> None:
     torch.manual_seed(0)
-    norm = GroupNorm(4, 16).to(device)
+    norm = norm.to(device)
     x = (torch.randn(20000, 16, device=device) + 0.5).to(dtype)
     batch = torch.arange(2, device=device).repeat_interleave(10000)
     out = norm(x, batch)
     assert out.dtype == dtype
     assert torch.allclose(out.float(), norm(x.float(), batch), atol=0.02)
+
+
+def test_instance_norm_is_the_pyg_instance_norm_in_float32() -> None:
+    torch.manual_seed(0)
+    norm, reference = create_norm("instance_norm", 8), GraphInstanceNorm(8)
+    x, batch = torch.randn(50, 8), torch.arange(5).repeat_interleave(10)
+    assert isinstance(norm, InstanceNorm)
+    assert torch.equal(norm(x, batch), reference(x, batch))
+    assert torch.equal(norm(x), reference(x))
 
 
 def test_group_norm_rejects_indivisible_channels() -> None:

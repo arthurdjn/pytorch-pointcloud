@@ -1159,3 +1159,50 @@ def test_modelnet40_registration_class_subsets(datasets_dir_factory: Callable[..
     assert seen.classes[int(seen[0]["label"])] == MODELNET40_CLASSES[3]
     with pytest.raises(ValueError, match="Invalid class: 'unicorn'"):
         ModelNet40Registration(root=datasets_dir, train=False, classes=["unicorn"], show_progress=False)
+
+
+def test_modelnet40_registration_rpm_net_protocol(datasets_dir_factory: Callable[..., Path]) -> None:
+    from torch_pointcloud.datasets import ModelNet40Registration
+    from torch_pointcloud.ops.geometry import transform_points
+
+    datasets_dir = datasets_dir_factory("ModelNet40Hdf5/**/*")
+    dataset = ModelNet40Registration(
+        root=datasets_dir, train=False, asymmetric=False, num_points=300, protocol="rpm-net", show_progress=False
+    )
+    sample = dataset[0]
+    assert sample["pos"].shape == (300, 3) and sample["normal"].shape == (300, 3)
+    assert sample["ref_pos"].shape == (300, 3) and sample["transform"].shape == (4, 4)
+    # The reference view is a crop of the stored shape, not rescaled; the source moves onto it by the transform.
+    shape = torch.from_numpy(dataset.pos[int(dataset.indices[0])])
+    assert torch.cdist(sample["ref_pos"], shape).min(dim=1).values.max().item() < 0.06
+    aligned = transform_points(sample["pos"], sample["transform"])
+    assert torch.cdist(aligned, sample["ref_pos"]).min(dim=1).values.median().item() < 0.1
+    rotated = sample["normal"] @ sample["transform"][:3, :3].T
+    nearest = torch.cdist(transform_points(sample["pos"], sample["transform"]), shape).min(dim=1).indices
+    agreement = (rotated * torch.from_numpy(dataset.normal[int(dataset.indices[0])])[nearest]).sum(dim=1)
+    assert agreement.median().item() > 0.9
+    again = dataset[0]
+    assert torch.equal(again["pos"], sample["pos"]) and torch.equal(again["transform"], sample["transform"])
+
+
+def test_modelnet40_registration_rpm_net_half_views(datasets_dir_factory: Callable[..., Path]) -> None:
+    from torch_pointcloud.datasets import ModelNet40Registration
+
+    datasets_dir = datasets_dir_factory("ModelNet40Hdf5/**/*")
+    dataset = ModelNet40Registration(
+        root=datasets_dir, train=False, num_points=300, keep_ratio=0.5, protocol="rpm-net", show_progress=False
+    )
+    sample = dataset[1]
+    assert sample["pos"].shape == (300, 3) and sample["ref_pos"].shape == (300, 3)
+    random_pairs = ModelNet40Registration(
+        root=datasets_dir, train=False, deterministic=False, protocol="rpm-net", num_points=300, show_progress=False
+    )
+    assert not torch.equal(random_pairs[0]["transform"], random_pairs[0]["transform"])
+
+
+def test_modelnet40_registration_rejects_unknown_protocol(datasets_dir_factory: Callable[..., Path]) -> None:
+    from torch_pointcloud.datasets import ModelNet40Registration
+
+    datasets_dir = datasets_dir_factory("ModelNet40Hdf5/**/*")
+    with pytest.raises(ValueError, match="protocol"):
+        ModelNet40Registration(root=datasets_dir, train=False, protocol="dcp", show_progress=False)
