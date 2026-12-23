@@ -1,5 +1,8 @@
+from typing import Type
+
 import pytest
 import torch
+from torch import nn
 
 from torch_pointcloud.layers.octree_blocks import OctreeConvBlock, OctreeDeconvBlock
 from torch_pointcloud.ops.octree import build_octree
@@ -65,3 +68,17 @@ def test_octree_deconv_block_forward() -> None:
     out = block(x, octree, depth)
     assert out.shape[1] == 16
     assert out.shape[0] == x.shape[0]
+
+
+@pytest.mark.parametrize("block_type", [OctreeConvBlock, OctreeDeconvBlock])
+def test_octree_blocks_keep_the_kernel_of_other_convolutions(
+    block_type: Type[nn.Module], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An `ocnn` convolution picks the same kernel before and after one of our blocks is built"""
+    ocnn = pytest.importorskip("ocnn")
+    monkeypatch.setattr(ocnn.nn.octree_conv, "DISABLE_TRITON", False)
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+    expected = ocnn.nn.OctreeConv(4, 4, kernel_size=[3], nempty=True).method
+
+    block_type(4, 4, kernel_size=3, nempty=True)
+    assert ocnn.nn.OctreeConv(4, 4, kernel_size=[3], nempty=True).method == expected
