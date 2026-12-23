@@ -813,14 +813,19 @@ def pointpillars_mmdet3d_kitti_car(**hparams: Any) -> PointPillarsDetection:
     weights=WeightsDict(
         url="hf://torch-pointcloud/pointpillars-multihead.nuscenes.openpcdet/resolve/4de6b68e356558a9155b7452736d4641f198d7f6/model.safetensors",
         dataset="nuscenes",
-        metrics={"mAP": 44.12, "NDS": 57.07},
+        metrics={"mAP": 44.67, "NDS": 58.26},
         classes=NUSCENES_DETECTION_CLASSES,
         author="openpcdet",
         license="Apache-2.0",
     ),
     transform=T.Compose(
         [
-            T.Cat(keys=[DataKeys.INTENSITY, "timestamp"], dst_key=DataKeys.X, dim=1),
+            # Random order: a voxel over its point cap keeps points of any sweep, not only of the most recent ones.
+            T.ShufflePoint(
+                keys=[DataKeys.POS, DataKeys.INTENSITY, DataKeys.TIMESTAMP, DataKeys.SEGMENT],
+                allow_missing_keys=True,
+            ),
+            T.Cat(keys=[DataKeys.INTENSITY, DataKeys.TIMESTAMP], dst_key=DataKeys.X, dim=1),
             T.HardVoxelize(
                 pos_key=DataKeys.POS,
                 feature_key=DataKeys.X,
