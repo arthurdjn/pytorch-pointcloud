@@ -19,6 +19,7 @@ from torch_pointcloud.datasets.s3dis import S3DIS_CLASSES
 from torch_pointcloud.datasets.scannet import SCANNET20_CLASSES, SCANNET200_CLASSES
 from torch_pointcloud.layers import PoolLike, create_pool
 from torch_pointcloud.layers.act import create_act
+from torch_pointcloud.layers.conditional_heads import ConditionalLinear, CosineSimilarityHead
 from torch_pointcloud.layers.dropouts import DropPath
 from torch_pointcloud.layers.grid_pool import GridPool
 from torch_pointcloud.layers.linear_blocks import LinearBlock
@@ -141,7 +142,7 @@ def _resolve_condition(
 ) -> Optional[str]:
     """Reduce a per-batch condition to a single name, falling back to `default`.
 
-    Multi-dataset batches are single-domain, so a collated `condition` is a length-$B$ list of the
+    One forward pass applies one condition, so a collated `condition` is a length-$B$ list of the
     same string; take its first entry. A `None` argument falls back to the model's constructor
     `condition` (single-dataset fine-tune or benchmark).
 
@@ -155,11 +156,17 @@ def _resolve_condition(
         The resolved condition name, or `None` when the model was built without conditions.
 
     Raises:
-        ValueError: If a condition is given but the model was built without `pdnorm_conditions`, or
-            if the model was built with `pdnorm_conditions` and no condition resolves.
+        ValueError: If a per-sample `condition` mixes several names, if a condition is given but the
+            model was built without `pdnorm_conditions`, or if the model was built with
+            `pdnorm_conditions` and no condition resolves.
     """
     resolved = condition if condition is not None else default
     if resolved is not None and not isinstance(resolved, str):
+        if len(set(resolved)) > 1:
+            raise ValueError(
+                f"Got the conditions {sorted(set(resolved))!r} in one batch; a forward pass applies one condition, "
+                "so batch the samples of each condition separately."
+            )
         resolved = resolved[0]
     if resolved is not None and conditions is None:
         raise ValueError(
@@ -174,6 +181,24 @@ def _resolve_condition(
         )
 
     return resolved
+
+
+def _default_num_classes(
+    num_classes: Union[int, Sequence[int]],
+    conditions: Optional[Sequence[str]],
+    condition: Optional[str],
+) -> int:
+    """Return `num_classes`, or the count of the default `condition` when there is one count per condition."""
+    if not isinstance(num_classes, Sequence):
+        return num_classes
+
+    if conditions is None or condition is None or condition not in conditions or len(conditions) != len(num_classes):
+        raise ValueError(
+            "One class count per condition needs `pdnorm_conditions` of the same length and a default `condition` "
+            f"among them, got {num_classes=}, pdnorm_conditions={conditions!r} and {condition=}."
+        )
+
+    return num_classes[list(conditions).index(condition)]
 
 
 class PointTransformerV3Block(nn.Module):
@@ -1309,7 +1334,7 @@ class PointTransformerV3Classification(ClassificationModel):
         batch: Tensor,
         return_intermediates: Literal[True],
         pos: OptTensor = None,
-        condition: Optional[str] = None,
+        condition: Union[str, Sequence[str], None] = None,
     ) -> Tuple[Tensor, Tensor, Tensor, List[SerializedFeaturesDict]]: ...
 
     @overload
@@ -1320,7 +1345,7 @@ class PointTransformerV3Classification(ClassificationModel):
         batch: Tensor,
         return_intermediates: Literal[False] = False,
         pos: OptTensor = None,
-        condition: Optional[str] = None,
+        condition: Union[str, Sequence[str], None] = None,
     ) -> Tuple[Tensor, Tensor, Tensor]: ...
 
     def forward_features(
@@ -1330,8 +1355,9 @@ class PointTransformerV3Classification(ClassificationModel):
         batch: Tensor,
         return_intermediates: bool = False,
         pos: OptTensor = None,
-        condition: Optional[str] = None,
+        condition: Union[str, Sequence[str], None] = None,
     ) -> Any:
+        condition = _resolve_condition(condition, self.condition, self.pdnorm_conditions)
         if return_intermediates:
             return self.encoder.forward(x, pos_grid, batch, return_intermediates=True, pos=pos, condition=condition)
         return self.encoder.forward(x, pos_grid, batch, return_intermediates=False, pos=pos, condition=condition)
@@ -1389,9 +1415,30 @@ class PointTransformerV3Segmentation(SemanticSegmentationModel):
 
     This segmentation variant uses an encoder-decoder architecture with skip connections.
 
+    A model trained on several datasets is conditioned on the dataset of each batch, as in :arxiv: [Point Prompt
+    Training](https://arxiv.org/abs/2308.09718): `pdnorm_conditions` gives every norm one set of statistics per dataset,
+    and `num_classes` with one count per entry of `pdnorm_conditions` gives one head per dataset, both selected by the
+    `condition` argument of `forward`. The heads are linear (`ConditionalLinear`), or score fixed embeddings of the
+    class names with `text_embed_dim` (`CosineSimilarityHead`).
+
+    A registered checkpoint predicts the classes of its default `condition`. Pass another one to `create_model`, e.g.
+    `condition="ScanNet200"` with `ptv3-ppt.scannet20.labelmaker`, to predict the classes of that dataset, in the order
+    of these constants:
+
+    | Condition        | Classes                                               |
+    | ---------------- | ----------------------------------------------------- |
+    | `"ScanNet"`      | `SCANNET20_CLASSES`                                   |
+    | `"ScanNet200"`   | `SCANNET200_CLASSES`                                  |
+    | `"S3DIS"`        | `S3DIS_CLASSES`                                       |
+    | `"Structured3D"` | `STRUCTURED3D_CLASSES`                                |
+    | `"ScanNet++"`    | 100 classes of the ScanNet++ benchmark, no constant   |
+    | `"ALC"`          | 185 classes of ARKit LabelMaker, no constant          |
+
     Args:
         in_channels: Number of input channels.
-        num_classes: Number of output classes for segmentation.
+        num_classes: Number of output classes for segmentation. A sequence with one count per entry of
+            `pdnorm_conditions` builds one head per condition; `num_classes` then reads as the count of the default
+            `condition`.
         serialization_orders: Serialization orders to use for the encoder.
         strides: Strides for the downsampling operations.
         encoder_depths: Number of encoder blocks for each stage.
@@ -1425,12 +1472,19 @@ class PointTransformerV3Segmentation(SemanticSegmentationModel):
         stem_type: Encoder stem (`"sparse_conv"` or `"linear"`).
         act_kwargs: Optional keyword arguments for the activation factory.
         norm_kwargs: Optional keyword arguments for the normalization factory.
+        legacy: Make each block's xCPE convolve the previous block's pre-residual output instead of its output, the
+            structure some released checkpoints were trained with.
+        pdnorm_conditions: Ordered condition names; when given, every norm holds one inner norm per condition.
+        condition: Default condition used when `forward` receives none.
+        text_embed_dim: Width of the class embeddings of a `CosineSimilarityHead`, random unit vectors until a state
+            dict fills them. `None` builds linear heads.
+        text_scale: Scale of the cosine similarities of the `CosineSimilarityHead`.
     """
 
     def __init__(
         self,
         in_channels: int,
-        num_classes: int,
+        num_classes: Union[int, Sequence[int]],
         serialization_orders: Sequence[SerializationOrder] = ("hilbert", "hilbert-trans"),
         strides: Sequence[int] = (2, 2, 2, 2),
         encoder_depths: Sequence[int] = (2, 2, 2, 6, 2),
@@ -1463,8 +1517,16 @@ class PointTransformerV3Segmentation(SemanticSegmentationModel):
         legacy: bool = False,
         pdnorm_conditions: Optional[Sequence[str]] = None,
         condition: Optional[str] = None,
+        text_embed_dim: Optional[int] = None,
+        text_scale: float = 100.0,
     ) -> None:
-        super().__init__(in_channels=in_channels, num_classes=num_classes)
+        super().__init__(
+            in_channels=in_channels,
+            num_classes=_default_num_classes(num_classes, pdnorm_conditions, condition),
+        )
+        self.num_classes_per_condition = tuple(num_classes) if isinstance(num_classes, Sequence) else None
+        self.text_embed_dim = text_embed_dim
+        self.text_scale = text_scale
         self.condition = condition
         self.pdnorm_conditions = pdnorm_conditions
         norm_kwargs = norm_kwargs or {}
@@ -1569,21 +1631,35 @@ class PointTransformerV3Segmentation(SemanticSegmentationModel):
         return self.decoder.out_channels
 
     def configure_head(self) -> nn.Module:
-        if self.num_classes == 0:
+        num_classes = self.num_classes_per_condition or self.num_classes
+        if num_classes == 0:
             return nn.Identity()
+        if self.text_embed_dim is not None:
+            conditions = None if self.num_classes_per_condition is None else self.pdnorm_conditions
+            return CosineSimilarityHead(
+                self.num_features,
+                self.text_embed_dim,
+                num_classes,
+                self.text_scale,
+                conditions=conditions,
+            )
+        if self.num_classes_per_condition is not None and self.pdnorm_conditions is not None:
+            return ConditionalLinear(self.num_features, self.num_classes_per_condition, self.pdnorm_conditions)
         return nn.Linear(self.num_features, self.num_classes)
 
-    def reset_classifier(self, num_classes: int, **kwargs: Any) -> None:
+    def reset_classifier(self, num_classes: Union[int, Sequence[int]], **kwargs: Any) -> None:
         """Resets the segmentation head with new parameters.
 
         Note:
             To set an empty segmentation head, use `num_classes=0`.
 
         Args:
-            num_classes: Number of output classes.
+            num_classes: Number of output classes, or one count per entry of `pdnorm_conditions` for one head per
+                condition.
             **kwargs: Additional keyword arguments to pass to the segmentation head.
         """
-        self.num_classes = num_classes
+        self.num_classes = _default_num_classes(num_classes, self.pdnorm_conditions, self.condition)
+        self.num_classes_per_condition = tuple(num_classes) if isinstance(num_classes, Sequence) else None
         self.head = self.configure_head()
 
     @overload
@@ -1594,7 +1670,7 @@ class PointTransformerV3Segmentation(SemanticSegmentationModel):
         batch: Tensor,
         return_intermediates: Literal[True],
         pos: OptTensor = None,
-        condition: Optional[str] = None,
+        condition: Union[str, Sequence[str], None] = None,
     ) -> Tuple[Tensor, Tensor, Tensor, List[SerializedFeaturesDict]]: ...
 
     @overload
@@ -1605,7 +1681,7 @@ class PointTransformerV3Segmentation(SemanticSegmentationModel):
         batch: Tensor,
         return_intermediates: Literal[False] = False,
         pos: OptTensor = None,
-        condition: Optional[str] = None,
+        condition: Union[str, Sequence[str], None] = None,
     ) -> Tuple[Tensor, Tensor, Tensor]: ...
 
     def forward_features(
@@ -1615,8 +1691,9 @@ class PointTransformerV3Segmentation(SemanticSegmentationModel):
         batch: Tensor,
         return_intermediates: bool = False,
         pos: OptTensor = None,
-        condition: Optional[str] = None,
+        condition: Union[str, Sequence[str], None] = None,
     ) -> Any:
+        condition = _resolve_condition(condition, self.condition, self.pdnorm_conditions)
         if return_intermediates:
             return self.encoder.forward(x, pos_grid, batch, return_intermediates=True, pos=pos, condition=condition)
         return self.encoder.forward(x, pos_grid, batch, return_intermediates=False, pos=pos, condition=condition)
@@ -1625,14 +1702,25 @@ class PointTransformerV3Segmentation(SemanticSegmentationModel):
         self,
         x: Tensor,
         intermediates: List[SerializedFeaturesDict],
-        condition: Optional[str] = None,
+        condition: Union[str, Sequence[str], None] = None,
     ) -> Tuple[Tensor, Tensor, Tensor]:
+        condition = _resolve_condition(condition, self.condition, self.pdnorm_conditions)
         return self.decoder.forward(x, intermediates, condition=condition)
 
-    def forward_head(self, x: Tensor, pre_logits: bool = False) -> Tensor:
+    def forward_head(
+        self,
+        x: Tensor,
+        pre_logits: bool = False,
+        condition: Union[str, Sequence[str], None] = None,
+    ) -> Tensor:
         if self.dropout:
             x = F.dropout(x, p=float(self.dropout), training=self.training)
-        return x if pre_logits else self.head(x)
+        if pre_logits:
+            return x
+        if self.num_classes_per_condition is not None:
+            condition = _resolve_condition(condition, self.condition, self.pdnorm_conditions)
+            return self.head(x, condition=condition)
+        return self.head(x)
 
     def forward(
         self,
@@ -1651,17 +1739,18 @@ class PointTransformerV3Segmentation(SemanticSegmentationModel):
             batch: Batch indices for each point of shape $(N,)$.
             pos: Real-valued metric positions of shape $(N, 3)$. Required when
                 `attn_kind="rope"`; ignored otherwise.
-            condition: Optional per-batch condition selecting the PDNorm inner norms (keyword-only).
+            condition: Optional per-batch condition selecting the PDNorm inner norms and the head (keyword-only).
 
         Returns:
-            Per-point segmentation logits of shape $(N, \text{num\_classes})$.
+            Per-point segmentation logits of shape $(N, \text{num\_classes})$, with the class count of the selected
+            condition when the model has one head per condition.
         """
         condition = _resolve_condition(condition, self.condition, self.pdnorm_conditions)
         x, _, _, intermediates = self.forward_features(
             x, pos_grid, batch, return_intermediates=True, pos=pos, condition=condition
         )
         x, _, _ = self.forward_decoder(x, intermediates, condition=condition)
-        return self.forward_head(x)
+        return self.forward_head(x, condition=condition)
 
 
 _ENCODER_CHECKPOINT_MAPPING = {
@@ -2147,4 +2236,143 @@ _PTV3_GRIDNETHD_TRANSFORMS = T.Compose(
     ),
 )
 def ptv3_gridnethd(**hparams: Any) -> PointTransformerV3Segmentation:
+    return PointTransformerV3Segmentation(**hparams)
+
+
+@register_model(
+    "ptv3-ppt.scannet20.pointcept",
+    task="semantic-segmentation",
+    input_keys=("x", "pos_grid", "batch"),
+    weights=WeightsDict(
+        url="hf://torch-pointcloud/ptv3-ppt.scannet20.pointcept/resolve/ed2ff3dae16a2262c34c660977800115177d2449/model.safetensors",
+        dataset="scannet20",
+        metrics={"mIoU": 78.47, "OA": 92.43, "simple/mIoU": 77.24, "simple/OA": 91.91},
+        classes=SCANNET20_CLASSES,
+        author="pointcept",
+        license="MIT",
+    ),
+    transform=segmentation_transforms(range(1, 21)),
+    hparams=dict(
+        in_channels=6,
+        num_classes=(20, 25),
+        serialization_orders=("z", "z-trans", "hilbert", "hilbert-trans"),
+        shuffle_serialization_orders=True,
+        strides=(2, 2, 2, 2),
+        encoder_depths=(3, 3, 3, 6, 3),
+        encoder_channels=(48, 96, 192, 384, 512),
+        encoder_num_heads=(3, 6, 12, 24, 32),
+        encoder_patch_size=(1024, 1024, 1024, 1024, 1024),
+        decoder_depths=(3, 3, 3, 3),
+        decoder_channels=(384, 192, 96, 64),
+        decoder_num_heads=(24, 12, 6, 4),
+        decoder_patch_size=(1024, 1024, 1024, 1024),
+        mlp_ratio=4,
+        drop_path=0.3,
+        use_flash_attn=True,
+        pooling="serialized",
+        stem_type="sparse_conv",
+        norm="batch_norm",
+        norm_kwargs={"eps": 1e-3, "momentum": 0.01},
+        legacy=True,
+        pdnorm_conditions=("ScanNet", "Structured3D"),
+        condition="ScanNet",
+        # The class tables are the CLIP ViT-B/16 text embeddings of the bare class names.
+        text_embed_dim=512,
+        text_scale=100.0,
+    ),
+)
+def ptv3_ppt_scannet20(**hparams: Any) -> PointTransformerV3Segmentation:
+    return PointTransformerV3Segmentation(**hparams)
+
+
+@register_model(
+    "ptv3-ppt.s3dis-area5.pointcept",
+    task="semantic-segmentation",
+    input_keys=("x", "pos_grid", "batch"),
+    weights=WeightsDict(
+        url="hf://torch-pointcloud/ptv3-ppt.s3dis-area5.pointcept/resolve/3676e453f49e4e11ee727337450fed575ed4dbd3/model.safetensors",
+        dataset="s3dis-area5",
+        # NOTE: the authors' test log scores 75.39 on rooms with the mesh normals of 2D-3D-S. `Stanford3dDataset_v1.2`
+        # has none, so the transform estimates them, which costs 0.8 mIoU in a single pass; the rest is unexplained.
+        metrics={"mIoU": 74.02, "OA": 92.31, "simple/mIoU": 72.71, "simple/OA": 91.74},
+        classes=S3DIS_CLASSES,
+        author="pointcept",
+        license="MIT",
+    ),
+    transform=segmentation_transforms(None, estimate_normals=True),
+    hparams=dict(
+        in_channels=6,
+        num_classes=(20, 13, 25),
+        serialization_orders=("z", "z-trans", "hilbert", "hilbert-trans"),
+        shuffle_serialization_orders=True,
+        strides=(2, 2, 2, 2),
+        encoder_depths=(2, 2, 2, 6, 2),
+        encoder_channels=(32, 64, 128, 256, 384),
+        encoder_num_heads=(2, 4, 8, 16, 24),
+        encoder_patch_size=(128, 128, 128, 128, 128),
+        decoder_depths=(2, 2, 2, 2),
+        decoder_channels=(256, 128, 64, 64),
+        decoder_num_heads=(16, 8, 4, 4),
+        decoder_patch_size=(128, 128, 128, 128),
+        mlp_ratio=4,
+        drop_path=0.3,
+        attn_kind="rpe",
+        use_flash_attn=False,
+        upcast_attn=True,
+        upcast_softmax=True,
+        pooling="serialized",
+        stem_type="sparse_conv",
+        norm="batch_norm",
+        norm_kwargs={"eps": 1e-3, "momentum": 0.01},
+        legacy=True,
+        pdnorm_conditions=("ScanNet", "S3DIS", "Structured3D"),
+        condition="S3DIS",
+        # The class tables are the CLIP ViT-B/16 text embeddings of the bare class names.
+        text_embed_dim=512,
+        text_scale=100.0,
+    ),
+)
+def ptv3_ppt_s3dis_area5(**hparams: Any) -> PointTransformerV3Segmentation:
+    return PointTransformerV3Segmentation(**hparams)
+
+
+@register_model(
+    "ptv3-ppt.scannet20.labelmaker",
+    task="semantic-segmentation",
+    input_keys=("x", "pos_grid", "batch"),
+    weights=WeightsDict(
+        url="hf://torch-pointcloud/ptv3-ppt.scannet20.labelmaker/resolve/493d11ecfe99b978f316bd74f6dc0d8be77e6805/model.safetensors",
+        dataset="scannet20",
+        metrics={"mIoU": 79.09, "OA": 92.69, "simple/mIoU": 77.35, "simple/OA": 92.03},
+        classes=SCANNET20_CLASSES,
+        author="labelmaker",
+        license="MIT",
+    ),
+    transform=segmentation_transforms(range(1, 21)),
+    hparams=dict(
+        in_channels=6,
+        num_classes=(20, 200, 100, 25, 185),
+        serialization_orders=("z", "z-trans", "hilbert", "hilbert-trans"),
+        shuffle_serialization_orders=True,
+        strides=(2, 2, 2, 2),
+        encoder_depths=(3, 3, 3, 6, 3),
+        encoder_channels=(48, 96, 192, 384, 512),
+        encoder_num_heads=(3, 6, 12, 24, 32),
+        encoder_patch_size=(1024, 1024, 1024, 1024, 1024),
+        decoder_depths=(3, 3, 3, 3),
+        decoder_channels=(384, 192, 96, 64),
+        decoder_num_heads=(24, 12, 6, 4),
+        decoder_patch_size=(1024, 1024, 1024, 1024),
+        mlp_ratio=4,
+        drop_path=0.3,
+        use_flash_attn=True,
+        pooling="serialized",
+        stem_type="sparse_conv",
+        norm="batch_norm",
+        norm_kwargs={"eps": 1e-3, "momentum": 0.01},
+        pdnorm_conditions=("ScanNet", "ScanNet200", "ScanNet++", "Structured3D", "ALC"),
+        condition="ScanNet",
+    ),
+)
+def ptv3_ppt_scannet20_labelmaker(**hparams: Any) -> PointTransformerV3Segmentation:
     return PointTransformerV3Segmentation(**hparams)

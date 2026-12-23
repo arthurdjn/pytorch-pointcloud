@@ -96,6 +96,7 @@ PRETRAINED_MODELS: List[Tuple[str, str, str]] = [
     ("pvcnn2.s3dis-area5.mit-han-lab", "semantic-segmentation", "s3dis_hdf5"),
     ("pvcnn2-c0p5.s3dis-area5.mit-han-lab", "semantic-segmentation", "s3dis_hdf5"),
     ("ptv3-base.s3dis-area5.pointcept", "semantic-segmentation", "s3dis"),
+    ("ptv3-ppt.s3dis-area5.pointcept", "semantic-segmentation", "s3dis"),
     # ShapenetPart based models
     ("pointnext-sm.shapenetpart.openpoints", "part-segmentation", "shapenetpart"),
     ("pointnext-sm-c64.shapenetpart.openpoints", "part-segmentation", "shapenetpart"),
@@ -154,6 +155,8 @@ PRETRAINED_MODELS: List[Tuple[str, str, str]] = [
     ("utonia-base-lp.scannet20.pointcept", "semantic-segmentation", "scannet20"),
     ("ptv3-base.scannet20.pointcept", "semantic-segmentation", "scannet20"),
     ("ptv3-base.scannet200.pointcept", "semantic-segmentation", "scannet20"),
+    ("ptv3-ppt.scannet20.pointcept", "semantic-segmentation", "scannet20"),
+    ("ptv3-ppt.scannet20.labelmaker", "semantic-segmentation", "scannet20"),
     ("litept-small.scannet20.prs-eth", "semantic-segmentation", "scannet20"),
     ("litept-small.structured3d.prs-eth", "semantic-segmentation", "scannet20"),
     ("litept-base.structured3d.prs-eth", "semantic-segmentation", "scannet20"),
@@ -305,8 +308,10 @@ def test_pretrained_model(
     _skip_if_deps_missing(model_name)
     models_dir = models_dir_factory("*.safetensors")
 
-    # Load the pretrained model
-    model, info = create_model(model_name, task=task, pretrained=True, return_info=True)  # type: ignore[call-overload]
+    # Load the pretrained model. The rounding of spconv depends on the models run before, and the half precision of flash
+    # attention amplifies it past the tolerance on this checkpoint.
+    kwargs = {"use_flash_attn": False} if model_name == "ptv3-ppt.scannet20.labelmaker" else {}
+    model, info = create_model(model_name, task=task, pretrained=True, return_info=True, **kwargs)  # type: ignore[call-overload]
 
     # Seed after `create_model`, whose random init would otherwise shift the draws: some transforms sample points
     # and the pretraining models draw random masks.

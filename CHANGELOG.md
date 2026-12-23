@@ -6,6 +6,10 @@ All notable changes to this project are documented in this file. The format is b
 
 ## Unreleased
 
+- Added `CosineSimilarityHead`, `ConditionalLinear` and the PTv3 PPT and LabelMaker checkpoints.
+- Added `--simple`, a single-pass mode, to the PTv3 ScanNet and S3DIS benchmarks.
+- Fixed `forward_features` and `forward_decoder` of the PTv3 models ignoring the default `condition`, and a batch mixing several conditions running with the first.
+
 ## 0.0.23 (2026-12-22)
 
 - Fixed a fresh install failing at import with torch 2.16, which `torch-geometric` 2.8.1 does not support: the requirement is `torch<2.16`.

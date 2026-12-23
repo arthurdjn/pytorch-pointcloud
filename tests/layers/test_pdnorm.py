@@ -68,14 +68,14 @@ def test_pdnorm_shared_accepts_none_condition() -> None:
 def test_pdnorm_decoupled_missing_condition_raises() -> None:
     norm = PDNorm(16, conditions=["A", "B"], norm=nn.BatchNorm1d)
     x = torch.randn(8, 16)
-    with pytest.raises(ValueError, match="PDNorm requires a condition when decoupled. Valid conditions are: 'A', 'B'."):
+    with pytest.raises(ValueError, match="Invalid condition: None. Valid options are: 'A', 'B'."):
         norm(x)
 
 
 def test_pdnorm_unknown_condition_raises() -> None:
     norm = PDNorm(16, conditions=["A", "B"], norm=nn.BatchNorm1d)
     x = torch.randn(8, 16)
-    with pytest.raises(ValueError, match="Unknown condition 'C'. Valid conditions are: 'A', 'B'."):
+    with pytest.raises(ValueError, match="Invalid condition: 'C'. Valid options are: 'A', 'B'."):
         norm(x, condition="C")
 
 

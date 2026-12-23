@@ -2,7 +2,7 @@ import subprocess
 import sys
 from email.message import Message
 from pathlib import Path
-from typing import Any, Dict, Iterator
+from typing import Any, Dict, Iterator, Sequence, Union
 from unittest.mock import Mock
 from urllib.error import HTTPError
 
@@ -86,8 +86,19 @@ class DummySemanticSegmentationModel(SemanticSegmentationModel):
         return self.forward_head(features)
 
 
+class DummyConditionalClassificationModel(DummyClassificationModel):
+    def __init__(self, in_channels: int = 3, num_classes: Union[int, Sequence[int]] = (5, 3)) -> None:
+        counts = tuple(num_classes) if isinstance(num_classes, Sequence) else (num_classes,)
+        super().__init__(in_channels=in_channels, num_classes=counts[0])
+        self.num_classes_per_condition = counts
+
+
 def _dummy_classification(**kwargs: Any) -> DummyClassificationModel:
     return DummyClassificationModel(**kwargs)
+
+
+def _dummy_conditional_classification(**kwargs: Any) -> DummyConditionalClassificationModel:
+    return DummyConditionalClassificationModel(**kwargs)
 
 
 def _dummy_segmentation(**kwargs: Any) -> DummySemanticSegmentationModel:
@@ -117,6 +128,23 @@ def _register_pretrained_dummy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     torch.save(DummyClassificationModel().state_dict(), weights_path)
     yield weights_path
     _REGISTERED_MODELS["classification"].pop("dummy-pretrained.classification", None)
+
+
+@pytest.fixture
+def _register_pretrained_conditional_dummy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
+    """Register a dummy with the class counts `(5, 3)`, one per condition, whose `num_classes` is the first."""
+    monkeypatch.setattr("torch_pointcloud.models._registry.MODELS_DIR", tmp_path)
+    register_model(
+        "dummy-conditional.classification",
+        task="classification",
+        weights="hf://torch-pointcloud/dummy-conditional/resolve/main/model.pt",
+        hparams={"num_classes": (5, 3)},
+    )(_dummy_conditional_classification)
+    weights_path = tmp_path / "dummy-conditional" / "main" / "model.pt"
+    weights_path.parent.mkdir(parents=True)
+    torch.save(DummyConditionalClassificationModel().state_dict(), weights_path)
+    yield weights_path
+    _REGISTERED_MODELS["classification"].pop("dummy-conditional.classification", None)
 
 
 @pytest.fixture
@@ -575,6 +603,31 @@ def test_create_model_pretrained_registered_num_classes_keeps_head(_register_pre
     model = create_model("dummy-pretrained.classification", task="classification", pretrained=True, num_classes=5)
     assert isinstance(model, DummyClassificationModel)
     state_dict = torch.load(_register_pretrained_dummy, weights_only=True)
+    assert isinstance(model.fc, nn.Linear)
+    assert torch.equal(model.fc.weight, state_dict["fc.weight"])
+
+
+@pytest.mark.filterwarnings("error::UserWarning")
+@pytest.mark.parametrize(
+    "num_classes",
+    [
+        pytest.param((5, 3), id="registered-counts"),
+        pytest.param([5, 3], id="registered-counts-as-a-list"),
+        pytest.param(5, id="default-condition-count"),
+    ],
+)
+def test_create_model_pretrained_registered_per_condition_num_classes_keeps_head(
+    _register_pretrained_conditional_dummy: Path,
+    num_classes: Union[int, Sequence[int]],
+) -> None:
+    model = create_model(
+        "dummy-conditional.classification",
+        task="classification",
+        pretrained=True,
+        num_classes=num_classes,
+    )
+    assert isinstance(model, DummyConditionalClassificationModel)
+    state_dict = torch.load(_register_pretrained_conditional_dummy, weights_only=True)
     assert isinstance(model.fc, nn.Linear)
     assert torch.equal(model.fc.weight, state_dict["fc.weight"])
 
