@@ -295,7 +295,7 @@ class RegTRRegistration(RegistrationModel):
     weights=WeightsDict(
         url="hf://torch-pointcloud/regtr.3dmatch.zi-jian-yew/resolve/e1ded2d560c2b6301592d0a888ef6865071162af/model.safetensors",
         dataset="3dmatch",
-        metrics={"RR": 92.08, "3DLoMatch/RR": 64.63},
+        metrics={"RR": 92.16, "3DLoMatch/RR": 64.72},
         author="zi-jian-yew",
         license="MIT",
     ),
