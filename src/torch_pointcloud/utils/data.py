@@ -394,6 +394,10 @@ class PointCloudDataLoader(DataLoader):
     Workers are re-seeded with [`seed_worker`][torch_pointcloud.utils.data.seed_worker] before any `worker_init_fn`
     passed in `kwargs`, and so is `mix`: seeded random transforms draw different numbers in every worker and epoch.
 
+    !!! note
+        On Linux, seeded transforms need `torch.multiprocessing.set_sharing_strategy("file_system")` before the loader is
+        iterated when its workers start with `spawn` or `forkserver`: the default strategy cannot send their generators.
+
     Args:
         dataset: The dataset to load from.
         batch_from: Key whose leading dimension defines the per-point batch index.
