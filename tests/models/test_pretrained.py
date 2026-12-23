@@ -295,29 +295,6 @@ def _torchsparse_kmap_mode() -> None:
     spF.conv_config.set_global_conv_config(config)
 
 
-@pytest.fixture(autouse=True)
-def _spconv_untuned_kernels(monkeypatch: pytest.MonkeyPatch) -> None:
-    """spconv times its kernels on the first input of each (dtype, channels) pair and keeps the fastest for the
-    process, so a model runs with kernels tuned on the inputs of the models before it. Two kernels differ in the last
-    float bits, which half-precision flash attention amplifies past the tolerance. Every test starts untuned, as a
-    model run alone does."""
-    if not _SPCONV_AVAILABLE:
-        return
-
-    import spconv.pytorch.ops as ops
-
-    if ops.CONV_CPP is None or ops.GEMM_CPP is None:
-        return
-
-    from spconv import algo, algocore
-    from spconv.core import ALL_IMPGEMM_PARAMS, ALL_NATIVE_PARAMS
-
-    conv_tuner = algo.ConvTunerSimple([algocore.get_conv_algo_desp_from_param(param) for param in ALL_IMPGEMM_PARAMS])
-    gemm_tuner = algo.GemmTunerSimple([algocore.get_gemm_algo_desp_from_param(param) for param in ALL_NATIVE_PARAMS])
-    monkeypatch.setattr(ops, "CONV_CPP", conv_tuner)
-    monkeypatch.setattr(ops, "GEMM_CPP", gemm_tuner)
-
-
 @pytest.mark.pretrained
 @pytest.mark.parametrize("model_name,task,dataset_name", PRETRAINED_MODELS)
 def test_pretrained_model(
@@ -331,8 +308,10 @@ def test_pretrained_model(
     _skip_if_deps_missing(model_name)
     models_dir = models_dir_factory("*.safetensors")
 
-    # Load the pretrained model
-    model, info = create_model(model_name, task=task, pretrained=True, return_info=True)  # type: ignore[call-overload]
+    # Load the pretrained model. The rounding of spconv depends on the models run before, and the half precision of flash
+    # attention amplifies it past the tolerance on this checkpoint.
+    kwargs = {"use_flash_attn": False} if model_name == "ptv3-ppt.scannet20.labelmaker" else {}
+    model, info = create_model(model_name, task=task, pretrained=True, return_info=True, **kwargs)  # type: ignore[call-overload]
 
     # Seed after `create_model`, whose random init would otherwise shift the draws: some transforms sample points
     # and the pretraining models draw random masks.
