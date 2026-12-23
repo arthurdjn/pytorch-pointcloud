@@ -13,6 +13,7 @@ from torch_geometric.nn import MLP
 from torch_geometric.utils import to_dense_batch
 
 import torch_pointcloud.transforms as T
+from torch_pointcloud.layers.norms import InstanceNorm
 from torch_pointcloud.layers.predator_blocks import CrossAttentionBlock, EdgeConvBlock
 from torch_pointcloud.ops.cluster import knn
 from torch_pointcloud.ops.registration import ransac_registration
@@ -132,7 +133,8 @@ class PredatorDecoder(nn.Module):
                     [in_channels + skip_channels[-1 - i], *channels],
                     act="leaky_relu",
                     act_kwargs={"negative_slope": 0.1},
-                    norm="instance_norm",
+                    # By name, `MLP` would take the PyG layer, whose statistics are lost in half precision.
+                    norm=InstanceNorm(channels[-1]),
                     bias=False,
                     plain_last=last,
                 )

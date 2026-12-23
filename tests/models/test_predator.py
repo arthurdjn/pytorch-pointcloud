@@ -1,4 +1,4 @@
-from typing import Any, Dict
+from typing import Any, Dict, List
 
 import pytest
 import torch
@@ -113,6 +113,26 @@ def test_predator_decoder_copies_the_nearest_coarse_features() -> None:
     distances = torch.cdist(fine["pos"], coarse["pos"]).masked_fill(~same_cloud, torch.inf)
     expected = decoder.stages[0](torch.cat([x[distances.argmin(dim=1)], fine["x"]], dim=1))
     assert torch.allclose(decoder(x, [fine, coarse], num_pairs=1), expected, atol=1e-5)
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA is not available")
+def test_predator_decoder_keeps_its_statistics_under_autocast() -> None:
+    torch.manual_seed(0)
+    decoder = PredatorDecoder(8, [4, 4], [[16], [12]]).cuda()
+    stages: List[FeaturesDict] = [
+        {
+            "x": torch.randn(n, 4, device="cuda") + 0.5,
+            "pos": torch.rand(n, 3, device="cuda"),
+            "batch": torch.arange(2, device="cuda").repeat_interleave(n // 2),
+        }
+        for n in (20000, 10000, 20)
+    ]
+    x = torch.randn(20, 8, device="cuda") + 0.5
+    with torch.no_grad():
+        expected = decoder(x, stages, num_pairs=1)
+        with torch.autocast("cuda", dtype=torch.float16):
+            out = decoder(x, stages, num_pairs=1)
+    assert torch.linalg.norm(out.float() - expected) < 0.05 * torch.linalg.norm(expected)
 
 
 def test_predator_rejects_a_pair_with_an_empty_cloud() -> None:
