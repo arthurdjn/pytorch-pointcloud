@@ -320,6 +320,11 @@ class SparseUNetSegmentation(SemanticSegmentationModel):
     submanifold residual blocks with skip connections. The head runs on the full-resolution decoder
     output, whose rows stay aligned with the input points.
 
+    !!! note
+        Evaluate the model in float32, or in float16 after `model.half()` with float16 features `x`. Under
+        `torch.autocast`, which training supports, the sparse convolutions fail in spconv's kernel tuner in evaluation
+        mode.
+
     Args:
         in_channels: Number of input feature channels. Positions are used as features when `x` is `None`.
         num_classes: Number of output classes. $0$ replaces the head with `nn.Identity`.

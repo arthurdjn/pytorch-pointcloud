@@ -147,3 +147,16 @@ def test_voxel_mamba_registered_without_pretrained_weights() -> None:
     """Voxel Mamba has no public trained weights, so `pretrained=True` raises."""
     with pytest.raises(ValueError, match="No pretrained weights are registered"):
         create_model("voxel-mamba.waymo", task="detection", pretrained=True)
+
+
+@pytest.mark.skipif(not _FULL_STACK, reason="Voxel Mamba forward needs CUDA + mamba_ssm + spconv")
+@pytest.mark.parametrize(
+    "dtype", [pytest.param(torch.float16, id="float16"), pytest.param(torch.bfloat16, id="bfloat16")]
+)
+def test_voxel_mamba_trains_under_autocast(dtype: torch.dtype) -> None:
+    model = create_model("voxel-mamba.waymo", task="detection").to(DEVICE).train()
+    pos, x, batch = _make_inputs(n_per_scene=3000)
+    with torch.autocast("cuda", dtype=dtype):
+        features = model.forward_features(x, pos, batch)
+    features.float().square().mean().backward()
+    assert all(torch.isfinite(p.grad).all() for p in model.parameters() if p.grad is not None)

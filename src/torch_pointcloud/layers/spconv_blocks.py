@@ -316,7 +316,7 @@ class SparseResidualBlock(SparseModule):
         self.conv_branch = spconv.SparseSequential(
             create_norm(norm, in_channels, **norm_kwargs) or nn.Identity(),
             create_act(act, **act_kwargs) or nn.Identity(),
-            spconv.SubMConv3d(in_channels, out_channels, kernel_size=3, padding=1, bias=False, indice_key=indice_key),
+            SubMConv3d(in_channels, out_channels, kernel_size=3, padding=1, bias=False, indice_key=indice_key),
             create_norm(norm, out_channels, **norm_kwargs) or nn.Identity(),
             create_act(act, **act_kwargs) or nn.Identity(),
             spconv.SubMConv3d(out_channels, out_channels, kernel_size=3, padding=1, bias=False, indice_key=indice_key),

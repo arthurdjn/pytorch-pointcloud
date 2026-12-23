@@ -480,7 +480,8 @@ class LIONLayer(nn.Module):
             x_features = x.features[indices][mappings["flat2win"]]
             x_features = x_features.view(-1, self.group_size, x.features.shape[-1])
             x_features = block(x_features)
-            x.features[indices] = x_features.view(-1, x_features.shape[-1])[mappings["win2flat"]]
+            x_features = x_features.view(-1, x_features.shape[-1])[mappings["win2flat"]]
+            x.features[indices] = x_features.to(x.features.dtype)
         return x
 
 
@@ -701,6 +702,10 @@ class LIONDetection(DetectionModel):
     (the linear group RNN), with periodic 3D voxel-generation / height-merging steps. The one-stride
     output is folded to a dense BEV map, refined by a residual 2D backbone, and decoded by a
     query-based [`TransFusionHead`][torch_pointcloud.layers.transfusion_head.TransFusionHead].
+
+    !!! note
+        Evaluate the model in float32. Under `torch.autocast`, which training supports, the sparse
+        convolutions fail in spconv's kernel tuner in evaluation mode.
 
     Args:
         in_channels: Raw point feature channels including xyz (5 for nuScenes $x, y, z, \text{intensity}, \Delta t$).
