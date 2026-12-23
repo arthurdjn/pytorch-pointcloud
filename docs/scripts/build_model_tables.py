@@ -65,7 +65,7 @@ def param_count(name: str, task: Task) -> str:
     except TypeError:
         # The config registers architecture hparams only, so its size depends on data the catalog has not got.
         return ""
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         print(f"params: {name}: {type(exc).__name__}: {exc}")
         return ""
     return f"{sum(p.numel() for p in model.parameters()) / 1e6:.2f}"
