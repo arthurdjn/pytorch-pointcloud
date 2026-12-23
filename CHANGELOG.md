@@ -18,6 +18,7 @@ All notable changes to this project are documented in this file. The format is b
 - Added `ops.registration.ransac_registration` and `ModelNet40Registration(protocol="rpm-net")`, the pairs RPM-Net, Predator and RegTR report on.
 - Added the `EdgeConvBlock`, `CrossAttentionBlock` and `TransformerCrossEncoderLayer` layers.
 - Changed `KPConvBlock` and `KPResidualBlock` to pass the batch index to the normalizations that take one.
+- Fixed `create_norm("instance_norm")` losing its statistics over many points in half precision.
 
 ## 0.0.23 (2026-12-22)
 

@@ -12,6 +12,7 @@ from typing import Any, Callable, Dict, Optional, Sequence, Type, Union
 import torch
 import torch.nn as nn
 from torch import Tensor
+from torch_geometric.nn.norm import InstanceNorm as GraphInstanceNorm
 from torch_geometric.nn.norm import LayerNorm as GraphLayerNorm
 from torch_geometric.nn.resolver import normalization_resolver, normalize_string
 from torch_geometric.utils import scatter
@@ -61,8 +62,8 @@ def create_norm(
     r"""Resolve a normalization layer with a spatial dimensionality hint.
 
     For `dim == 1`, defers to PyG's `normalization_resolver` (graph-aware norms
-    plus `BatchNorm1d`), except `"group_norm"`, which resolves to the packed
-    `GroupNorm`. For `dim` $\in \{2, 3\}$, maps common norm names to
+    plus `BatchNorm1d`), except `"group_norm"` and `"instance_norm"`, which resolve
+    to the packed `GroupNorm` and `InstanceNorm`. For `dim` $\in \{2, 3\}$, maps common norm names to
     the matching `nn.*Nd` variant. Pass a class or an existing instance to
     bypass string resolution. When `conditions` is given, the resolved norm is
     wrapped in a per-condition `PDNorm` for multi-dataset (prompt-driven) training.
@@ -100,6 +101,8 @@ def create_norm(
         if dim == 1:
             if key in {"group_norm", "groupnorm", "gn"}:
                 return GroupNorm(num_channels=channels, **norm_kwargs)
+            if key in {"instance_norm", "instancenorm", "in"}:
+                return InstanceNorm(channels, **norm_kwargs)
             return normalization_resolver(norm, channels, **norm_kwargs)
 
         if key in {"batch_norm", "batchnorm", "bn"}:
@@ -170,3 +173,38 @@ class GroupNorm(nn.GroupNorm):
         if self.affine:
             x = x * self.weight + self.bias
         return x.to(input.dtype)
+
+
+class InstanceNorm(GraphInstanceNorm):
+    r"""`torch_geometric.nn.InstanceNorm` with statistics computed in at least float32.
+
+    Every channel is normalized by its mean and variance over the points of one batch element, or over all the points
+    without `batch`. The arguments and the parameters are those of the :pyg: PyG layer, whose sums over many points
+    lose their small terms under half-precision autocast.
+
+    Args:
+        in_channels: Number of channels $C$.
+        eps: Added to the variance for numerical stability.
+        momentum: Momentum of the running statistics.
+        affine: Whether to learn a scale and a shift per channel.
+        track_running_stats: Whether to track running statistics and normalize with them in evaluation mode.
+
+    Shape:
+        - Input: $(N, C)$ features, an optional $(N,)$ batch index and the optional number of batch elements.
+        - Output: $(N, C)$.
+
+    Example:
+        ```pycon
+        >>> import torch
+        >>> from torch_pointcloud.layers.norms import InstanceNorm
+        >>> norm = InstanceNorm(8)
+        >>> x = torch.randn(10, 8)
+        >>> norm(x, torch.tensor([0] * 6 + [1] * 4), batch_size=2).shape
+        torch.Size([10, 8])
+
+        ```
+    """
+
+    def forward(self, x: Tensor, batch: Optional[Tensor] = None, batch_size: Optional[int] = None) -> Tensor:
+        dtype = torch.promote_types(x.dtype, torch.float32)
+        return super().forward(x.to(dtype), batch, batch_size).to(x.dtype)
