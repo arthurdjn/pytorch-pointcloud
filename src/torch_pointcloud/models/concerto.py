@@ -3,43 +3,33 @@
 {{ paper("2510.23607") }}
 """
 
-from typing import Any, Callable, Dict, List, Literal, Optional, Sequence, Tuple, Union, overload
-
-import torch
-import torch.nn as nn
-import torch.nn.functional as F
-from torch import Tensor
+from typing import Any, Sequence
 
 import torch_pointcloud.transforms as T
 from torch_pointcloud.datasets.scannet import SCANNET20_CLASSES
-from torch_pointcloud.layers.norms import is_graph_layer_norm
-from torch_pointcloud.models._base import SemanticSegmentationModel
 from torch_pointcloud.models._registry import WeightsDict, register_model
 from torch_pointcloud.models.point_transformer_v3 import (
-    AttentionKind,
     PointTransformerV3Encoder,
-    SerializedFeaturesDict,
     encoder_checkpoint_filter_fn,
     pretrained_encoder_hparams,
 )
-from torch_pointcloud.ops.serialization import SerializationOrder
+from torch_pointcloud.models.sonata import SonataSegmentation
 from torch_pointcloud.utils.data import DataKeys
-from torch_pointcloud.utils.types import OptTensor
 
 
-class ConcertoSegmentation(SemanticSegmentationModel):
+class ConcertoSegmentation(SonataSegmentation):
     r"""Concerto linear-probing segmentation model.
 
     Linear-probe variant from
     :arxiv: [Concerto: Joint 2D-3D Self-Supervised Learning](https://arxiv.org/abs/2510.23607)
-    (Zhang et al., NeurIPS 2025). The pretrained PT-V3 encoder is run with
-    intermediate features captured at every encoder stage; those features are
-    successively unpooled through the saved pooling inverses, concatenated with
-    each parent stage, then projected by a single linear segmentation head.
+    (Zhang et al., NeurIPS 2025): the model of `SonataSegmentation` with a wider encoder by default.
 
-    Architecturally identical to Sonata's linear-probe head, only the encoder
-    scale differs (Concerto-large uses $C = (64, 128, 256, 512, 768)$ versus
-    Sonata's $(48, 96, 192, 384, 512)$).
+    Args:
+        in_channels: Number of input feature channels.
+        num_classes: Number of output classes.
+        encoder_channels: Channels of every encoder stage.
+        encoder_num_heads: Number of attention heads of every encoder stage.
+        **kwargs: Other arguments of `SonataSegmentation`.
 
     Note:
         The default (and registered) configuration enables flash attention (`use_flash_attn=True`),
@@ -52,159 +42,18 @@ class ConcertoSegmentation(SemanticSegmentationModel):
         self,
         in_channels: int,
         num_classes: int,
-        serialization_orders: Sequence[SerializationOrder] = ("z", "z-trans", "hilbert", "hilbert-trans"),
-        shuffle_serialization_orders: bool = True,
-        strides: Sequence[int] = (2, 2, 2, 2),
-        encoder_depths: Sequence[int] = (3, 3, 3, 12, 3),
+        *,
         encoder_channels: Sequence[int] = (64, 128, 256, 512, 768),
         encoder_num_heads: Sequence[int] = (4, 8, 16, 32, 48),
-        encoder_patch_size: Sequence[int] = (1024, 1024, 1024, 1024, 1024),
-        norm: Union[str, Callable] = "layer_norm",
-        act: Union[str, Callable] = "gelu",
-        mlp_ratio: float = 4.0,
-        qkv_bias: bool = True,
-        qk_scale: Optional[float] = None,
-        attn_drop: float = 0.0,
-        proj_drop: float = 0.0,
-        drop_path: float = 0.3,
-        attn_kind: AttentionKind = "default",
-        use_flash_attn: bool = True,
-        upcast_attn: bool = False,
-        upcast_softmax: bool = False,
-        dropout: float = 0.0,
-        pooling: str = "grid",
-        stem_type: str = "linear",
-        act_kwargs: Optional[Dict[str, Any]] = None,
-        norm_kwargs: Optional[Dict[str, Any]] = None,
-        legacy: bool = False,
-    ):
-        super().__init__(in_channels=in_channels, num_classes=num_classes)
-        # PyG's LayerNorm defaults to graph mode, which normalizes across the whole packed batch and
-        # leaks features between samples; node mode matches nn.LayerNorm semantics.
-        if is_graph_layer_norm(norm):
-            norm_kwargs = {"mode": "node", **(norm_kwargs or {})}
-        self.serialization_orders = serialization_orders
-        self.shuffle_serialization_orders = shuffle_serialization_orders
-        self.strides = strides
-        self.encoder_depths = encoder_depths
-        self.encoder_channels = encoder_channels
-        self.encoder_num_heads = encoder_num_heads
-        self.encoder_patch_size = encoder_patch_size
-        self.norm = norm
-        self.act = act
-        self.mlp_ratio = mlp_ratio
-        self.qkv_bias = qkv_bias
-        self.qk_scale = qk_scale
-        self.attn_drop = attn_drop
-        self.proj_drop = proj_drop
-        self.drop_path = drop_path
-        self.attn_kind = attn_kind
-        self.use_flash_attn = use_flash_attn
-        self.upcast_attn = upcast_attn
-        self.upcast_softmax = upcast_softmax
-        self.dropout = dropout
-        self.pooling = pooling
-        self.stem_type = stem_type
-        self.act_kwargs = act_kwargs
-        self.norm_kwargs = norm_kwargs
-        self.legacy = legacy
-
-        self.encoder = self.configure_encoder()
-        self.head = self.configure_head()
-
-    def configure_encoder(self) -> PointTransformerV3Encoder:
-        """Build the `PointTransformerV3Encoder` backbone."""
-        return PointTransformerV3Encoder(
-            in_channels=self.in_channels,
-            serialization_orders=self.serialization_orders,
-            shuffle_serialization_orders=self.shuffle_serialization_orders,
-            strides=self.strides,
-            encoder_depths=self.encoder_depths,
-            encoder_channels=self.encoder_channels,
-            encoder_num_heads=self.encoder_num_heads,
-            encoder_patch_size=self.encoder_patch_size,
-            norm=self.norm,
-            act=self.act,
-            mlp_ratio=self.mlp_ratio,
-            qkv_bias=self.qkv_bias,
-            qk_scale=self.qk_scale,
-            attn_drop=self.attn_drop,
-            proj_drop=self.proj_drop,
-            drop_path=self.drop_path,
-            attn_kind=self.attn_kind,
-            use_flash_attn=self.use_flash_attn,
-            upcast_attn=self.upcast_attn,
-            upcast_softmax=self.upcast_softmax,
-            pooling=self.pooling,
-            stem_type=self.stem_type,
-            act_kwargs=self.act_kwargs,
-            norm_kwargs=self.norm_kwargs,
-            legacy=self.legacy,
+        **kwargs: Any,
+    ) -> None:
+        super().__init__(
+            in_channels=in_channels,
+            num_classes=num_classes,
+            encoder_channels=encoder_channels,
+            encoder_num_heads=encoder_num_heads,
+            **kwargs,
         )
-
-    @property
-    def num_features(self) -> int:
-        """Channel count $C$ entering the head: every encoder stage unpooled and concatenated."""
-        return sum(self.encoder_channels)
-
-    def configure_head(self) -> nn.Module:
-        return nn.Identity() if self.num_classes == 0 else nn.Linear(self.num_features, self.num_classes)
-
-    def reset_classifier(self, num_classes: int) -> None:
-        self.num_classes = num_classes
-        self.head = self.configure_head()
-
-    @overload
-    def forward_features(
-        self,
-        x: OptTensor,
-        pos_grid: Tensor,
-        batch: Tensor,
-        return_intermediates: Literal[True],
-    ) -> Tuple[Tensor, Tensor, Tensor, List[SerializedFeaturesDict]]: ...
-
-    @overload
-    def forward_features(
-        self,
-        x: OptTensor,
-        pos_grid: Tensor,
-        batch: Tensor,
-        return_intermediates: Literal[False] = False,
-    ) -> Tuple[Tensor, Tensor, Tensor]: ...
-
-    def forward_features(
-        self,
-        x: OptTensor,
-        pos_grid: Tensor,
-        batch: Tensor,
-        return_intermediates: bool = False,
-    ) -> Any:
-        if return_intermediates:
-            return self.encoder.forward(x, pos_grid, batch, return_intermediates=True)
-        return self.encoder.forward(x, pos_grid, batch, return_intermediates=False)
-
-    def forward_decoder(self, x: Tensor, intermediates: List[SerializedFeaturesDict]) -> Tuple[Tensor, Tensor, Tensor]:
-        pos_grid = batch = None
-        for intermediate in reversed(intermediates):
-            inverse = intermediate["pooling_inverse"]
-            x = torch.cat([intermediate["x"], x[inverse]], dim=-1)
-            pos_grid = intermediate["pos_grid"]
-            batch = intermediate["batch"]
-
-        if pos_grid is None or batch is None:
-            raise ValueError("Concerto segmentation requires encoder intermediates for feature unpooling.")
-
-        return x, pos_grid, batch
-
-    def forward_head(self, x: Tensor, pre_logits: bool = False) -> Tensor:
-        if self.dropout:
-            x = F.dropout(x, p=float(self.dropout), training=self.training)
-        return x if pre_logits else self.head(x)
-
-    def forward(self, x: Tensor, pos_grid: Tensor, batch: Tensor) -> Tensor:
-        x, _, _, intermediates = self.forward_features(x, pos_grid, batch, return_intermediates=True)
-        x, _, _ = self.forward_decoder(x, intermediates)
-        return self.forward_head(x)
 
 
 _CONCERTO_TRANSFORMS = T.Compose(

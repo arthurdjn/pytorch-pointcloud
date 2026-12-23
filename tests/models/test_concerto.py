@@ -109,3 +109,10 @@ def test_concerto_segmentation_default_norm_no_batch_leak() -> None:
         batched = model(torch.cat(xs).cuda(), torch.cat(pos_grids).cuda(), batch.cuda())
         separate = model(xs[0].cuda(), pos_grids[0].cuda(), torch.zeros(lengths[0], dtype=torch.long).cuda())
     assert torch.allclose(batched[: lengths[0]], separate, atol=1e-5)
+
+
+def test_concerto_segmentation_default_encoder() -> None:
+    model = ConcertoSegmentation(in_channels=6, num_classes=20, encoder_depths=(1, 1, 1, 1, 1), use_flash_attn=False)
+    assert tuple(model.encoder_channels) == (64, 128, 256, 512, 768)
+    assert tuple(model.encoder_num_heads) == (4, 8, 16, 32, 48)
+    assert model.num_features == 1728
