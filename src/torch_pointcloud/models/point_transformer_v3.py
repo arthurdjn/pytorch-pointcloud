@@ -2016,7 +2016,7 @@ _PTV3_DALES_TRANSFORMS = T.Compose(
         dataset="dales",
         # NOTE: the model card's 69.29 is scored on one random draw of 24 000 grid-sampled points per 50 m block;
         # this is every voxel, predicted in random groups of at most 24 000, scored on every point.
-        metrics={"mIoU": 68.70, "OA": 96.47},
+        metrics={"mIoU": 68.57, "OA": 96.47},
         classes=DALES_CLASSES,
         author="jayakumar-pujar",
         license="MIT",
