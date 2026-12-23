@@ -36,8 +36,8 @@ def _knn_centers(pos: Tensor, center_index: Tensor, k: int) -> Tensor:
     Returns:
         Indices tensor of shape $(M, k)$.
     """
-    # The matrix product `cdist` uses by default cancels out at large coordinates.
-    dist = torch.cdist(pos[center_index], pos, compute_mode="donot_use_mm_for_euclid_dist")
+    # Differences first: the matrix product that `cdist` uses by default cancels out at large coordinates.
+    dist = (pos[center_index].unsqueeze(1) - pos).square().sum(dim=-1)
     # More than k points can share the position of a center: without its own window it would never be covered.
     dist.scatter_(1, center_index.unsqueeze(1), -1.0)
     _, idx = dist.topk(k, dim=-1, largest=False)
