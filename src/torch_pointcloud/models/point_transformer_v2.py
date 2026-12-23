@@ -557,7 +557,7 @@ class PointTransformerV2Decoder(nn.Module):
         # - stage 0: [0.3000, 0.2625, 0.2250, 0.1875]
         # - stage 1: [0.1500, 0.1125, 0.0750]
         # - stage 2: [0.0375, 0.0000]
-        drop_paths = torch.split(torch.linspace(0, drop_path, sum(depths)), list(depths))[::-1]
+        drop_paths = torch.split(torch.linspace(0, drop_path, sum(depths)), list(depths[::-1]))[::-1]
 
         self.blocks = nn.ModuleList()
         for i in range(n):

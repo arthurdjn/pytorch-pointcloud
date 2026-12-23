@@ -1,12 +1,15 @@
-from typing import Dict
+from typing import Dict, List, Tuple
 
 import pytest
 import torch
 from torch import Tensor
 
+from torch_pointcloud.layers.dropouts import DropPath
 from torch_pointcloud.models import create_model
 from torch_pointcloud.models.point_transformer_v2 import (
     PointTransformerV2Classification,
+    PointTransformerV2Decoder,
+    PointTransformerV2DecoderBlock,
     PointTransformerV2Segmentation,
 )
 from torch_pointcloud.utils.imports import _PYG_LIB_AVAILABLE
@@ -157,3 +160,34 @@ def test_pt_v2_registered_forward(name: str) -> None:
     batch = torch.repeat_interleave(torch.arange(len(lengths)), lengths)
     logits = model(x, pos, batch)
     assert logits.shape == (int(lengths.sum()), 10)
+
+
+@pytest.mark.parametrize(
+    "decoder_depths,expected",
+    [
+        pytest.param((2, 1, 1), [[0.3, 0.2], [0.1], [0.0]], id="coarse-heavy"),
+        pytest.param((1, 1, 2), [[0.3], [0.2], [0.1, 0.0]], id="fine-heavy"),
+        pytest.param(
+            (4, 3, 2),
+            [[0.3, 0.2625, 0.225, 0.1875], [0.15, 0.1125, 0.075], [0.0375, 0.0]],
+            id="all-different",
+        ),
+    ],
+)
+def test_pt_v2_decoder_drop_path_decreases_across_uneven_stages(
+    decoder_depths: Tuple[int, ...],
+    expected: List[List[float]],
+) -> None:
+    decoder = PointTransformerV2Decoder(
+        encoder_channels=(12, 12, 12, 12),
+        decoder_depths=decoder_depths,
+        decoder_channels=(12, 12, 12),
+        decoder_attention_groups=(2, 2, 2),
+        decoder_num_neighbors=(8, 8, 8),
+        drop_path=0.3,
+    )
+    rates = []
+    for stage in decoder.blocks:
+        assert isinstance(stage, PointTransformerV2DecoderBlock)
+        rates.append([b.drop_path.drop_prob if isinstance(b.drop_path, DropPath) else 0.0 for b in stage.blocks])
+    assert rates == [pytest.approx(r) for r in expected]

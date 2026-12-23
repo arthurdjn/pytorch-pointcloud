@@ -36,6 +36,7 @@ All notable changes to this project are documented in this file. The format is b
 - Added SoftGroup (`SoftGroupInstanceSegmentation`) with the authors' ScanNet checkpoint `softgroup.scannet.thang-vu` and its ScanNet benchmark script.
 - Added `ops.mask.matrix_nms` and the `Rotate` transform, and a stemless `SPFormerUNetEncoder(stem_kernel_size=None)`.
 - Fixed the head dropout of the PointNeXt S3DIS and ShapeNetPart entries (0.5 instead of 0) and of `RandLANetSegmentation` (after the last hidden layer only).
+- Fixed `PointTransformerV2Segmentation` failing on decoder depths that differ between stages, such as `(2, 1, 1, 1)`.
 - Moved `PositionEmbeddingFourier` from `models.threedetr` to `layers`; the former class still works with a `FutureWarning` and will be removed in a future release.
 - Fixed the registered Point Transformer V3, Sonata, Concerto, Utonia and LitePT models failing without `ocnn` installed.
 - Fixed `pointmlp-base.modelnet40.xu-ma` and `pointmlp-elite.modelnet40.xu-ma` running the per-sample standard deviation: they use one over the whole batch, as trained (OA 93.88 to 94.17 and 92.79 to 93.31). The PointMLP ModelNet40 training script keeps the per-sample one.
