@@ -64,7 +64,7 @@ class GeometricStructureEmbedding(nn.Module):
     def embedding_indices(self, points: Tensor) -> Tuple[Tensor, Tensor]:
         r"""Distance indices $(B, N, N)$ and angular indices $(B, N, N, k)$ of a superpoint set."""
         batch_size, num_points, _ = points.shape
-        dist_map = torch.cdist(points, points, compute_mode="donot_use_mm_for_euclid_dist")  # (B, N, N)
+        dist_map = torch.linalg.vector_norm(points.unsqueeze(2) - points.unsqueeze(1), dim=3)  # (B, N, N)
         d_indices = dist_map / self.sigma_d
 
         k = min(self.angle_k, num_points - 1)
