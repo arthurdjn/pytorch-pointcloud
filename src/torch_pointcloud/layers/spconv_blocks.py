@@ -494,7 +494,7 @@ class SubMConv3dResidualBlock(SparseModule):
         norm_kwargs: Optional[Dict[str, Any]] = None,
     ) -> None:
         super().__init__()
-        self.conv1 = spconv.SubMConv3d(channels, channels, 3, padding=1, bias=True, indice_key=indice_key)
+        self.conv1 = SubMConv3d(channels, channels, 3, padding=1, bias=True, indice_key=indice_key)
         self.norm1 = create_norm(norm, channels, dim=1, **(norm_kwargs or {}))
         self.act = create_act(act, **(act_kwargs or {}))
 

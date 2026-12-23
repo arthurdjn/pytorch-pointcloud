@@ -172,6 +172,8 @@ class SparseUNetEncoder(nn.Module):
 
         sparse_x = convert_to_spconv_tensor(x, pos_grid, batch, padding=self.spatial_padding)
         sparse_x = self.conv_input(sparse_x)
+        # The large stem kernel returns float16 under autocast; the next convolutions need the weight dtype to infer.
+        sparse_x = sparse_x.replace_feature(sparse_x.features.to(self.conv_input[0].weight.dtype))
 
         skips: List[FeaturesDict] = []
         if return_intermediates:
@@ -319,11 +321,6 @@ class SparseUNetSegmentation(SemanticSegmentationModel):
     Voxelized coordinates enter a sparse convolutional stem, then a symmetric encoder-decoder of
     submanifold residual blocks with skip connections. The head runs on the full-resolution decoder
     output, whose rows stay aligned with the input points.
-
-    !!! note
-        Evaluate the model in float32, or in float16 after `model.half()` with float16 features `x`. Under
-        `torch.autocast`, which training supports, the sparse convolutions fail in spconv's kernel tuner in evaluation
-        mode.
 
     Args:
         in_channels: Number of input feature channels. Positions are used as features when `x` is `None`.

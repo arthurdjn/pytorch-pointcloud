@@ -471,10 +471,6 @@ class VoxelMambaDetection(DetectionModel):
     (state-space) blocks (no windowing / grouping), then scattered to a BEV map, refined by a 2D
     residual backbone, and decoded by a center-based head.
 
-    !!! note
-        Evaluate the model in float32. Under `torch.autocast`, which training supports, the sparse
-        convolutions fail in spconv's kernel tuner in evaluation mode.
-
     Args:
         in_channels: Raw point feature channels including xyz (e.g. $5$ for Waymo).
         num_classes: Number of foreground classes.
