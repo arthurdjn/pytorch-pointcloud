@@ -6,6 +6,10 @@ All notable changes to this project are documented in this file. The format is b
 
 ## Unreleased
 
+- Fixed `Voxelize`, `voxelize` and `ops.voxelization.sparse_voxelize(origin="min")` giving distinct voxels the same coordinates on CUDA.
+- Fixed the voxels of `Voxelize` and `voxelize` on integer positions with a fractional `size`, and with `origin="grid"` on positions whose minimum lies on a cell boundary.
+- Fixed the type hints of `sparse_voxelize(return_inverse=True)` called without `reduce`.
+
 ## 0.0.23 (2026-12-22)
 
 - Fixed a fresh install failing at import with torch 2.16, which `torch-geometric` 2.8.1 does not support: the requirement is `torch<2.16`.

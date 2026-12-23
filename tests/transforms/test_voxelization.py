@@ -8,8 +8,8 @@ from torch_geometric.transforms import GridSampling
 
 import torch_pointcloud.transforms as T
 import torch_pointcloud.transforms.functional as F
-from torch_pointcloud.transforms.voxelization import VoxelOrigin, VoxelPosReduce
-from torch_pointcloud.utils.imports import _PYG_LIB_AVAILABLE, _SPCONV_AVAILABLE
+from torch_pointcloud.transforms.voxelization import VoxelMethod, VoxelOrigin, VoxelPosReduce
+from torch_pointcloud.utils.imports import _CUDA_AVAILABLE, _PYG_LIB_AVAILABLE, _SPCONV_AVAILABLE
 
 
 @pytest.mark.skipif(
@@ -488,6 +488,45 @@ def test_voxelize_origin_places_the_grid(origin: VoxelOrigin, inverse: list) -> 
     pos = torch.tensor([[0.1], [0.2], [0.3]])
     _, result = F.voxelize(pos, size=0.25, origin=origin, return_inverse=True)
     assert result.tolist() == inverse
+
+
+@pytest.mark.skipif(
+    not _PYG_LIB_AVAILABLE,
+    reason="pyg-lib is not installed",
+)
+@pytest.mark.parametrize("method", [pytest.param("grid"), pytest.param("fnv")])
+def test_voxelize_minimum_on_a_cell_boundary(method: VoxelMethod) -> None:
+    """`floor(0.9 / 0.1) * 0.1` rounds above 0.9 in float32: the minimum still lies in the first cell."""
+    pos = torch.tensor([[0.9, 0.0, 0.0], [0.95, 0.0, 0.0], [1.05, 0.0, 0.0], [0.92, 0.31, 0.0]])
+    voxels, inverse = F.voxelize(pos, size=0.1, reduce="grid", method=method, return_inverse=True)
+    assert voxels[inverse].tolist() == [[0, 0, 0], [0, 0, 0], [1, 0, 0], [0, 3, 0]]
+
+
+@pytest.mark.skipif(
+    not _PYG_LIB_AVAILABLE,
+    reason="pyg-lib is not installed",
+)
+@pytest.mark.parametrize(
+    "device",
+    [
+        pytest.param("cpu"),
+        pytest.param("cuda", marks=pytest.mark.skipif(not _CUDA_AVAILABLE, reason="CUDA is not available")),
+    ],
+)
+@pytest.mark.parametrize("origin", [pytest.param("grid"), pytest.param("min")])
+@pytest.mark.parametrize("method", [pytest.param("grid"), pytest.param("fnv")])
+def test_voxelize_gives_each_voxel_the_cell_of_its_points(
+    device: str,
+    origin: VoxelOrigin,
+    method: VoxelMethod,
+) -> None:
+    """Points on the boundaries of 0.02 cells and between them: no two voxels share their coordinates."""
+    k = torch.arange(100, dtype=torch.float32)
+    x = torch.cat([k, k + 0.5]) * 0.02
+    pos = torch.stack([x, x.flip(0), x.roll(7)], dim=1).to(device)
+    voxels, inverse = F.voxelize(pos, size=0.02, reduce="grid", origin=origin, method=method, return_inverse=True)
+    assert len(torch.unique(voxels, dim=0)) == len(voxels)
+    assert torch.equal(voxels[inverse], torch.trunc(pos / 0.02).long())
 
 
 @pytest.mark.skipif(

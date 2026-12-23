@@ -501,24 +501,22 @@ class DynamicVoxelize(DictTransform):
 
 
 def _voxel_cluster(pos: Tensor, size: float, origin: VoxelOrigin, method: VoxelMethod) -> Tuple[Tensor, Tensor]:
-    """Return the consecutive voxel index of every point and the start of the grid."""
+    """Return the consecutive voxel index of every point and its integer grid cell, counted from the lowest one."""
     start = pos.min(dim=0).values
     if origin == "grid":
         start = torch.floor(start / size) * size
+    # The points are grouped by the integer cells the voxel coordinates are read from, so that no two voxels share
+    # their coordinates.
+    cells = torch.trunc((pos - start) / size)
+    cells -= cells.min(dim=0).values
 
     if method == "fnv":
         # FNV-1a hashing reproduces the voxel order of hash-based reference pipelines.
-        cluster = voxel_grid_fnv(pos, size=size, start=start)
+        cluster = voxel_grid_fnv(cells, size=1.0)
     else:
-        cluster = voxel_grid(pos, size=size, start=start)
+        cluster = voxel_grid(cells, size=1.0, start=0.0)
     cluster, _ = consecutive_cluster(cluster)
-    return cluster, start
-
-
-def _grid_coordinates(pos: Tensor, start: Tensor, size: float) -> Tensor:
-    """Return the integer voxel coordinates of one point per voxel, shifted to start at zero."""
-    grid = torch.floor((pos - start) / size).long()
-    return grid - grid.min(dim=0).values
+    return cluster, cells.long()
 
 
 def _reduce_voxels(tensor: Tensor, reduce: str, cluster: Tensor, perm: Tensor) -> Tensor:
@@ -616,12 +614,9 @@ def voxelize(
         voxels = pos.new_empty(pos.shape, dtype=torch.long) if reduce == "grid" else pos
         inverse = torch.empty(0, dtype=torch.long, device=pos.device)
     else:
-        inverse, start = _voxel_cluster(pos, size, origin, method)
+        inverse, cells = _voxel_cluster(pos, size, origin, method)
         perm = first_permutation(inverse)
-        if reduce == "grid":
-            voxels = _grid_coordinates(pos[perm], start, size)
-        else:
-            voxels = _reduce_voxels(pos, reduce, inverse, perm)
+        voxels = cells[perm] if reduce == "grid" else _reduce_voxels(pos, reduce, inverse, perm)
 
     if return_inverse:
         return voxels, inverse
@@ -761,7 +756,7 @@ class Voxelize(DictTransform, Randomizable):
                 data[self.dst_pos_grid_key] = torch.empty(0, pos.shape[-1], dtype=torch.long, device=pos.device)
             return data
 
-        cluster, start = _voxel_cluster(pos, self.size, self.origin, self.method)
+        cluster, cells = _voxel_cluster(pos, self.size, self.origin, self.method)
         num_clusters = int(cluster.max().item()) + 1
 
         if self.random_first:
@@ -769,7 +764,7 @@ class Voxelize(DictTransform, Randomizable):
         else:
             perm = first_permutation(cluster, num_clusters=num_clusters)
 
-        pos_grid = _grid_coordinates(pos[perm], start, self.size)
+        pos_grid = cells[perm]
         data[self.pos_key] = (
             pos_grid if self.pos_reduce == "grid" else _reduce_voxels(pos, self.pos_reduce, cluster, perm)
         )
