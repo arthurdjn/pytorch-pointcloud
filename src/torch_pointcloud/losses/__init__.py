@@ -9,8 +9,10 @@ their `forward(output, data)` returns a dict with the scalar `loss` to optimize 
 
 from . import functional
 from .anchor import AnchorHeadLoss, MultiGroupAnchorHeadLoss
+from .assignment import assignment_negative_log_likelihood
 from .centerpoint import CenterHeadLoss, VoxelNeXtHeadLoss, center_regression_loss, iou_prediction_loss
 from .chamfer import ChamferDistance, chamfer_distance
+from .circle import WeightedCircleLoss, weighted_circle_loss
 from .corner import CornerLoss, corner_loss
 from .fcaf3d import FCAF3DLoss
 from .focal import (
@@ -22,6 +24,7 @@ from .focal import (
     poly1_focal_loss,
     sigmoid_focal_loss,
 )
+from .geotransformer import GeoTransformerLoss
 from .groupfree3d import GroupFree3DLoss
 from .iou import BoxIoULoss, box_iou_loss
 from .kpconv import KPConvDeformRegularizer, kpconv_deform_regularizer
@@ -44,6 +47,7 @@ __all__ = [
     "CornerLoss",
     "FCAF3DLoss",
     "GaussianFocalLoss",
+    "GeoTransformerLoss",
     "GroupFree3DLoss",
     "Poly1FocalLoss",
     "KPConvDeformRegularizer",
@@ -59,6 +63,8 @@ __all__ = [
     "TransFusionHeadLoss",
     "VoteNetLoss",
     "VoxelNeXtHeadLoss",
+    "WeightedCircleLoss",
+    "assignment_negative_log_likelihood",
     "box_iou_loss",
     "center_regression_loss",
     "chamfer_distance",
@@ -76,4 +82,5 @@ __all__ = [
     "roi_head_loss",
     "sigmoid_focal_loss",
     "tnet_orthogonality_regularizer",
+    "weighted_circle_loss",
 ]

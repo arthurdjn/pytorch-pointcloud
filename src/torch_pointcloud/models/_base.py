@@ -1,10 +1,14 @@
-"""Abstract base classes for classification, semantic and part segmentation, detection and pretraining models."""
+"""Abstract base classes for classification, semantic and part segmentation, detection, registration and pretraining
+models."""
 
 from abc import ABCMeta, abstractmethod
-from typing import Any
+from typing import Any, Tuple
 
+import torch
 import torch.nn as nn
 from torch import Tensor
+
+from torch_pointcloud.utils.types import OptTensor
 
 
 class PretrainingModel(nn.Module, metaclass=ABCMeta):
@@ -15,13 +19,14 @@ class PretrainingModel(nn.Module, metaclass=ABCMeta):
     stores `in_channels`; each subclass defines its own `forward` signature.
 
     Models with a task head inherit from one of the task ABCs instead: `ClassificationModel`,
-    `SemanticSegmentationModel`, `PartSegmentationModel` or `DetectionModel`. The classification and segmentation
-    ABCs require the
+    `SemanticSegmentationModel`, `PartSegmentationModel`, `DetectionModel` or `RegistrationModel`. The
+    classification and segmentation ABCs require the
     split into `forward_features` (encoder), `forward_decoder` (segmentation only, optional) and
     `forward_head` (logits), plus `configure_head` / `reset_classifier` for building the head and
     the read-only `num_features` property for the width of the features entering it. Detection models
     split into `forward_features` (backbone), `forward_head` (raw predictions) and `decode` (boxes), and
-    expose `num_features` as the backbone output width.
+    expose `num_features` as the backbone output width; registration models follow the same split, with
+    `decode` returning the rigid transform of each pair.
 
     Args:
         in_channels: Number of input feature channels.
@@ -361,4 +366,106 @@ class DetectionModel(nn.Module, metaclass=ABCMeta):
 
         Canonical signature: `decode(output)`, returning a `Detection3D` with `boxes` $(K, 7)$, `scores`
         $(K,)$, `labels` $(K,)$ and `batch` $(K,)$. The decode is raw: no score thresholding and no NMS.
+        """
+
+
+class RegistrationModel(nn.Module, metaclass=ABCMeta):
+    r"""Base class for pairwise rigid point cloud registration models.
+
+    A registration model takes a source and a reference point cloud and estimates the rigid transform that moves the
+    source into the reference frame. Subclasses implement `forward_features` (the backbone, run on both clouds packed
+    by `pack_pairs`), `forward_head` (the matching: correspondences and their scores), `decode` (the transform of
+    every pair) and `num_features`, and compose the first two in `forward`. Like detectors, `decode` is raw: it
+    applies the model's own estimator and nothing else.
+
+    Args:
+        in_channels: Number of input feature channels.
+    """
+
+    def __init__(self, in_channels: int) -> None:
+        super().__init__()
+        self.in_channels = in_channels
+
+    @property
+    @abstractmethod
+    def num_features(self) -> int:
+        r"""Channel count $C$ of the point features `forward_features` returns.
+
+        Read-only: it is derived from the instantiated submodules.
+        """
+
+    @abstractmethod
+    def forward(self, *args: Any, **kwargs: Any) -> Any:
+        r"""Run the model on a batch of point cloud pairs and return its raw matching output.
+
+        Canonical signature: `forward(x, pos, batch, ref_x, ref_pos, ref_batch)` with the source cloud as features
+        `x` $(N, C)$ (or `None`), positions `pos` $(N, 3)$ and batch index `batch` $(N,)$, and the reference cloud
+        as `ref_x` $(M, C)$ (or `None`), `ref_pos` $(M, 3)$ and `ref_batch` $(M,)$: the six registered
+        `input_keys`. A model that builds its matching targets in the forward takes the ground-truth `transform`
+        $(B, 4, 4)$ as an extra keyword. Returns the output dict consumed by the training criterion and by `decode`.
+        """
+
+    @abstractmethod
+    def forward_features(self, *args: Any, **kwargs: Any) -> Any:
+        r"""Run the backbone on the packed source and reference clouds.
+
+        Canonical signature: `forward_features(x, pos, batch, ref_x, ref_pos, ref_batch)`, returning the point
+        features fed to the matching head.
+        """
+
+    @abstractmethod
+    def forward_head(self, *args: Any, **kwargs: Any) -> Any:
+        r"""Match the backbone features of the two clouds.
+
+        Canonical signature: `forward_head(*features)`, taking what `forward_features` returns, with the extra
+        keywords of `forward`, and returning the same output as `forward`.
+        """
+
+    def pack_pairs(
+        self,
+        x: OptTensor,
+        pos: Tensor,
+        batch: Tensor,
+        ref_x: OptTensor,
+        ref_pos: Tensor,
+        ref_batch: Tensor,
+    ) -> Tuple[Tensor, Tensor, Tensor, int]:
+        r"""Pack the source and reference clouds of $B$ pairs into $2B$ clouds, the sources first.
+
+        Args:
+            x: Source features of shape $(N, C)$; `None` uses a constant feature of `in_channels` ones.
+            pos: Source coordinates of shape $(N, 3)$.
+            batch: Pair index of every source point, shape $(N,)$, sorted.
+            ref_x: Reference features of shape $(M, C)$, or `None`.
+            ref_pos: Reference coordinates of shape $(M, 3)$.
+            ref_batch: Pair index of every reference point, shape $(M,)$, sorted.
+
+        Returns:
+            The features and coordinates of the $N + M$ points, the index of their cloud (that of the pair for a
+            source point, $B$ more for a reference point), and the number of pairs $B$.
+
+        Raises:
+            ValueError: If a pair has no source point or no reference point.
+        """
+        pair = torch.cat([batch, ref_batch])
+        num_pairs = int(pair.max()) + 1 if pair.numel() else 0
+        cloud = torch.cat([batch, ref_batch + num_pairs])
+        sizes = torch.bincount(cloud, minlength=2 * num_pairs).view(2, num_pairs)
+        if num_pairs == 0 or bool((sizes == 0).any()):
+            raise ValueError(
+                "Every pair needs source and reference points, got clouds of "
+                f"{sizes[0].tolist()} source and {sizes[1].tolist()} reference points."
+            )
+
+        x = pos.new_ones(pos.size(0), self.in_channels) if x is None else x
+        ref_x = ref_pos.new_ones(ref_pos.size(0), self.in_channels) if ref_x is None else ref_x
+        return torch.cat([x, ref_x]), torch.cat([pos, ref_pos]), cloud, num_pairs
+
+    @abstractmethod
+    def decode(self, *args: Any, **kwargs: Any) -> Any:
+        r"""Estimate the rigid transform of every pair from the raw `forward` output.
+
+        Canonical signature: `decode(output)`, returning a `Registration3D` with `transform` $(B, 4, 4)$ and, for a
+        model that matches points, the packed correspondences `src_points` $(K, 3)$, `ref_points` $(K, 3)$,
+        `scores` $(K,)$ and `batch` $(K,)$.
         """
