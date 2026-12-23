@@ -17,6 +17,7 @@ from torch_geometric.utils import scatter
 import torch_pointcloud.transforms as T
 from torch_pointcloud.datasets.nuscenes import NUSCENES_DETECTION_CLASSES
 from torch_pointcloud.layers.bev_backbone import BEVResidualBackbone
+from torch_pointcloud.layers.spconv_blocks import SubMConv3d
 from torch_pointcloud.layers.transfusion_head import TransFusionHead, TransFusionHeadOutput
 from torch_pointcloud.layers.vfe import DynamicMeanVFE
 from torch_pointcloud.utils.data import DataKeys
@@ -305,7 +306,7 @@ class PatchMerging3D(nn.Module):
         super().__init__()
         self.dim = dim
         self.sub_conv = spconv.SparseSequential(
-            spconv.SubMConv3d(dim, dim, 3, bias=False, indice_key="subm"),
+            SubMConv3d(dim, dim, 3, bias=False, indice_key="subm"),
             nn.LayerNorm(dim),
             nn.GELU(),
         )
@@ -702,10 +703,6 @@ class LIONDetection(DetectionModel):
     (the linear group RNN), with periodic 3D voxel-generation / height-merging steps. The one-stride
     output is folded to a dense BEV map, refined by a residual 2D backbone, and decoded by a
     query-based [`TransFusionHead`][torch_pointcloud.layers.transfusion_head.TransFusionHead].
-
-    !!! note
-        Evaluate the model in float32. Under `torch.autocast`, which training supports, the sparse
-        convolutions fail in spconv's kernel tuner in evaluation mode.
 
     Args:
         in_channels: Raw point feature channels including xyz (5 for nuScenes $x, y, z, \text{intensity}, \Delta t$).

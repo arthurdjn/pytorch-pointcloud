@@ -11,7 +11,7 @@ All notable changes to this project are documented in this file. The format is b
 - Fixed `KNNWindowInferer` never finishing on large coordinates or on many points at one position, and taking points that are not the nearest at large coordinates.
 - Fixed `gaussian_kernel_density` returning wrong densities far from the origin.
 - Fixed `PointRCNNLoss` failing under autocast and losing the gradient of a confident false positive.
-- Fixed `VoxelNeXtHeadLoss`, `VoxelMambaDetection`, `LIONDetection` in training, and `SparseUNetSegmentation` and `SphereFormerSegmentation` in evaluation failing under autocast.
+- Fixed `VoxelNeXtHeadLoss`, `VoxelMambaDetection`, `LIONDetection`, and `SparseUNetSegmentation` and `SphereFormerSegmentation` in evaluation failing under autocast.
 - Fixed the gradient of `sigmoid_focal_loss` at a logit of 0.
 - Fixed `TransFusionHeadLoss` and `MultiGroupAnchorHeadLoss` returning NaN on a box of unknown velocity.
 - Changed `MultiGroupAnchorHead` to raise a `ValueError` when `head_class_groups` does not list the classes in ascending order: it decoded on the anchors of another class.

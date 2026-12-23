@@ -213,3 +213,18 @@ def test_lion_trains_under_autocast(dtype: torch.dtype) -> None:
         features = model.forward_features(x, pos, batch)
     features.float().square().mean().backward()
     assert all(torch.isfinite(p.grad).all() for p in model.parameters() if p.grad is not None)
+
+
+@pytest.mark.skipif(not _FULL_STACK, reason="LION forward needs CUDA + mamba_ssm + spconv")
+@pytest.mark.parametrize(
+    "dtype", [pytest.param(torch.float16, id="float16"), pytest.param(torch.bfloat16, id="bfloat16")]
+)
+def test_lion_inference_under_autocast(dtype: torch.dtype) -> None:
+    model = create_model("lion-mamba.nuscenes.zhe-liu", task="detection").to(DEVICE).eval()
+    assert isinstance(model, LIONDetection)
+    pos, x, batch = _make_inputs((3000,))
+    with torch.no_grad(), torch.autocast("cuda", dtype=dtype):
+        out = model(x, pos, batch)
+        det = model.decode(out)
+    assert torch.isfinite(out["dense_heatmap"]).all()
+    assert torch.isfinite(det["boxes"]).all()
