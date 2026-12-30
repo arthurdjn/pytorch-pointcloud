@@ -61,19 +61,19 @@ class GeometricStructureEmbedding(nn.Module):
         self.proj_a = nn.Linear(embed_dim, embed_dim)
 
     @torch.no_grad()
-    def embedding_indices(self, points: Tensor) -> Tuple[Tensor, Tensor]:
+    def embedding_indices(self, pos: Tensor) -> Tuple[Tensor, Tensor]:
         r"""Distance indices $(B, N, N)$ and angular indices $(B, N, N, k)$ of a superpoint set."""
-        batch_size, num_points, _ = points.shape
-        dist_map = torch.linalg.vector_norm(points.unsqueeze(2) - points.unsqueeze(1), dim=3)  # (B, N, N)
+        batch_size, num_points, _ = pos.shape
+        dist_map = torch.linalg.vector_norm(pos.unsqueeze(2) - pos.unsqueeze(1), dim=3)  # (B, N, N)
         d_indices = dist_map / self.sigma_d
 
         k = min(self.angle_k, num_points - 1)
         knn_indices = dist_map.topk(k=k + 1, dim=2, largest=False)[1][:, :, 1:]  # (B, N, k)
         knn_indices = knn_indices.unsqueeze(3).expand(batch_size, num_points, k, 3)
-        expanded_points = points.unsqueeze(1).expand(batch_size, num_points, num_points, 3)
-        knn_points = torch.gather(expanded_points, dim=2, index=knn_indices)  # (B, N, k, 3)
-        ref_vectors = knn_points - points.unsqueeze(2)  # (B, N, k, 3)
-        anc_vectors = points.unsqueeze(1) - points.unsqueeze(2)  # (B, N, N, 3)
+        expanded_pos = pos.unsqueeze(1).expand(batch_size, num_points, num_points, 3)
+        knn_pos = torch.gather(expanded_pos, dim=2, index=knn_indices)  # (B, N, k, 3)
+        ref_vectors = knn_pos - pos.unsqueeze(2)  # (B, N, k, 3)
+        anc_vectors = pos.unsqueeze(1) - pos.unsqueeze(2)  # (B, N, N, 3)
         ref_vectors = ref_vectors.unsqueeze(2).expand(batch_size, num_points, num_points, k, 3)
         anc_vectors = anc_vectors.unsqueeze(3).expand(batch_size, num_points, num_points, k, 3)
         sin_values = torch.linalg.norm(torch.cross(ref_vectors, anc_vectors, dim=-1), dim=-1)  # (B, N, N, k)
@@ -81,8 +81,8 @@ class GeometricStructureEmbedding(nn.Module):
         a_indices = torch.atan2(sin_values, cos_values) * self.factor_a
         return d_indices, a_indices
 
-    def forward(self, points: Tensor) -> Tensor:
-        d_indices, a_indices = self.embedding_indices(points)
+    def forward(self, pos: Tensor) -> Tensor:
+        d_indices, a_indices = self.embedding_indices(pos)
         d_embeddings = self.proj_d(self.index_embedding(d_indices.unsqueeze(-1)))
         if a_indices.size(3) == 0:
             return d_embeddings

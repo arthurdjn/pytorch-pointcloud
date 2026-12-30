@@ -52,8 +52,8 @@ class GeoTransformerOutput(TypedDict):
         node_corr_scores: Matching score of every superpoint correspondence, shape $(P,)$; at training, the
             overlap ratio of the sampled ground-truth correspondence.
         node_corr_batch: Pair index of every superpoint correspondence, shape $(P,)$.
-        ref_patch_points: Points of the reference patch of every correspondence, shape $(P, K, 3)$.
-        src_patch_points: Points of the source patch of every correspondence, shape $(P, K, 3)$.
+        ref_patch_pos: Points of the reference patch of every correspondence, shape $(P, K, 3)$.
+        src_patch_pos: Points of the source patch of every correspondence, shape $(P, K, 3)$.
         ref_patch_masks: Validity of the reference patch slots, shape $(P, K)$.
         src_patch_masks: Validity of the source patch slots, shape $(P, K)$.
         matching_scores: Log optimal-transport assignment between the two patches of every correspondence, with
@@ -74,8 +74,8 @@ class GeoTransformerOutput(TypedDict):
     src_node_corr_indices: Tensor
     node_corr_scores: Tensor
     node_corr_batch: Tensor
-    ref_patch_points: Tensor
-    src_patch_points: Tensor
+    ref_patch_pos: Tensor
+    src_patch_pos: Tensor
     ref_patch_masks: Tensor
     src_patch_masks: Tensor
     matching_scores: Tensor
@@ -132,13 +132,13 @@ class GeometricTransformer(nn.Module):
 
     def forward(
         self,
-        src_points: Tensor,
-        ref_points: Tensor,
+        src_pos: Tensor,
+        ref_pos: Tensor,
         src_feats: Tensor,
         ref_feats: Tensor,
     ) -> Tuple[Tensor, Tensor]:
-        ref_embeddings = self.embedding(ref_points)
-        src_embeddings = self.embedding(src_points)
+        ref_embeddings = self.embedding(ref_pos)
+        src_embeddings = self.embedding(src_pos)
         ref_feats = self.in_proj(ref_feats)
         src_feats = self.in_proj(src_feats)
         for i, layer in enumerate(self.layers):
@@ -453,25 +453,25 @@ class GeoTransformerRegistration(RegistrationModel):
         for b in range(batch_size):
             src_f, ref_f = cloud_f == b, cloud_f == b + batch_size
             src_c, ref_c = cloud_c == b, cloud_c == b + batch_size
-            ref_points_c, src_points_c = coarse["pos"][ref_c], coarse["pos"][src_c]
-            ref_points_f, src_points_f = fine["pos"][ref_f], fine["pos"][src_f]
+            ref_pos_c, src_pos_c = coarse["pos"][ref_c], coarse["pos"][src_c]
+            ref_pos_f, src_pos_f = fine["pos"][ref_f], fine["pos"][src_f]
             ref_feats_f, src_feats_f = fine["x"][ref_f], fine["x"][src_f]
 
             _, ref_node_masks, ref_node_knn_indices, ref_node_knn_masks = point_to_node_partition(
-                ref_points_f, ref_points_c, self.num_points_in_patch
+                ref_pos_f, ref_pos_c, self.num_points_in_patch
             )
             _, src_node_masks, src_node_knn_indices, src_node_knn_masks = point_to_node_partition(
-                src_points_f, src_points_c, self.num_points_in_patch
+                src_pos_f, src_pos_c, self.num_points_in_patch
             )
-            ref_node_knn_points = gather_neighbors(ref_points_f, ref_node_knn_indices)  # (M_r, K, 3)
-            src_node_knn_points = gather_neighbors(src_points_f, src_node_knn_indices)  # (M_s, K, 3)
+            ref_node_knn_pos = gather_neighbors(ref_pos_f, ref_node_knn_indices)  # (M_r, K, 3)
+            src_node_knn_pos = gather_neighbors(src_pos_f, src_node_knn_indices)  # (M_s, K, 3)
 
             if transform is not None:
                 gt_node_corr_indices, gt_node_corr_overlaps = node_correspondences(
-                    src_points_c,
-                    ref_points_c,
-                    src_node_knn_points,
-                    ref_node_knn_points,
+                    src_pos_c,
+                    ref_pos_c,
+                    src_node_knn_pos,
+                    ref_node_knn_pos,
                     transform[b],
                     self.matching_radius,
                     src_masks=src_node_masks,
@@ -484,8 +484,8 @@ class GeoTransformerRegistration(RegistrationModel):
                 collected["gt_node_corr_batch"].append(torch.full_like(gt_node_corr_overlaps, b, dtype=torch.long))
 
             src_feats_c, ref_feats_c = self.transformer(
-                src_points_c.unsqueeze(0),
-                ref_points_c.unsqueeze(0),
+                src_pos_c.unsqueeze(0),
+                ref_pos_c.unsqueeze(0),
                 coarse["x"][src_c].unsqueeze(0),
                 coarse["x"][ref_c].unsqueeze(0),
             )
@@ -517,18 +517,18 @@ class GeoTransformerRegistration(RegistrationModel):
             matching_scores = matching_scores / ref_feats_f.size(1) ** 0.5
             matching_scores = self.optimal_transport(matching_scores, ref_node_corr_knn_masks, src_node_corr_knn_masks)
 
-            collected["src_pos_c"].append(src_points_c)
-            collected["src_batch_c"].append(torch.full_like(src_points_c[:, 0], b, dtype=torch.long))
+            collected["src_pos_c"].append(src_pos_c)
+            collected["src_batch_c"].append(torch.full_like(src_pos_c[:, 0], b, dtype=torch.long))
             collected["src_feats_c"].append(src_feats_c)
-            collected["ref_pos_c"].append(ref_points_c)
-            collected["ref_batch_c"].append(torch.full_like(ref_points_c[:, 0], b, dtype=torch.long))
+            collected["ref_pos_c"].append(ref_pos_c)
+            collected["ref_batch_c"].append(torch.full_like(ref_pos_c[:, 0], b, dtype=torch.long))
             collected["ref_feats_c"].append(ref_feats_c)
             collected["ref_node_corr_indices"].append(ref_node_corr_indices)
             collected["src_node_corr_indices"].append(src_node_corr_indices)
             collected["node_corr_scores"].append(node_corr_scores)
             collected["node_corr_batch"].append(torch.full_like(node_corr_scores, b, dtype=torch.long))
-            collected["ref_patch_points"].append(ref_node_knn_points[ref_node_corr_indices])
-            collected["src_patch_points"].append(src_node_knn_points[src_node_corr_indices])
+            collected["ref_patch_pos"].append(ref_node_knn_pos[ref_node_corr_indices])
+            collected["src_patch_pos"].append(src_node_knn_pos[src_node_corr_indices])
             collected["ref_patch_masks"].append(ref_node_corr_knn_masks)
             collected["src_patch_masks"].append(src_node_corr_knn_masks)
             collected["matching_scores"].append(matching_scores)
@@ -544,8 +544,8 @@ class GeoTransformerRegistration(RegistrationModel):
             "src_node_corr_indices": torch.cat(collected["src_node_corr_indices"]),
             "node_corr_scores": torch.cat(collected["node_corr_scores"]),
             "node_corr_batch": torch.cat(collected["node_corr_batch"]),
-            "ref_patch_points": torch.cat(collected["ref_patch_points"]),
-            "src_patch_points": torch.cat(collected["src_patch_points"]),
+            "ref_patch_pos": torch.cat(collected["ref_patch_pos"]),
+            "src_patch_pos": torch.cat(collected["src_patch_pos"]),
             "ref_patch_masks": torch.cat(collected["ref_patch_masks"]),
             "src_patch_masks": torch.cat(collected["src_patch_masks"]),
             "matching_scores": torch.cat(collected["matching_scores"]),
@@ -595,14 +595,14 @@ class GeoTransformerRegistration(RegistrationModel):
 
         Returns:
             A `Registration3D` with the `transform` $(B, 4, 4)$ of every pair and the packed point correspondences
-            `src_points`, `ref_points`, `scores` and `batch`.
+            `src_pos`, `ref_pos`, `scores` and `batch`.
         """
         node_corr_batch = output["node_corr_batch"]
         ref_batch_c = output["ref_batch_c"]
         batch_size = int(ref_batch_c.max()) + 1 if ref_batch_c.numel() else 0
         transforms: List[Tensor] = []
-        src_points: List[Tensor] = []
-        ref_points: List[Tensor] = []
+        src_pos: List[Tensor] = []
+        ref_pos: List[Tensor] = []
         scores: List[Tensor] = []
         batches: List[Tensor] = []
         for b in range(batch_size):
@@ -616,8 +616,8 @@ class GeoTransformerRegistration(RegistrationModel):
                 col_mask=output["src_patch_masks"][pairs],
             )
             patch, ref_slot, src_slot = torch.nonzero(corr_mat, as_tuple=True)
-            src_corr = output["src_patch_points"][pairs][patch, src_slot]
-            ref_corr = output["ref_patch_points"][pairs][patch, ref_slot]
+            src_corr = output["src_patch_pos"][pairs][patch, src_slot]
+            ref_corr = output["ref_patch_pos"][pairs][patch, ref_slot]
             corr_scores = score_mat[patch, ref_slot, src_slot]
             transform = local_to_global_registration(
                 src_corr,
@@ -629,15 +629,15 @@ class GeoTransformerRegistration(RegistrationModel):
                 self.num_refinement_steps,
             )
             transforms.append(transform)
-            src_points.append(src_corr)
-            ref_points.append(ref_corr)
+            src_pos.append(src_corr)
+            ref_pos.append(ref_corr)
             scores.append(corr_scores)
             batches.append(torch.full_like(corr_scores, b, dtype=torch.long))
 
         return {
             "transform": torch.stack(transforms, dim=0),
-            "src_points": torch.cat(src_points, dim=0),
-            "ref_points": torch.cat(ref_points, dim=0),
+            "src_pos": torch.cat(src_pos, dim=0),
+            "ref_pos": torch.cat(ref_pos, dim=0),
             "scores": torch.cat(scores, dim=0),
             "batch": torch.cat(batches, dim=0),
         }

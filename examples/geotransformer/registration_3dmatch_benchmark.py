@@ -126,8 +126,8 @@ def evaluate(model: GeoTransformerRegistration, dataloader: DataLoader, device: 
 
         scene_inlier_ratios[scene].append(
             inlier_ratio(
-                registration["src_points"],
-                registration["ref_points"],
+                registration["src_pos"],
+                registration["ref_pos"],
                 target,
                 INLIER_RADIUS,
                 registration["batch"],

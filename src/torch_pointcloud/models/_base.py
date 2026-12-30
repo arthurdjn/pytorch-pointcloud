@@ -641,6 +641,6 @@ class RegistrationModel(nn.Module, metaclass=ABCMeta):
         r"""Estimate the rigid transform of every pair from the raw `forward` output.
 
         Canonical signature: `decode(output)`, returning a `Registration3D` with `transform` $(B, 4, 4)$ and, for a
-        model that matches points, the packed correspondences `src_points` $(K, 3)$, `ref_points` $(K, 3)$,
+        model that matches points, the packed correspondences `src_pos` $(K, 3)$, `ref_pos` $(K, 3)$,
         `scores` $(K,)$ and `batch` $(K,)$.
         """

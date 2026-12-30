@@ -70,9 +70,9 @@ class CrossEncoder(nn.Module):
         self.layers = nn.ModuleList([TransformerCrossEncoderLayer(embed_dim, num_heads, mlp_dim) for _ in range(depth)])
         self.norm = nn.LayerNorm(embed_dim)
 
-    def forward(self, src: Tensor, ref: Tensor, src_pos: Tensor, ref_pos: Tensor) -> Tuple[Tensor, Tensor]:
+    def forward(self, src: Tensor, ref: Tensor, src_pos_embed: Tensor, ref_pos_embed: Tensor) -> Tuple[Tensor, Tensor]:
         for layer in self.layers:
-            src, ref = layer(src, ref, src_pos, ref_pos)
+            src, ref = layer(src, ref, src_pos_embed, ref_pos_embed)
         return self.norm(src), self.norm(ref)
 
 
@@ -268,21 +268,21 @@ class RegTRRegistration(RegistrationModel):
             A `Registration3D` with the `transform` $(B, 4, 4)$ of every pair and the correspondences of both
             directions, the source keypoints then the reference ones, with their overlap probabilities as `scores`.
         """
-        src_points = torch.cat([output["src_pos"], output["ref_corr"]])
-        ref_points = torch.cat([output["src_corr"], output["ref_pos"]])
+        src_pos = torch.cat([output["src_pos"], output["ref_corr"]])
+        ref_pos = torch.cat([output["src_corr"], output["ref_pos"]])
         scores = torch.cat([output["src_overlap"], output["ref_overlap"]])
         batch = torch.cat([output["src_batch"], output["ref_batch"]])
         order = torch.argsort(batch, stable=True)
-        src_points, ref_points, scores, batch = src_points[order], ref_points[order], scores[order], batch[order]
+        src_pos, ref_pos, scores, batch = src_pos[order], ref_pos[order], scores[order], batch[order]
 
         batch_size = int(batch.max()) + 1 if batch.numel() else 0
-        dense_src, _ = to_dense_batch(src_points, batch, batch_size=batch_size)
-        dense_ref, _ = to_dense_batch(ref_points, batch, batch_size=batch_size)
+        dense_src, _ = to_dense_batch(src_pos, batch, batch_size=batch_size)
+        dense_ref, _ = to_dense_batch(ref_pos, batch, batch_size=batch_size)
         dense_scores, _ = to_dense_batch(scores, batch, batch_size=batch_size)
         return {
             "transform": weighted_procrustes(dense_src, dense_ref, dense_scores),
-            "src_points": src_points,
-            "ref_points": ref_points,
+            "src_pos": src_pos,
+            "ref_pos": ref_pos,
             "scores": scores,
             "batch": batch,
         }
