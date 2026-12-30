@@ -30,6 +30,7 @@ neither are marked as such.
 | zeliu98/Group-Free-3D                           | `ze-liu`         | MIT          | 5     | Copyright (c) 2021 Ze Liu                                                                                                  |
 | HuguesTHOMAS/KPConv-PyTorch                     | `hugues-thomas`  | MIT          | 4     | Copyright (c) 2019 HuguesTHOMAS                                                                                            |
 | ma-xu/pointMLP-pytorch                          | `xu-ma`          | Apache-2.0   | 4     | not stated upstream                                                                                                        |
+| CVMI-Lab/PLA (branch `regionplc`)               | `cvmi-lab`       | Apache-2.0   | 4     | not stated upstream                                                                                                        |
 | octree-nn/octformer                             | `octree-nn`      | MIT          | 3     | Copyright (c) 2023 Peng-Shuai Wang                                                                                         |
 | yanx27/Pointnet_Pointnet2_pytorch               | `xu-yan`         | MIT          | 4     | Copyright (c) 2019 benny                                                                                                   |
 | facebookresearch/3detr                          | `fair`           | Apache-2.0   | 4     | Copyright (c) Facebook, Inc. and its affiliates                                                                            |
@@ -59,6 +60,7 @@ neither are marked as such.
 | aHapBean/PCP-MAE                                | `xiangdong-zhang` | MIT          | 5     | Copyright (c) 2024 Xiangdong Zhang                                                                                         |
 | karimknaebel/point2vec                          | `karim-knaebel`  | MIT          | 4     | Copyright (c) 2023 Karim Knaebel                                                                                           |
 | jiawei-ren/ModelNet-C                           | `jiawei-ren`     | Apache-2.0   | 1     | not stated upstream                                                                                                        |
+| ziqi-ma/Find3D                                  | `ziqi-ma`        | MIT          | 1     | Copyright (c) 2024 Ziqi Ma                                                                                                 |
 
 ## Training data
 
@@ -81,6 +83,7 @@ Licenses of the datasets the checkpoints were trained on.
 | FRACTAL (IGN LiDAR HD)                          | Licence Ouverte 2.0 (Etalab-2.0)                          | 1           |
 | 3DMatch (PREDATOR release)                      | non-commercial and CC BY-NC-SA 4.0, by source scene       | 1           |
 | GridNet-HD                                      | CC BY 4.0                                                 | 1           |
+| Objaverse (Find3D data engine labels)           | ODC-By 1.0, per-object Creative Commons licenses          | 1           |
 | FOR-instance                                    | CC BY 4.0                                                 | 2           |
 | NIBIO_MLS                                       | AGPL-3.0-or-later                                         | 1           |
 | HM3D, ArkitScenes (self-supervised pretraining) | non-commercial                                            | 6           |

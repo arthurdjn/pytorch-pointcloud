@@ -1,4 +1,4 @@
-"""File reading and writing for point cloud data: JSON, OFF meshes, PLY, NumPy pickles and safetensors."""
+"""File reading and writing for point cloud data: JSON, OFF meshes, PLY, PCD, NumPy pickles and safetensors."""
 
 import json
 import pickle
@@ -434,6 +434,87 @@ def _ply_ascii_rows(element: np.ndarray) -> str:
                 tokens.append(_ply_ascii_token(value))
         lines.append(" ".join(tokens))
     return "".join(line + "\n" for line in lines)
+
+
+_PCD_KINDS = {"I": "i", "U": "u", "F": "f"}
+
+
+def _load_pcd_ascii(file: BinaryIO, dtype: np.dtype) -> np.ndarray:
+    """Read the text rows of a PCD file. A packed color declared as a float is written as that float or as the integer
+    of its bits, depending on the writer: an integer token gives the bits, any other one the value."""
+    names = dtype.names or ()
+    packed = [name for name in names if name in ("rgb", "rgba") and dtype[name] == np.float32]
+    text = np.loadtxt(file, dtype=[(name, object if name in packed else dtype[name]) for name in names], ndmin=1)
+    points = np.empty(len(text), dtype=dtype)
+    for name in names:
+        if name in packed:
+            tokens = text[name].astype(str)
+            is_bits = np.char.isdigit(tokens)
+            bits = tokens.astype(np.float32).view(np.uint32)
+            bits[is_bits] = tokens[is_bits].astype(np.uint32)
+            points[name] = bits.view(np.float32)
+        else:
+            points[name] = text[name]
+    return points
+
+
+def load_pcd(file_path: PathLike) -> np.ndarray:
+    r"""Read a PCD file, the point cloud format of the Point Cloud Library, into a structured array.
+
+    Reads the `ascii` and `binary` encodings; `binary_compressed` raises. Each field of the header is a field of the
+    array, of the declared type and size, with a sub-array shape $(k,)$ when its `COUNT` is $k > 1$. The packed `rgb`
+    and `rgba` fields of PCL keep their stored type: `array["rgb"].view(np.uint32)` holds the channels as
+    `0x00RRGGBB`. The `_` fields PCL pads a binary point layout with are skipped.
+
+    Args:
+        file_path: Path to the PCD file.
+
+    Returns:
+        One row per point, one field per header field.
+
+    Example:
+        ```{.python notest}
+        import numpy as np
+        from torch_pointcloud.utils.io import load_pcd
+
+        points = load_pcd("cloud.pcd")
+        pos = np.stack([points["x"], points["y"], points["z"]], axis=1)
+        ```
+    """
+    header: Dict[str, List[str]] = {}
+    with open(file_path, "rb") as f:
+        while "DATA" not in header:
+            line = f.readline()
+            if not line:
+                raise ValueError("Truncated PCD header: no 'DATA' line.")
+            tokens = line.decode("ascii", "replace").split()
+            if tokens and not tokens[0].startswith("#"):
+                header[tokens[0].upper()] = tokens[1:]
+
+        # Every padding run is named `_`: number them, a structured dtype needs unique names.
+        names = [f"_{i}" if name == "_" else name for i, name in enumerate(header["FIELDS"])]
+        fields = [name for name, field in zip(names, header["FIELDS"]) if field != "_"]
+        counts = [int(count) for count in header.get("COUNT", ["1"] * len(names))]
+        dtype = np.dtype(
+            [
+                (name, f"<{_PCD_KINDS[kind]}{size}", (count,) if count > 1 else ())
+                for name, kind, size, count in zip(names, header["TYPE"], header["SIZE"], counts)
+            ]
+        )
+        num_points = int(header["POINTS"][0])
+        encoding = header["DATA"][0]
+        if encoding == "binary":
+            data = f.read(num_points * dtype.itemsize)
+            if len(data) != num_points * dtype.itemsize:
+                raise ValueError("Truncated PCD file: fewer bytes than the header declares.")
+            points = np.frombuffer(data, dtype=dtype).copy()
+        elif encoding == "ascii":
+            points = _load_pcd_ascii(f, dtype) if num_points > 0 else np.empty(0, dtype=dtype)
+            if len(points) != num_points:
+                raise ValueError(f"The PCD header declares {num_points} points, the file holds {len(points)}.")
+        else:
+            raise ValueError(f"Unsupported PCD encoding {encoding!r}: only 'ascii' and 'binary' are read.")
+    return repack_fields(points[fields])
 
 
 def save_safetensors(file_path: PathLike, data: Mapping[str, Any]) -> None:
