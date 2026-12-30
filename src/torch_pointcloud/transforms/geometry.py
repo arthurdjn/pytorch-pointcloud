@@ -593,6 +593,14 @@ def _cast_like(value: Tensor, x: Tensor) -> Tensor:
     return value.to(x)
 
 
+def _compose_motion(transform: Tensor, rotation: Tensor, translation: Tensor) -> Tensor:
+    r"""The $(4, 4)$ transform followed by the motion $x \mapsto R x + t$."""
+    motion = torch.eye(4)
+    motion[:3, :3] = rotation
+    motion[:3, 3] = translation
+    return motion.to(transform) @ transform
+
+
 def rotate_vectors(x: Tensor, rotation: Tensor) -> Tensor:
     r"""Rotate a packed field of 3D vectors by a rotation matrix.
 

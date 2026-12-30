@@ -8,9 +8,10 @@ import torch
 from torch.utils.data import DataLoader, Dataset, Subset
 from tqdm import tqdm
 
+import torch_pointcloud.transforms as T
 from torch_pointcloud.config import DATA_DIR
-from torch_pointcloud.datasets import ModelNet40Registration
-from torch_pointcloud.datasets.modelnet import MODELNET40_SEEN_CLASSES, MODELNET40_UNSEEN_CLASSES
+from torch_pointcloud.datasets import ModelNet40Hdf5
+from torch_pointcloud.datasets.modelnet import MODELNET40_CLASSES
 from torch_pointcloud.metrics import alignment_error, rotation_error, translation_error
 from torch_pointcloud.models import GeoTransformerRegistration, create_model
 from torch_pointcloud.utils.data import DataKeys, PointCloudDataLoader
@@ -21,6 +22,24 @@ CPU_COUNT = os.cpu_count()
 DEVICE = "cuda" if CUDA_AVAILABLE else "cpu"
 NUM_WORKERS = CPU_COUNT // 2 if CPU_COUNT is not None else 0
 SEED = 42
+NUM_POINTS = 717
+# The classes with a rotational symmetry, whose pose is ambiguous, are left out.
+SYMMETRIC_CLASSES = ("bottle", "bowl", "cone", "cup", "flower_pot", "lamp", "tent", "vase")
+TRANSFORM = T.Compose(
+    [
+        T.KeepItems(keys=DataKeys.POS),
+        T.CopyItems(keys=DataKeys.POS, dst_keys=DataKeys.REF_POS),
+        T.RandomPlaneCrop(pos_key=DataKeys.POS, ratio=0.7),
+        T.RandomPlaneCrop(pos_key=DataKeys.REF_POS, ratio=0.7),
+        T.RandomTranslate(keys=DataKeys.POS, translation_range=(-0.5, 0.5), dst_transform_key=DataKeys.TRANSFORM),
+        T.RandomRotate(keys=DataKeys.POS, angle_range=(-45.0, 0.0), axis=0, dst_transform_key=DataKeys.TRANSFORM),
+        T.RandomRotate(keys=DataKeys.POS, angle_range=(-45.0, 0.0), axis=1, dst_transform_key=DataKeys.TRANSFORM),
+        T.RandomRotate(keys=DataKeys.POS, angle_range=(-45.0, 0.0), axis=2, dst_transform_key=DataKeys.TRANSFORM),
+        T.RandomSample(keys=DataKeys.POS, num_samples=NUM_POINTS),
+        T.RandomSample(keys=DataKeys.REF_POS, num_samples=NUM_POINTS),
+        T.RandomJitter(keys=[DataKeys.POS, DataKeys.REF_POS], sigma=0.01, clip=0.05),
+    ]
+)
 
 
 def main() -> None:
@@ -55,8 +74,16 @@ def parse_args() -> Namespace:
 
 def configure_dataset(args: Namespace) -> Dataset:
     dataset: Dataset
-    classes = {"all": "all", "seen": MODELNET40_SEEN_CLASSES, "unseen": MODELNET40_UNSEEN_CLASSES}[args.classes]
-    dataset = ModelNet40Registration(root=args.root, train=False, classes=classes, download=args.download)
+    names = {"all": MODELNET40_CLASSES, "seen": MODELNET40_CLASSES[:20], "unseen": MODELNET40_CLASSES[20:]}[
+        args.classes
+    ]
+    dataset = ModelNet40Hdf5(
+        root=args.root,
+        train=False,
+        classes=[name for name in names if name not in SYMMETRIC_CLASSES],
+        transform=TRANSFORM,
+        download=args.download,
+    )
     if args.limit is not None:
         n = min(int(args.limit), len(dataset))
         dataset = Subset(dataset, range(n))
@@ -101,7 +128,8 @@ def evaluate(model: GeoTransformerRegistration, dataloader: DataLoader, device: 
             data[DataKeys.REF_POS],
             data[DataKeys.BATCH_REF_POS],
         )
-        transform, target = model.decode(output)["transform"], data[DataKeys.TRANSFORM]
+        transform = model.decode(output)["transform"]
+        target = torch.linalg.inv(data[DataKeys.TRANSFORM])  # back from the motion applied to the source
         rotation_errors.append(rotation_error(transform, target))
         translation_errors.append(translation_error(transform, target))
         alignment_errors.append(alignment_error(data[DataKeys.POS], transform, target, batch=data[DataKeys.BATCH]))
