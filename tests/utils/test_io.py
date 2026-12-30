@@ -2,7 +2,7 @@ import io
 import os
 import pickle
 from pathlib import Path
-from typing import Any, Tuple
+from typing import Any, Callable, Tuple
 
 import numpy as np
 import pytest
@@ -333,3 +333,27 @@ def test_load_pcd_truncated_raises(tmp_path: Path) -> None:
     path.write_bytes(b"VERSION 0.7\nFIELDS x\n")
     with pytest.raises(ValueError, match="no 'DATA' line"):
         load_pcd(path)
+
+
+@pytest.mark.parametrize("field", ["rgb", "rgba"])
+@pytest.mark.parametrize(
+    "kind,token",
+    [
+        pytest.param("F", lambda bits: str(int(bits)), id="float-as-integer"),
+        pytest.param("F", lambda bits: repr(float(bits.view(np.float32))), id="float-as-exponent"),
+        pytest.param("F", lambda bits: f"{bits.view(np.float32):.60f}", id="float-as-decimal"),
+        pytest.param("U", lambda bits: str(int(bits)), id="unsigned"),
+    ],
+)
+def test_load_pcd_ascii_with_packed_rgb(
+    tmp_path: Path, field: str, kind: str, token: Callable[[np.uint32], str]
+) -> None:
+    """Every spelling of a packed color gives its bits; an opaque one is a large negative float."""
+    rgb = np.array([0xFF0000, 0x00FF00, 0x0000FF, 0x102030, 0xFF102030, 0], dtype=np.uint32)
+    rows = "".join(f"0.0 0.5 -1.0 {token(bits)}\n" for bits in rgb)
+    path = tmp_path / "cloud.pcd"
+    header = _pcd_header(f"x y z {field}", "4 4 4 4", f"F F F {kind}", "1 1 1 1", len(rgb), "ascii")
+    path.write_bytes(header + rows.encode())
+    points = load_pcd(path)
+    assert points[field].dtype == (np.float32 if kind == "F" else np.uint32)
+    assert np.array_equal(points[field].view(np.uint32), rgb)

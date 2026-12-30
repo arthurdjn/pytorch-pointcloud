@@ -439,6 +439,25 @@ def _ply_ascii_rows(element: np.ndarray) -> str:
 _PCD_KINDS = {"I": "i", "U": "u", "F": "f"}
 
 
+def _load_pcd_ascii(file: BinaryIO, dtype: np.dtype) -> np.ndarray:
+    """Read the text rows of a PCD file. A packed color declared as a float is written as that float or as the integer
+    of its bits, depending on the writer: an integer token gives the bits, any other one the value."""
+    names = dtype.names or ()
+    packed = [name for name in names if name in ("rgb", "rgba") and dtype[name] == np.float32]
+    text = np.loadtxt(file, dtype=[(name, object if name in packed else dtype[name]) for name in names], ndmin=1)
+    points = np.empty(len(text), dtype=dtype)
+    for name in names:
+        if name in packed:
+            tokens = text[name].astype(str)
+            is_bits = np.char.isdigit(tokens)
+            bits = tokens.astype(np.float32).view(np.uint32)
+            bits[is_bits] = tokens[is_bits].astype(np.uint32)
+            points[name] = bits.view(np.float32)
+        else:
+            points[name] = text[name]
+    return points
+
+
 def load_pcd(file_path: PathLike) -> np.ndarray:
     r"""Read a PCD file, the point cloud format of the Point Cloud Library, into a structured array.
 
@@ -490,7 +509,7 @@ def load_pcd(file_path: PathLike) -> np.ndarray:
                 raise ValueError("Truncated PCD file: fewer bytes than the header declares.")
             points = np.frombuffer(data, dtype=dtype).copy()
         elif encoding == "ascii":
-            points = np.loadtxt(f, dtype=dtype, ndmin=1) if num_points > 0 else np.empty(0, dtype=dtype)
+            points = _load_pcd_ascii(f, dtype) if num_points > 0 else np.empty(0, dtype=dtype)
             if len(points) != num_points:
                 raise ValueError(f"The PCD header declares {num_points} points, the file holds {len(points)}.")
         else:
