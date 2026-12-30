@@ -6,8 +6,12 @@ All notable changes to this project are documented in this file. The format is b
 
 ## Unreleased
 
+- Fixed the docs on the detector inputs, the models that need `spconv` or a CUDA device, the ignore index of the checkpoints and the keys and terms of use of the datasets.
 - Fixed the registered transforms of `centerpoint-pillar02.nuscenes.mmdet3d`, `pointpillars-multihead.nuscenes.openpcdet` and `second-multihead.nuscenes.openpcdet`: they shuffle the points before voxelizing instead of feeding the sweeps in time order (NDS 58.85 to 59.82, 57.07 to 58.26 and 61.90 to 62.32).
 - Fixed the reference scores of `centerpoint-voxel0075.nuscenes.mmdet3d` (56.54 mAP) and `centerpoint-pillar02.nuscenes.mmdet3d` (48.70 mAP) in the model tables.
+- Fixed the registered Point Transformer V3, Sonata, Concerto, Utonia and LitePT models failing without `ocnn` installed.
+- Changed the z-order curves of `ops.serialization` to accept a depth up to 21, as the Hilbert curves do.
+- Fixed `ops.serialization.serialize` returning wrong codes for a `depth` too small for `pos_grid`: it raises a `ValueError`.
 
 ## 0.0.23 (2026-12-22)
 

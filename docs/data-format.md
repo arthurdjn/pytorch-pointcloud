@@ -25,9 +25,9 @@ Per-point tensors have one row per point.
 | `pos`       | $(N, 3)$ | float32          | Coordinates                                                                  |
 | `x`         | $(N, C)$ | float32          | Input features of the model (color, normals, height, ...), built by the transform |
 | `batch`     | $(N,)$   | int64            | Cloud index of each point, written by `collate`                              |
-| `color`     | $(N, 3)$ | uint8 or float32 | RGB, in $[0, 255]$ or $[0, 1]$ depending on the dataset                     |
+| `color`     | $(N, 3)$ | uint8 or float32 | RGB, in $[0, 255]$ or $[0, 1]$ depending on the dataset (16-bit int32 in FRACTAL) |
 | `normal`    | $(N, 3)$ | float32          | Normals                                                                      |
-| `intensity` | $(N, 1)$ | float32          | LiDAR intensity                                                              |
+| `intensity` | $(N, 1)$ | float32          | LiDAR intensity (uint8 in ParisLille3D)                                      |
 | `return_number` | $(N, 1)$ | int64        | LiDAR return number, 1-based                                                 |
 | `number_of_returns` | $(N, 1)$ | int64    | Number of returns of the LiDAR pulse                                         |
 | `segment`   | $(N,)$   | int64            | Semantic label, see [ignore index](#ignore-index)                            |
@@ -49,14 +49,14 @@ Some models read other keys: a voxel grid (`voxel`, `pos_voxel`, `voxel_num_poin
 coordinates (`pos_grid` from `Voxelize`) or an `octree`. `info["input_keys"]` lists what a checkpoint needs and
 `select_inputs` picks them from the batch:
 
-```{.python notest}
+```python
 import torch
 import torch_pointcloud as tp
 from torch_pointcloud.utils.data import collate, select_inputs
 
 model, info = tp.create_model("pointnet.modelnet40", return_info=True)
-batch = collate([info["transform"]({"pos": torch.rand(2048, 3)})])
-logits = model(*select_inputs(batch, info["input_keys"]))
+batch = collate([info["transform"]({"pos": torch.rand(2048, 3), "normal": torch.rand(2048, 3)})])
+logits = model.eval()(*select_inputs(batch, info["input_keys"]))  # (1, 40)
 ```
 
 ## Collation
@@ -90,12 +90,18 @@ A transform that changes the number of points can record how to get back to the 
 | `inverse`        | $(N_\text{origin},)$   | Input row to output row, from `Voxelize` and `DivisiblePad` (`dst_inverse_key`): `preds[inverse]` scores every input point |
 | `index`          | $(N,)$                 | Output row to input row, from the samplers (`dst_index_key`): `origin_pos[index]` is `pos`                |
 
-The registered pipelines set them. Chained samplers compose them, so they always point at the input of the pipeline.
-After `collate`, pass them in `cat_keys` and shift them with `offset_index` to index the packed batch.
+The registered segmentation pipelines set them. Chained samplers compose them, so they always point at the input of the
+pipeline. After `collate`, pass them in `cat_keys` and shift them with `offset_index` to index the packed batch.
 
 ## Ignore index
 
-Each dataset marks unlabeled points its own way: $0$ in ScanNet and the outdoor datasets, $-1$ for ScanNet instances,
-nothing in S3DIS. The transform of a checkpoint relabels `segment` to the value the model was trained with: $-1$ for
-the ScanNet and S3DIS models, $255$ for the SemanticKITTI, nuScenes and DGCNN ScanNet models. Pass that value as
-`ignore_index` to the loss and to `confusion_matrix`.
+Each dataset marks unlabeled points its own way: $0$ in ScanNet and most outdoor datasets, $255$ in GridNetHD, $-1$ for
+ScanNet instances, nothing in S3DIS. The value a checkpoint was trained with is the one its transform leaves in
+`segment`. Pass it as `ignore_index` to the loss and to `confusion_matrix`:
+
+| `ignore_index` | Semantic segmentation checkpoints |
+| -------------- | --------------------------------- |
+| $255$          | `dgcnn.scannet20.an-tao`, `minkunet*`, `spvcnn*`, `sphereformer*`, `randlanet.semantickitti.tsung-han-wu`, `ptv3.gridnet-hd.heig-vd-geo` |
+| $0$            | `octformer-base.scannet20.octree-nn`, `octformer-base.scannet200.octree-nn`, `ptv3.dales.jayakumar-pujar` |
+| none           | The S3DIS checkpoints: every point has a class |
+| $-1$           | All the others |
