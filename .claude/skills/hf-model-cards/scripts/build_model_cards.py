@@ -800,6 +800,7 @@ def collate_arguments(model: Any) -> str:
 def sample_lines(task: Task, model: Any, transform: Optional[Any], dataset: Optional[str]) -> List[str]:
     """The lines of the usage snippet that build the synthetic `sample` dict."""
     if task == "registration":
+        assert dataset is not None
         extent = REGISTRATION_EXTENTS[dataset]
         return [
             "# synthetic pair: a surface patch at the scale of the training scans, the source shifted off the reference",
