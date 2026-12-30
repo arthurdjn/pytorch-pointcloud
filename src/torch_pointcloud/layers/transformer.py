@@ -612,6 +612,8 @@ class TransformerCrossEncoderLayer(nn.Module):
     r"""Pre-norm transformer layer over two token sets: self-attention within each set, cross-attention between
     them, then a feed-forward `MLP`, each a residual update of its normalized input.
 
+    Fixed parts: a `LayerNorm` before each sub-block, a ReLU in the `MLP`, and no dropout.
+
     The positional embeddings are added to the queries, keys and values of both attentions. The two sets share the
     weights of every sub-block, and the two cross-attention updates both read the sets as they were before it.
     Tokens are batch-first, $(B, N, C)$, or unbatched, $(N, C)$.

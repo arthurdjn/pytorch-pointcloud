@@ -93,7 +93,6 @@ from .pools import (
     create_pool,
 )
 from .positional_encoding import PositionEmbeddingFourier, PositionEmbeddingSine
-from .predator_blocks import CrossAttentionBlock, EdgeConvBlock
 from .pvcnn_blocks import PVConv, SE3d, Voxelization
 from .radius_max_pool import RadiusMaxPool
 from .randlanet_blocks import (
@@ -258,8 +257,6 @@ __all__ = [
     "RelativePositionalEncoding",
     "PositionEmbeddingFourier",
     "PositionEmbeddingSine",
-    "CrossAttentionBlock",
-    "EdgeConvBlock",
     "SerializedAttention",
     "SerializedAttentionRoPE",
     "SerializedAttentionRPE",

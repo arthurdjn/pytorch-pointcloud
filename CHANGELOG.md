@@ -47,7 +47,7 @@ All notable changes to this project are documented in this file. The format is b
 - Added Predator (`PredatorRegistration`) with the authors' 3DMatch, KITTI and ModelNet40 weights, and RegTR (`RegTRRegistration`) with their 3DMatch and ModelNet40 weights, and their benchmark scripts.
 - Added `ops.registration.ransac_registration`.
 - Added the `RandomPlaneCrop` transform, `dst_transform_key` to `RandomRotate` and `RandomTranslate`, and `classes` to `ModelNet40Hdf5`.
-- Added the `EdgeConvBlock`, `CrossAttentionBlock` and `TransformerCrossEncoderLayer` layers.
+- Added the `TransformerCrossEncoderLayer` layer.
 - Fixed `create_norm("instance_norm")` losing its statistics over many points in half precision.
 - Fixed `ops.serialization.serialize` returning wrong codes for a `depth` too small for `pos_grid`: it raises a `ValueError`.
 - Fixed `Voxelize`, `voxelize` and `ops.voxelization.sparse_voxelize(origin="min")` giving distinct voxels the same coordinates on CUDA, and putting points on a cell edge in another voxel than on CPU.
