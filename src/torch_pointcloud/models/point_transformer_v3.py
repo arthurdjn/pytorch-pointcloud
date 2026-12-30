@@ -2201,7 +2201,7 @@ def ptv3_gridnethd(**hparams: Any) -> PointTransformerV3Segmentation:
         url="hf://torch-pointcloud/ptv3-ppt.scannet20.pointcept/resolve/ed2ff3dae16a2262c34c660977800115177d2449/model.safetensors",
         pretrained_filter_fn=partial(joint_checkpoint_filter_fn, dataset_index=0),
         dataset="scannet20",
-        metrics={"mIoU": 78.47, "OA": 92.43, "simple/mIoU": 77.24, "simple/OA": 91.91},
+        metrics={"mIoU": 78.43, "OA": 92.43, "simple/mIoU": 77.24, "simple/OA": 91.91},
         classes=SCANNET20_CLASSES,
         author="pointcept",
         license="MIT",
