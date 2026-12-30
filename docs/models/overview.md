@@ -1,8 +1,8 @@
 # Models
 
-:pytorch-pointcloud-mini: `torch-pointcloud` ships architectures for point cloud classification, semantic, part and
-instance segmentation, object detection, pairwise registration and self-supervised pretraining, behind one :pytorch:
-timm-style factory:
+:pytorch-pointcloud-mini: `torch-pointcloud` ships architectures for point cloud classification, semantic, part,
+instance and open-vocabulary segmentation, object detection, pairwise registration and self-supervised pretraining,
+behind one :pytorch: timm-style factory:
 
 ```{.python notest}
 import torch_pointcloud as tp
@@ -41,6 +41,10 @@ and a few are restricted to non-commercial use: see
 -   :material-cube-scan: __[Object detection](detection.md)__
 
     Oriented boxes: decode, filter with NMS, score with mAP.
+
+-   :material-text-search: __[Open vocabulary](open-vocabulary.md)__
+
+    Per-point CLIP embeddings: label a scene with any prompt, no class list.
 
 -   :material-vector-combine: __[Registration](registration.md)__
 
@@ -85,6 +89,13 @@ Separate **every object of a scene**: indoor objects (ScanNet) or individual tre
 scenes, outputs are one point mask, class and score per object.
 
 {{ architecture_table("instance-segmentation") }}
+
+### Open-vocabulary segmentation
+
+Label **any word** (ScanNet, nuScenes): per-point embeddings in CLIP's text space, compared with the prompts of the
+user's choice.
+
+{{ architecture_table("open-vocabulary-segmentation") }}
 
 ### Detection
 

@@ -268,6 +268,12 @@ SEMANTIC_SEGMENTATION_MODELS = [
     "volt-b-joint.scannet20.kadir-yilmaz",
     "volt-b-joint.scannet200.kadir-yilmaz",
 ]
+OPEN_VOCABULARY_SEGMENTATION_MODELS = [
+    "openscene-openseg.scannet20.songyou-peng",
+    "openscene-lseg.scannet20.songyou-peng",
+    "openscene-openseg.nuscenes.songyou-peng",
+]
+
 PART_SEGMENTATION_MODELS = [
     "curvenet.shapenetpart.tiange-xiang",
     "dgcnn.shapenetpart.an-tao",
@@ -380,7 +386,9 @@ def _skip_if_model_deps_missing(model_name: str) -> None:
     if model_name.startswith("spvcnn") and not _TORCHSPARSE_AVAILABLE:
         pytest.skip("torchsparse is not installed")
     if (
-        model_name.startswith(("spunet", "spformer", "minkunet", "cylinder3d", "forainet", "segment-any-tree"))
+        model_name.startswith(
+            ("spunet", "spformer", "minkunet", "cylinder3d", "openscene", "forainet", "segment-any-tree")
+        )
         and not _SPCONV_AVAILABLE
     ):
         pytest.skip("spconv is not installed")
@@ -439,6 +447,7 @@ def _skip_if_model_not_runnable(model_name: str) -> None:
                 "utonia",
                 "litept",
                 "cylinder3d",
+                "openscene",
             )
         )
         and not torch.cuda.is_available()
@@ -535,6 +544,7 @@ def _check_architecture_or_regen(
         ("semantic-segmentation", SEMANTIC_SEGMENTATION_MODELS),
         ("part-segmentation", PART_SEGMENTATION_MODELS),
         ("instance-segmentation", INSTANCE_SEGMENTATION_MODELS),
+        ("open-vocabulary-segmentation", OPEN_VOCABULARY_SEGMENTATION_MODELS),
         ("detection", DETECTION_MODELS),
         ("registration", REGISTRATION_MODELS),
     ],
@@ -697,6 +707,31 @@ def test_instance_segmentation_architecture(model_name: str, force_regen: bool, 
         model,
         model_name,
         task="instance-segmentation",
+        models_dir=models_dir,
+        force_regen=force_regen,
+    )
+
+
+@pytest.mark.parametrize("model_name", OPEN_VOCABULARY_SEGMENTATION_MODELS)
+def test_open_vocabulary_segmentation_architecture(model_name: str, force_regen: bool, models_dir_factory: Any) -> None:
+    """Test that the architecture of all registered open-vocabulary segmentation models is correct.
+    This test will only verify that the state-dict structure of the model matches the expected structure,
+    but will not verify that the content of the weights are correct.
+
+    To regenerate the expected architecture as JSON files, run
+
+    ```bash
+    uv run --no-sync pytest tests/models/test_registered_models.py -k test_open_vocabulary_segmentation_architecture --force-regen
+    ```
+    """
+    _skip_if_model_deps_missing(model_name)
+    models_dir = models_dir_factory("*.json")
+
+    model = create_model(model_name, task="open-vocabulary-segmentation", in_channels=3)
+    _check_architecture_or_regen(
+        model,
+        model_name,
+        task="open-vocabulary-segmentation",
         models_dir=models_dir,
         force_regen=force_regen,
     )
@@ -895,6 +930,7 @@ def _forward_kwargs(model_name: str) -> Dict[str, Any]:
         *[(model, "classification") for model in CLASSIFICATION_MODELS],
         *[(model, "semantic-segmentation") for model in SEMANTIC_SEGMENTATION_MODELS],
         *[(model, "part-segmentation") for model in PART_SEGMENTATION_MODELS],
+        *[(model, "open-vocabulary-segmentation") for model in OPEN_VOCABULARY_SEGMENTATION_MODELS],
     ],
 )
 def test_model_forward(model_name: str, task: str, data_factory: Callable) -> None:
@@ -942,6 +978,7 @@ def test_model_forward(model_name: str, task: str, data_factory: Callable) -> No
         *[(model, "classification") for model in CLASSIFICATION_MODELS],
         *[(model, "semantic-segmentation") for model in SEMANTIC_SEGMENTATION_MODELS],
         *[(model, "part-segmentation") for model in PART_SEGMENTATION_MODELS],
+        *[(model, "open-vocabulary-segmentation") for model in OPEN_VOCABULARY_SEGMENTATION_MODELS],
     ],
 )
 def test_model_headless_forward_returns_features(model_name: str, task: str, data_factory: Callable) -> None:
@@ -1099,6 +1136,18 @@ def test_registered_weights_classes_match_num_classes() -> None:
                 assert len(weights["classes"]) == num_classes, name
 
 
+def test_registered_open_vocabulary_weights_pin_their_text_space() -> None:
+    """Every open-vocabulary checkpoint names its text encoder, pinned to a commit, and its prompt template."""
+    for name, entry in _REGISTERED_MODELS["open-vocabulary-segmentation"].items():
+        weights = entry["weights"]
+        if weights is None:
+            continue
+
+        assert "text_model" in weights, name
+        assert re.fullmatch(r"[0-9a-f]{40}", weights.get("text_revision", "")), name
+        assert "{}" in weights.get("prompt_template", ""), name
+
+
 def test_registered_input_keys_fill_the_forward_arguments() -> None:
     """`input_keys` cover the required positional arguments of `forward`, and no more than its positional ones."""
     for entries in _REGISTERED_MODELS.values():
@@ -1183,6 +1232,32 @@ def test_registered_weights_urls_exist_on_the_hub() -> None:
             assert match["file"] in files[path], (name, url, files[path])
 
 
+def _check_intermediates(model: Any, model_name: str, kwargs: Dict[str, Any]) -> None:
+    """`return_intermediates=True` only appends the finer encoder stages, fine to coarse."""
+    with torch.no_grad():
+        *outputs, intermediates = model.forward_features(**kwargs, return_intermediates=True)
+        plain = model.forward_features(**kwargs)
+    plain_outputs = list(plain) if isinstance(plain, tuple) else [plain]
+    assert len(plain_outputs) == len(outputs), f"{model_name}: the flag must only append the intermediates"
+    assert isinstance(intermediates, list) and intermediates, f"{model_name}: no intermediates returned"
+
+    sizes = []
+    for entry in intermediates:
+        if not isinstance(entry, dict) or "x" not in entry:
+            continue
+
+        x = entry["x"]
+        assert isinstance(x, torch.Tensor) and x.dim() == 2, f"{model_name}: intermediate `x` is not a 2D tensor"
+        assert entry["batch"].dtype == torch.long, f"{model_name}: intermediate `batch` is {entry['batch'].dtype}"
+        for key in ("batch", "pos", "pos_grid"):
+            if key in entry:
+                assert entry[key].shape[0] == x.shape[0], f"{model_name}: intermediate `{key}` rows != `x` rows"
+
+        sizes.append(int(entry["pos_grid"].max()) if model_name.startswith(GRID_EXTENT_MODELS) else x.shape[0])
+
+    assert sizes == sorted(sizes, reverse=True), f"{model_name}: intermediates are not fine-to-coarse: {sizes}"
+
+
 @pytest.mark.skipif(
     not _PYG_LIB_AVAILABLE,
     reason="pyg-lib is not installed",
@@ -1221,28 +1296,7 @@ def test_model_forward_features_intermediates(model_name: str, task: str, data_f
     kwargs = {k: v.to(device) if hasattr(v, "to") else v for k, v in kwargs.items()}
     model = model.to(device).eval()
 
-    with torch.no_grad():
-        *outputs, intermediates = model.forward_features(**kwargs, return_intermediates=True)
-        plain = model.forward_features(**kwargs)
-    plain_outputs = list(plain) if isinstance(plain, tuple) else [plain]
-    assert len(plain_outputs) == len(outputs), f"{model_name}: the flag must only append the intermediates"
-    assert isinstance(intermediates, list) and intermediates, f"{model_name}: no intermediates returned"
-
-    sizes = []
-    for entry in intermediates:
-        if not isinstance(entry, dict) or "x" not in entry:
-            continue
-
-        x = entry["x"]
-        assert isinstance(x, torch.Tensor) and x.dim() == 2, f"{model_name}: intermediate `x` is not a 2D tensor"
-        assert entry["batch"].dtype == torch.long, f"{model_name}: intermediate `batch` is {entry['batch'].dtype}"
-        for key in ("batch", "pos", "pos_grid"):
-            if key in entry:
-                assert entry[key].shape[0] == x.shape[0], f"{model_name}: intermediate `{key}` rows != `x` rows"
-
-        sizes.append(int(entry["pos_grid"].max()) if model_name.startswith(GRID_EXTENT_MODELS) else x.shape[0])
-
-    assert sizes == sorted(sizes, reverse=True), f"{model_name}: intermediates are not fine-to-coarse: {sizes}"
+    _check_intermediates(model, model_name, kwargs)
 
     if device == "cuda":
         torch.cuda.empty_cache()
@@ -1258,6 +1312,7 @@ def test_model_forward_features_intermediates(model_name: str, task: str, data_f
         *[(model, "classification") for model in CLASSIFICATION_MODELS],
         *[(model, "semantic-segmentation") for model in SEMANTIC_SEGMENTATION_MODELS],
         *[(model, "part-segmentation") for model in PART_SEGMENTATION_MODELS],
+        *[(model, "open-vocabulary-segmentation") for model in OPEN_VOCABULARY_SEGMENTATION_MODELS],
     ],
 )
 def test_model_pre_logits_matches_headless_forward(
@@ -1306,6 +1361,55 @@ def test_model_pre_logits_matches_headless_forward(
     assert torch.allclose(pre_logits, headless, atol=1e-4, equal_nan=True), (
         f"{model_name}: pre_logits != headless (max abs diff {max_abs_diff:.3e}, max abs value {max_abs_value:.3e})"
     )
+
+    if device == "cuda":
+        torch.cuda.empty_cache()
+
+
+@pytest.mark.parametrize("model_name", OPEN_VOCABULARY_SEGMENTATION_MODELS)
+def test_open_vocabulary_model_forward(model_name: str, data_factory: Callable) -> None:
+    """`forward` returns one unit-length embedding per point in the text space, `(N, embed_dim)`."""
+    _skip_if_model_not_runnable(model_name)
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+
+    model = create_model(model_name, task="open-vocabulary-segmentation", in_channels=3)
+    data = data_factory(in_channels=model.in_channels)
+    sig = inspect.signature(model.forward)
+    kwargs = {a: data[a] for a in sig.parameters if a != "self" and a in data}
+    kwargs = {k: v.to(device) if hasattr(v, "to") else v for k, v in kwargs.items()}
+    model = model.to(device).eval()
+
+    with torch.no_grad():
+        embeddings = model(**kwargs)
+    _check_output_tensor(
+        embeddings,
+        label=f"{model_name} (open-vocabulary-segmentation)",
+        expected_shape=(data["pos"].shape[0], model.embed_dim),
+        allow_nonfinite=False,
+    )
+    norms = embeddings.norm(dim=1)
+    assert torch.allclose(norms, torch.ones_like(norms), atol=1e-5), f"{model_name}: embeddings are not unit length"
+
+    if device == "cuda":
+        torch.cuda.empty_cache()
+
+
+@pytest.mark.parametrize("model_name", OPEN_VOCABULARY_SEGMENTATION_MODELS)
+def test_open_vocabulary_model_forward_features_intermediates(model_name: str, data_factory: Callable) -> None:
+    """`return_intermediates=True` appends the finer encoder stages, fine to coarse, as `FeaturesDict` entries."""
+    _skip_if_model_not_runnable(model_name)
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+
+    model = create_model(model_name, task="open-vocabulary-segmentation", in_channels=3)
+    sig = inspect.signature(model.forward_features)
+    if "return_intermediates" not in sig.parameters:
+        pytest.skip(f"{model_name}: `forward_features` has no intermediates")
+    data = data_factory(in_channels=model.in_channels)
+    kwargs = {a: data[a] for a in sig.parameters if a != "self" and a in data}
+    kwargs = {k: v.to(device) if hasattr(v, "to") else v for k, v in kwargs.items()}
+    model = model.to(device).eval()
+
+    _check_intermediates(model, model_name, kwargs)
 
     if device == "cuda":
         torch.cuda.empty_cache()
