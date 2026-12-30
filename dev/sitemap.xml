@@ -127,6 +127,9 @@
         <loc>https://pytorch-pointcloud.org/latest/api/datasets/nuscenes/</loc>
       </url>
       <url>
+        <loc>https://pytorch-pointcloud.org/latest/api/datasets/objaverse_general/</loc>
+      </url>
+      <url>
         <loc>https://pytorch-pointcloud.org/latest/api/datasets/parislille3d/</loc>
       </url>
       <url>
@@ -493,6 +496,9 @@
         <loc>https://pytorch-pointcloud.org/latest/api/models/fcaf3d/</loc>
       </url>
       <url>
+        <loc>https://pytorch-pointcloud.org/latest/api/models/find3d/</loc>
+      </url>
+      <url>
         <loc>https://pytorch-pointcloud.org/latest/api/models/forainet/</loc>
       </url>
       <url>
@@ -593,6 +599,9 @@
       </url>
       <url>
         <loc>https://pytorch-pointcloud.org/latest/api/models/recon/</loc>
+      </url>
+      <url>
+        <loc>https://pytorch-pointcloud.org/latest/api/models/regionplc/</loc>
       </url>
       <url>
         <loc>https://pytorch-pointcloud.org/latest/api/models/second/</loc>
