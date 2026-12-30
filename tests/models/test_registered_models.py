@@ -1263,3 +1263,22 @@ def test_registered_transform_runs_without_labels(model_name: str) -> None:
 
     assert "segment" not in out
     assert out["x"].shape == (out["pos_grid"].size(0), 9)
+
+
+@pytest.mark.parametrize(
+    "model_name",
+    [
+        pytest.param("pointmlp-base.modelnet40.xu-ma", id="pointmlp-base"),
+        pytest.param("pointmlp-elite.modelnet40.xu-ma", id="pointmlp-elite"),
+        pytest.param("pointnext-sm-c64.modelnet40.openpoints", id="pointnext-sm-c64"),
+        pytest.param("pointnet2.modelnet40.openpoints", id="pointnet2"),
+    ],
+)
+def test_registered_modelnet40_transform_keeps_the_first_points(model_name: str) -> None:
+    transform = model_info(model_name, task="classification")["transform"]
+    assert transform is not None
+    pos = torch.rand(2048, 3)
+
+    out = transform({"pos": pos, "normal": torch.rand(2048, 3)})
+
+    assert torch.equal(out["pos"], pos[:1024])
