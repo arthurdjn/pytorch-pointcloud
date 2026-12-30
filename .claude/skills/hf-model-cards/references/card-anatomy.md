@@ -68,6 +68,7 @@ changes cards. That is intended: the diff step of the refresh workflow is where 
 | `DATASETS` | `weights["dataset"]` | a new dataset tag (`title`, Hub `tag`, `bibkey`); every S3DIS area and ScanObjectNN variant is its own key |
 | `BASE_MODELS` | name prefix (before the first `.`) | a new fine-tune family with a registered pretrain |
 | `MODULE_EXTRAS` | module, or checkpoint when a module's checkpoints differ | a family whose model or registered transform does not run on a bare `pip install torch-pointcloud`; `test_module_extras_name_every_optional_package` reads the packages from the code and fails when a row misses one |
+| `PROMPTS` | `weights["dataset"]` | an open-vocabulary checkpoint on a new dataset: three names to prompt that its scenes hold |
 | `CUDA_ONLY_MODULES` | module | a family whose kernels have no CPU path |
 | `SAMPLE_VALUES` | sample key | a transform reads a key the table lacks |
 | `FORWARD_KEYS`, `FEATURE_KEYS` | forward parameter | a parameter's sample key is named differently (`voxels` -> `voxel`, `ref_batch` -> `batch_ref_pos`), or is an optional feature read with `data.get` (`x`, `ref_x`) |

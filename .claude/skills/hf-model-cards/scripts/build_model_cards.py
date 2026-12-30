@@ -532,6 +532,11 @@ FORWARD_KEYS: Dict[str, str] = {"voxels": "voxel", "batch_voxel": "batch_pos_vox
 FEATURE_KEYS = ("x", "ref_x")
 # Extras that install from PyPI, whatever the torch and CUDA build.
 PYPI_EXTRAS = {"transformers"}
+# The vocabulary an open-vocabulary card asks for, by the dataset the checkpoint was distilled on.
+PROMPTS: Dict[str, Tuple[str, str, str]] = {
+    "nuscenes": ("car", "road", "tree"),
+    "scannet20": ("chair", "table", "wall"),
+}
 CUDA_ONLY_MODULES = {
     "centerpoint",
     "concerto",
@@ -892,6 +897,8 @@ def usage(name: str, task: Task, module: str, model: Any, transform: Optional[An
     if task == "instance-segmentation":
         lines.append("    instances = model.decode(out)  # mask_index (2, M), labels, scores and batch (K,)")
     if task == "open-vocabulary-segmentation":
+        assert dataset is not None
+        names = ", ".join(f'"{prompt}"' for prompt in PROMPTS[dataset])
         lines += [
             "",
             "# label every point with the nearest prompt of a vocabulary of your choice",
@@ -899,7 +906,7 @@ def usage(name: str, task: Task, module: str, model: Any, transform: Optional[An
             'text_model, revision = weights["text_model"], weights["text_revision"]',
             "tokenizer = AutoTokenizer.from_pretrained(text_model, revision=revision)",
             "text_encoder = CLIPTextModelWithProjection.from_pretrained(text_model, revision=revision)",
-            'prompts = [weights["prompt_template"].format(name) for name in ("chair", "table", "wall")]',
+            f'prompts = [weights["prompt_template"].format(name) for name in ({names})]',
             "with torch.no_grad():",
             '    text = text_encoder(**tokenizer(prompts, padding=True, return_tensors="pt")).text_embeds',
             f"text = torch.nn.functional.normalize(text, dim=1){'.cuda()' if cuda else ''}",

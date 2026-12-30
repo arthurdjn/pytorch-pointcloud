@@ -11,6 +11,7 @@ from build_model_cards import (
     ARCHITECTURES,
     CHECKPOINT_PAPERS,
     DATASETS,
+    PROMPTS,
     base_model,
     build,
     card_metrics,
@@ -164,12 +165,19 @@ def test_usage_imports_exist(task: Task) -> None:
         def forward(self, x: OptTensor, pos: Tensor, batch: Tensor) -> Tensor:
             return pos
 
-    code = usage("dummy", task, "conftest", DummyModel(), None, None)
+    code = usage("dummy", task, "conftest", DummyModel(), None, "nuscenes")
     imports = [line for line in code.splitlines() if line.startswith(("import ", "from "))]
 
     assert len(imports) >= 3
     for line in imports:
         exec(line, {})
+
+
+def test_prompts_cover_every_open_vocabulary_dataset() -> None:
+    checkpoints = registered_checkpoints().values()
+    datasets = {entry["weights"]["dataset"] for task, entry in checkpoints if task == "open-vocabulary-segmentation"}
+
+    assert datasets == set(PROMPTS)
 
 
 def test_sample_keys_drop_produced_and_feature_keys(dummy_checkpoint: str) -> None:
