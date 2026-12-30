@@ -172,6 +172,15 @@ def test_predator_sample_points_follows_the_scores() -> None:
     assert index.tolist() == [1, 2, 3, 4, 5]
 
 
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA is not available")
+def test_predator_sample_points_takes_a_cpu_generator_on_cuda() -> None:
+    model = _create_model(num_samples=50)
+    scores, batch = torch.rand(300), torch.arange(3).repeat_interleave(100)
+    expected = model.sample_points(scores, batch, 3, torch.Generator().manual_seed(0))
+    index = model.sample_points(scores.cuda(), batch.cuda(), 3, torch.Generator().manual_seed(0))
+    assert torch.equal(index.cpu(), expected)
+
+
 def test_predator_decode_recovers_a_known_transform() -> None:
     model = _create_model(num_samples=100)
     pos = torch.rand(100, 3)

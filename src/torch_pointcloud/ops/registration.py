@@ -15,6 +15,7 @@ from torch_geometric.utils import cumsum, degree, index_to_mask, mask_to_index, 
 
 from torch_pointcloud.ops.cluster import knn
 from torch_pointcloud.ops.geometry import transform_points
+from torch_pointcloud.utils.random import generator_device
 from torch_pointcloud.utils.types import OptTensor
 
 
@@ -309,7 +310,9 @@ def ransac_registration(
         ptr = cumsum(counts)[:-1]
 
         # A pair without correspondences draws from the last one of the previous pair and keeps none of its draws.
-        draws = torch.rand(batch_size, max_iterations, sample_size, generator=generator, device=src_points.device)
+        draw_device = generator_device(generator, src_points.device)
+        draws = torch.rand(batch_size, max_iterations, sample_size, generator=generator, device=draw_device)
+        draws = draws.to(src_points.device)
         picks = (draws * counts.view(-1, 1, 1)).long().clamp(max=(counts - 1).clamp(min=0).view(-1, 1, 1))
         picks = (picks + ptr.view(-1, 1, 1)).clamp(max=src_corr.numel() - 1)
         has_corr = (counts > 0).view(-1, 1).expand(-1, max_iterations)

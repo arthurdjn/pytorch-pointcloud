@@ -18,6 +18,7 @@ from torch_pointcloud.layers.predator_blocks import CrossAttentionBlock, EdgeCon
 from torch_pointcloud.ops.cluster import knn
 from torch_pointcloud.ops.registration import ransac_registration
 from torch_pointcloud.utils.data import DataKeys
+from torch_pointcloud.utils.random import generator_device
 from torch_pointcloud.utils.types import FeaturesDict, OptTensor, Registration3D
 
 from ._base import RegistrationModel
@@ -399,7 +400,8 @@ class PredatorRegistration(RegistrationModel):
         dense, mask = to_dense_batch(scores, batch, batch_size=batch_size)
         index, _ = to_dense_batch(torch.arange(scores.size(0), device=scores.device), batch, batch_size=batch_size)
         # Weighted sampling without replacement as the top keys log(p) + Gumbel noise (Efraimidis-Spirakis).
-        uniform = torch.rand(dense.shape, generator=generator, device=dense.device).clamp(min=1e-20)
+        draw_device = generator_device(generator, dense.device)
+        uniform = torch.rand(dense.shape, generator=generator, device=draw_device).to(dense.device).clamp(min=1e-20)
         keys = torch.log(dense) - torch.log(-torch.log(uniform))
         keys = keys.masked_fill(~mask, float("-inf"))
         num_samples = min(self.num_samples, dense.size(1))

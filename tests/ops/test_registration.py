@@ -357,3 +357,22 @@ def test_ransac_registration_without_correspondences_is_identity() -> None:
 def test_ransac_registration_rejects_small_samples() -> None:
     with pytest.raises(ValueError, match="sample_size"):
         ransac_registration(torch.rand(10, 3), torch.rand(10, 3), torch.arange(10).repeat(2, 1), 0.05, sample_size=2)
+
+
+@pytest.mark.skipif(not _PYG_LIB_AVAILABLE, reason="pyg-lib is not installed")
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA is not available")
+def test_ransac_registration_takes_a_cpu_generator_on_cuda() -> None:
+    src = torch.rand(200, 3, generator=torch.Generator().manual_seed(0))
+    correspondences = torch.arange(200).expand(2, -1)
+    transforms = [
+        ransac_registration(
+            src.to(device),
+            src.to(device) + 0.5,
+            correspondences.to(device),
+            0.05,
+            max_iterations=100,
+            generator=torch.Generator().manual_seed(0),
+        ).cpu()
+        for device in ("cpu", "cuda")
+    ]
+    assert torch.allclose(transforms[0], transforms[1], atol=1e-4)
