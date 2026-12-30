@@ -744,10 +744,12 @@ class ModelNet40Registration(ModelNet40Hdf5):
     their points and the rotation, without noise. The two `protocol`s draw these steps differently:
 
     - `"geotransformer"`: the shape is centered in the unit sphere and transformed, then each copy keeps the
-      points furthest along a plane normal of uniform spherical angles.
+      points furthest along a plane normal of uniform spherical angles. The Euler angles and the translation drawn
+      are those of `transform`.
     - `"rpm-net"`: each copy of the shape, as stored, keeps the points beyond a percentile along a normal uniform
-      on the sphere, then the source is transformed. A deterministic sample reseeds its generator before the crops,
-      the transform and the subsampling, as the RPM-Net, Predator and RegTR evaluations do.
+      on the sphere, then the source is transformed. The Euler angles and the translation drawn are those of the
+      motion applied to the source, and `transform` is its inverse. A deterministic sample reseeds its generator
+      before the crops, the transform and the subsampling, as the RPM-Net, Predator and RegTR evaluations do.
 
     The 8 rotationally symmetric classes are left out when `asymmetric` is set. `MODELNET40_SEEN_CLASSES` and
     `MODELNET40_UNSEEN_CLASSES` are the two halves of the benchmark's category split.
