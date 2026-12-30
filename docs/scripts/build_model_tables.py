@@ -61,7 +61,10 @@ DEFAULT_METRIC: Dict[Task, str] = {
 
 
 # Datasets whose benchmark reports another headline metric than the task's.
-DATASET_METRIC: Dict[Tuple[Task, str], str] = {("registration", "modelnet40"): "RRE"}
+DATASET_METRIC: Dict[Tuple[Task, str], str] = {
+    ("instance-segmentation", "for-instance"): "F1",
+    ("registration", "modelnet40"): "RRE",
+}
 
 
 def metric_name(task: Task, dataset: str) -> str:

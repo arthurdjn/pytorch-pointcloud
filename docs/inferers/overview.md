@@ -31,6 +31,14 @@ scores = inferer(scene, predictor=lambda d: model(d["x"], d["pos"], d["batch"]))
 | [`TTASegmentationInferer`](../api/inferers/tta.md)                          | Another inferer run under several views, scores averaged         |
 | [`PartRefinementInferer`](../api/inferers/part_refinement.md)               | Another inferer, then a neighbor vote on implausible part labels |
 
+## Instance segmentation
+
+Instance segmentation inferers return the instances of the whole scene, those cut by a fragment merged back into one. A point belongs to one instance at most.
+
+| Inferer                                                              | Description                                                          |
+| -------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| [`CylinderInstanceSegmentationInferer`](../api/inferers/cylinder.md) | Vertical cylinders on a grid, their instances merged across overlaps |
+
 ## Detection
 
 Detection inferers return the raw boxes of every pass, mapped back to the coordinates of the scene. Filter them with a score threshold and `nms3d` as you would a single pass: the NMS also removes the duplicates across passes. `TTADetectionInferer` applies `transform` itself, once per view, so give it scenes the transform has not run on.

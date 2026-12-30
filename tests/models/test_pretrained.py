@@ -24,10 +24,12 @@ from torch import Tensor
 from torch.utils.data import DataLoader, Dataset
 
 from torch_pointcloud.models import create_model, model_info
+from torch_pointcloud.models.forainet import ForAINetInstanceSegmentation
 from torch_pointcloud.models.parta2 import PartA2Detection
 from torch_pointcloud.models.pv_rcnn import PVRCNNDetection
 from torch_pointcloud.models.second import SECONDIoUDetection
 from torch_pointcloud.models.voxel_rcnn import VoxelRCNNDetection
+from torch_pointcloud.ops.mask import instance_to_mask
 from torch_pointcloud.ops.voxelization import dynamic_voxelize, hard_voxelize
 from torch_pointcloud.utils.data import DataKeys, collate, select_inputs
 from torch_pointcloud.utils.imports import (
@@ -1154,6 +1156,44 @@ def test_pretrained_geotransformer_synthetic(
 
     reduced = torch.cat([out["ref_feats_c"].reshape(-1), registration["transform"].reshape(-1)])
     _check_output(reduced, model_name, force_regen, models_dir)
+
+
+@pytest.mark.pretrained
+@pytest.mark.parametrize(
+    "model_name",
+    [
+        pytest.param("forainet.for-instance.prs-eth", id="forainet"),
+        pytest.param("segment-any-tree.for-instance.nibio", id="segment-any-tree"),
+    ],
+)
+def test_pretrained_forainet(
+    model_name: str,
+    dataset_factory: Callable[..., Dataset],
+    force_regen: bool,
+    models_dir_factory: Callable[..., Path],
+) -> None:
+    """The registered transform keeps one random point per voxel, so the generator is seeded before the plot is read.
+    The snapshot is every tenth voxel's semantic logits, offset and embedding, then the scores of the annotated trees.
+    """
+    if not _SPCONV_AVAILABLE:
+        pytest.skip("spconv is not installed")
+
+    models_dir = models_dir_factory("*.safetensors")
+    model, info = create_model(model_name, task="instance-segmentation", pretrained=True, return_info=True)
+    model = model.to(DEVICE).eval()
+    assert isinstance(model, ForAINetInstanceSegmentation)
+
+    torch.manual_seed(0)
+    dataset = dataset_factory("forinstance", transform=info["transform"])
+    data = collate([dataset[0]], batch_from=DataKeys.POS)
+    data = {k: v.to(DEVICE) if hasattr(v, "to") else v for k, v in data.items()}
+    mask_index, trees = instance_to_mask(data[DataKeys.INSTANCE])
+    with torch.no_grad():
+        output = model(*select_inputs(data, info["input_keys"]))
+        scores = model.score(output["features"], output["pos_grid"], mask_index, len(trees))
+
+    snapshot = torch.cat([output["semantic_logits"], output["offset"], output["embedding"]], dim=1)[::10]
+    _check_output(torch.cat([snapshot.flatten(), scores.flatten()]), model_name, force_regen, models_dir)
 
 
 @pytest.mark.pretrained

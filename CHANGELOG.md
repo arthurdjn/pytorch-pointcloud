@@ -19,6 +19,9 @@ All notable changes to this project are documented in this file. The format is b
 - Fixed the docs on the detector inputs, the models that need `spconv` or a CUDA device, the ignore index of the checkpoints and the keys and terms of use of the datasets.
 - Fixed the registered transforms of `centerpoint-pillar02.nuscenes.mmdet3d`, `pointpillars-multihead.nuscenes.openpcdet` and `second-multihead.nuscenes.openpcdet`: they shuffle the points before voxelizing instead of feeding the sweeps in time order (NDS 58.85 to 59.82, 57.07 to 58.26 and 61.90 to 62.32).
 - Fixed the reference scores of `centerpoint-voxel0075.nuscenes.mmdet3d` (56.54 mAP) and `centerpoint-pillar02.nuscenes.mmdet3d` (48.70 mAP) in the model tables.
+- Added ForAINet with the `forainet.for-instance.prs-eth` and `segment-any-tree.for-instance.nibio` checkpoints, the `FORinstance` dataset and their benchmark.
+- Added `CylinderInstanceSegmentationInferer`, `ops.cluster.region_grow`, `ops.cluster.mean_shift` and `ops.mask`.
+- Added the instance precision, recall, F1 and coverage metrics.
 - Fixed the registered Point Transformer V3, Sonata, Concerto, Utonia and LitePT models failing without `ocnn` installed.
 - Fixed `pointmlp-base.modelnet40.xu-ma` and `pointmlp-elite.modelnet40.xu-ma` running the per-sample standard deviation: they use one over the whole batch, as trained (OA 93.88 to 94.17 and 92.79 to 93.31). The PointMLP ModelNet40 training script keeps the per-sample one.
 - Fixed the PointMLP ScanObjectNN training script using one standard deviation over the whole batch: it uses one per shape, as the authors' later code does.

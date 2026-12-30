@@ -1,5 +1,6 @@
 """Test-time inference strategies for segmentation and detection: tiling, windows, refinement and augmentation."""
 
+from .cylinder import CylinderInstanceSegmentationInferer
 from .inferer import Inferer
 from .knn_window import (
     KNNWindowInferer,
@@ -31,6 +32,7 @@ from .tta import (
 from .voxel_partition import VoxelPartitionInferer, VoxelPartitionSegmentationInferer
 
 __all__ = [
+    "CylinderInstanceSegmentationInferer",
     "Inferer",
     "KNNWindowInferer",
     "KNNWindowSegmentationInferer",

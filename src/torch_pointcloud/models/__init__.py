@@ -29,6 +29,7 @@ from .curvenet import CurveNetClassification, CurveNetPartSegmentation
 from .cylinder3d import Cylinder3DSegmentation
 from .dgcnn import DGCNNClassification, DGCNNPartSegmentation, DGCNNSegmentation
 from .fcaf3d import FCAF3DDetection
+from .forainet import ForAINetInstanceSegmentation
 from .geotransformer import GeoTransformerRegistration
 from .groupfree3d import GroupFree3DDetection
 from .kpconv import KPFCNNClassification, KPFCNNSegmentation
@@ -109,6 +110,7 @@ __all__ = [
     "DGCNNPartSegmentation",
     "DGCNNSegmentation",
     "FCAF3DDetection",
+    "ForAINetInstanceSegmentation",
     "GeoTransformerRegistration",
     "GroupFree3DDetection",
     "KPFCNNClassification",

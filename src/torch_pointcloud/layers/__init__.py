@@ -118,6 +118,7 @@ from .spconv_blocks import (
     SparseModule,
     SparseResidualBlock,
     StridedSparseConv3d,
+    StridedSparseConvTranspose3d,
     SubMConv3dBlock,
     SubMConv3dResidualBlock,
 )
@@ -265,6 +266,7 @@ __all__ = [
     "SparseModule",
     "SparseResidualBlock",
     "StridedSparseConv3d",
+    "StridedSparseConvTranspose3d",
     "SubMConv3dBlock",
     "SubMConv3dResidualBlock",
     "DynamicTNet",
