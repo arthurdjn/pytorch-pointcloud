@@ -34,7 +34,6 @@ All notable changes to this project are documented in this file. The format is b
 - Fixed the PointMLP ScanObjectNN training script using one standard deviation over the whole batch: it uses one per shape, as the authors' later code does.
 - Fixed the PointNet++ ModelNet40 benchmark scoring `pointnet2.modelnet40.openpoints` on the resampled shapes instead of the HDF5 ones it was trained on (OA 91.90 to 92.87).
 - Fixed the registered transforms of the PointMLP ModelNet40 checkpoints, `pointnext-sm-c64.modelnet40.openpoints` and `pointnet2.modelnet40.openpoints` to the protocol of their scores: the first 1024 points, not rescaled. Shuffle a cloud stored in scan order first.
-- Added the `hf-model-cards`, `pretrained-regression` and `deprecation` skills for maintainers.
 - Changed the z-order curves of `ops.serialization` to accept a depth up to 21, as the Hilbert curves do.
 - Added the PTv3 PPT and LabelMaker checkpoints.
 - Added `--simple`, a single-pass mode, to the PTv3 ScanNet, ScanNet200 and S3DIS benchmarks.

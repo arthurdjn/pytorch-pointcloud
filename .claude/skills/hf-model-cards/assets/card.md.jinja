@@ -1,0 +1,126 @@
+---
+{{ metadata }}
+---
+
+# Model card for {{ name }}
+
+{{ architecture.title }} for {{ task.title[0] | lower }}{{ task.title[1:] }}: {{ architecture.summary }}. {{ "Pretrained" if task_name == "pretraining" else "Trained" }} on {{ dataset.title }}.
+
+## Model Details
+
+- **Model Type:** {{ task.title }}
+- **Model Stats:**
+  - Params (M): {{ "%.1f" % (num_parameters / 1e6) }}
+{% if model.in_channels is defined and model.in_channels %}
+  - Input channels: {{ model.in_channels }}
+{% endif %}
+{% if model.num_classes is defined and model.num_classes %}
+  - Classes: {{ model.num_classes }}
+{% endif %}
+{% if task_name == "open-vocabulary-segmentation" %}
+  - Embedding: {{ model.embed_dim }}, aligned with `{{ weights.text_model }}`
+{% endif %}
+{% if task_name != "pretraining" %}
+  - Features: {{ model.num_features }}
+{% endif %}
+- **Dataset:** {{ dataset.title }}
+{% if metrics %}
+- **Metrics:** {{ metrics }}
+{% endif %}
+- **Paper:** [{{ paper.title }}]({{ paper.url }})
+- **Converted from:** [{{ source.split("/", 3)[-1] }}]({{ source }}) ({{ weights.license }})
+- **Library:** [torch-pointcloud](https://github.com/arthurdjn/pytorch-pointcloud)
+{% if architecture.get("note") %}
+
+{{ architecture.note }}
+{% endif %}
+
+## Install
+
+```bash
+pip install torch-pointcloud{{ " transformers" if task_name == "open-vocabulary-segmentation" }}
+```
+{% if packages %}
+
+This checkpoint also needs `{{ packages | join("`, `") }}`, built for your torch and CUDA: see the [installation guide](https://pytorch-pointcloud.org/latest/installation/).
+{% endif %}
+
+## Usage
+
+```python
+import torch
+import torch_pointcloud as tp
+from torch_pointcloud.utils.data import collate, select_inputs
+{% if task_name == "open-vocabulary-segmentation" %}
+from transformers import AutoTokenizer, CLIPTextModelWithProjection
+{% endif %}
+
+model, info = tp.create_model("{{ name }}", pretrained=True, return_info=True)
+model = model{{ ".cuda()" if cuda }}.eval()
+
+num_points = 8192
+{% if task_name == "registration" %}
+extent = torch.tensor([{{ dataset.extent }}, {{ dataset.extent }}, {{ dataset.extent / 50 }}])  # a flat patch at the scale of the scans
+sample = {
+    "pos": torch.rand(num_points, 3) * extent + 0.1 * extent,
+    "ref_pos": torch.rand(num_points, 3) * extent,
+}
+{% else %}
+sample = {
+{% for key, value in sample.items() %}
+    "{{ key }}": {{ value }},
+{% endfor %}
+}
+{% endif %}
+{% if transform %}
+sample = info["transform"](sample)
+{% endif %}
+data = collate([sample]{% if cat_keys %}, cat_keys={{ cat_keys | tojson }}{% endif %})
+{% if cuda %}
+data = {key: value.cuda() for key, value in data.items()}
+{% endif %}
+
+with torch.no_grad():
+    {{ task.output }} = model(*select_inputs(data, info["input_keys"]))
+{% if task_name == "registration" %}
+    registration = model.decode(out)  # transform (B, 4, 4) and the correspondences
+{% elif task_name == "instance-segmentation" %}
+    instances = model.decode(out)  # mask_index (2, M), labels, scores and batch (K,)
+{% elif task_name == "open-vocabulary-segmentation" %}
+
+# Label every point with the nearest prompt of a vocabulary of your choice
+weights = info["weights"]
+text_model, revision = weights["text_model"], weights["text_revision"]
+tokenizer = AutoTokenizer.from_pretrained(text_model, revision=revision)
+text_encoder = CLIPTextModelWithProjection.from_pretrained(text_model, revision=revision)
+prompts = [weights["prompt_template"].format(name) for name in {{ dataset.prompts | tojson }}]
+with torch.no_grad():
+    text = text_encoder(**tokenizer(prompts, padding=True, return_tensors="pt")).text_embeds
+text = torch.nn.functional.normalize(text, dim=1).cuda()
+labels = (embeddings @ text.t()).argmax(dim=1)
+{% endif %}
+```
+{% if task_name in ("detection", "instance-segmentation") %}
+
+## Feature extraction
+
+```python
+with torch.no_grad():
+    features = model.forward_features(*select_inputs(data, {{ architecture.feature_keys | tojson if "feature_keys" in architecture else 'info["input_keys"]' }}))  # {{ model.num_features }} channels
+```
+{% elif task_name not in ("pretraining", "registration") %}
+
+## Feature extraction
+
+```python
+model.reset_classifier(num_classes=0)
+with torch.no_grad():
+    features = model(*select_inputs(data, info["input_keys"]))  # ({{ "B" if task_name == "classification" else "N" }}, {{ model.num_features }})
+```
+{% endif %}
+
+## Citation
+
+```bibtex
+{{ citations | join("\n\n") }}
+```
