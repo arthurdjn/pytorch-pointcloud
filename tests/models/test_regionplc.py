@@ -157,6 +157,30 @@ def test_regionplc_registered_transform_averages_color_and_centered_position(nam
     assert torch.allclose(x, expected, atol=1e-5)
 
 
+@_REQUIRES_PYG_LIB
+def test_regionplc_registered_transform_keeps_the_point_attributes_aligned() -> None:
+    """Every attribute of a scene has one row per voxel, taken from the first point of the voxel."""
+    torch.manual_seed(0)
+    pos = torch.rand(3000, 3)
+    attributes = {
+        DataKeys.COLOR: torch.randint(0, 256, (3000, 3), dtype=torch.uint8),
+        DataKeys.NORMAL: torch.nn.functional.normalize(torch.randn(3000, 3), dim=1),
+        DataKeys.SEGMENT: torch.randint(1, 21, (3000,)),
+        DataKeys.INSTANCE: torch.arange(3000),
+    }
+    transform = model_info("regionplc-sparseunet16.scannet20.cvmi-lab", task="open-vocabulary-segmentation")[
+        "transform"
+    ]
+    assert transform is not None
+    data = transform({DataKeys.POS: pos, **attributes})
+
+    first = data[DataKeys.INSTANCE]
+    assert torch.equal(data[DataKeys.POS], pos[first])
+    assert torch.equal(data[DataKeys.NORMAL], attributes[DataKeys.NORMAL][first])
+    assert torch.equal(data[DataKeys.SEGMENT], attributes[DataKeys.SEGMENT][first] - 1)
+    assert torch.allclose(data[DataKeys.COLOR], attributes[DataKeys.COLOR][first] / 127.5 - 1.0, atol=1e-6)
+
+
 @pytest.mark.parametrize("name", REGISTERED_MODELS)
 def test_regionplc_registered_weights_pin_their_text_space(name: str) -> None:
     """The caption checkpoints prompt CLIP ViT-B/16 with the bare class, the OpenScene-distilled ones ViT-B/32."""
