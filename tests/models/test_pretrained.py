@@ -306,9 +306,15 @@ def _check_output(
     assert tuple(actual.shape) == tuple(expected.shape), (
         f"{model_name}: output shape changed {tuple(expected.shape)} -> {tuple(actual.shape)}"
     )
-    if not torch.allclose(actual, expected, atol=ATOL, rtol=RTOL):
+    close = torch.isclose(actual, expected, atol=ATOL, rtol=RTOL)
+    if not close.all():
         diff = (actual - expected).abs().max().item()
-        raise AssertionError(f"{model_name}: output values changed (max abs diff {diff:.6g}, atol={ATOL}, rtol={RTOL})")
+        rows_off = int((~close).reshape(len(close), -1).any(dim=1).sum())
+        message = f"max abs diff {diff:.6g}, {rows_off}/{len(close)} rows off"
+        if actual.dim() == 2:
+            same_argmax = (actual.argmax(dim=1) == expected.argmax(dim=1)).float().mean().item()
+            message += f", {same_argmax:.2%} equal argmax"
+        raise AssertionError(f"{model_name}: output values changed ({message}, atol={ATOL}, rtol={RTOL})")
 
 
 @pytest.fixture(autouse=True)
