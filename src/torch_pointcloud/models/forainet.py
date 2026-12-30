@@ -346,7 +346,6 @@ class ForAINetInstanceSegmentation(InstanceSegmentationModel):
         cluster_max_neighbors: Number of links of a voxel in the region growing.
         min_cluster_size: Fewest voxels of a grown region.
         bandwidth: Bandwidth of the mean shift.
-        min_mean_shift_size: Fewest voxels outside the `stuff_classes` in a scene for the mean shift to run on it.
 
     Shape:
         - Input: voxel features $(V, \text{in\_channels})$, voxel positions $(V, 3)$, voxel grid coordinates
@@ -395,7 +394,6 @@ class ForAINetInstanceSegmentation(InstanceSegmentationModel):
         cluster_max_neighbors: int = 200,
         min_cluster_size: int = 10,
         bandwidth: float = 0.6,
-        min_mean_shift_size: int = 4,
     ) -> None:
         super().__init__(in_channels=in_channels, num_classes=num_classes)
         self.num_semantic_classes = num_semantic_classes
@@ -418,7 +416,6 @@ class ForAINetInstanceSegmentation(InstanceSegmentationModel):
         self.cluster_max_neighbors = cluster_max_neighbors
         self.min_cluster_size = min_cluster_size
         self.bandwidth = bandwidth
-        self.min_mean_shift_size = min_mean_shift_size
 
         self.backbone = ForAINetUNet(
             in_channels,
@@ -563,9 +560,8 @@ class ForAINetInstanceSegmentation(InstanceSegmentationModel):
 
         The voxels whose predicted class is not a stuff class grow into regions after moving by their offsets
         (links within `cluster_radius`, regions of at least `min_cluster_size` voxels), and are clustered by mean
-        shift over their embeddings in the scenes holding at least `min_mean_shift_size` of them. Every region and
-        every cluster is a proposal, which takes the class of its highest `score` confidence; the two groupings
-        overlap, so proposals do too.
+        shift over their embeddings. Every region and every cluster is a proposal, which takes the class of its
+        highest `score` confidence; the two groupings overlap, so proposals do too.
 
         Args:
             output: The `forward` output.
@@ -588,17 +584,15 @@ class ForAINetInstanceSegmentation(InstanceSegmentationModel):
             max_num_neighbors=self.cluster_max_neighbors,
             min_cluster_size=self.min_cluster_size,
         )
-        counts = torch.bincount(thing_batch)
-        shifted = index[counts[thing_batch] >= self.min_mean_shift_size] if index.numel() else index
-        modes = mean_shift(output["embedding"][shifted], self.bandwidth, batch[shifted], bin_seeding=True)
+        modes = mean_shift(output["embedding"][index], self.bandwidth, thing_batch, bin_seeding=True)
 
         proposals: List[Tensor] = []
         voxels: List[Tensor] = []
         num_proposals = 0
-        for members, labels in ((index, regions), (shifted, modes)):
+        for labels in (regions, modes):
             kept = labels >= 0
             proposals.append(labels[kept] + num_proposals)
-            voxels.append(members[kept])
+            voxels.append(index[kept])
             num_proposals += int(labels.max()) + 1 if bool(kept.any()) else 0
         proposal, voxel = torch.cat(proposals), torch.cat(voxels)
         order = torch.argsort(proposal * batch.numel() + voxel)

@@ -160,11 +160,15 @@ def test_decode_proposes_regions_and_modes_of_each_scene() -> None:
 @_REQUIRES_SPCONV
 @_REQUIRES_CUDA
 @_REQUIRES_PYG_LIB
-def test_decode_skips_the_mean_shift_of_scenes_with_few_instance_voxels() -> None:
-    model = _model(cluster_radius=0.5, min_cluster_size=5, min_mean_shift_size=10_000)
-    instances = model.decode(_output(model))
-    assert instances["scores"].shape == (2,)
-    assert instances["mask_index"][0].unique().tolist() == [0, 1]
+def test_decode_proposes_the_only_instance_voxel_of_a_scene() -> None:
+    """One voxel is too small a region, but still a mean shift cluster."""
+    model = _model(cluster_radius=0.5, min_cluster_size=5)
+    output = _output(model)
+    first = (output["batch"] == 0) & (output["semantic_logits"][:, 1] > 0)
+    output["semantic_logits"][first.nonzero()[1:], 1] = 0.0
+    instances = model.decode(output)
+    assert instances["batch"].tolist() == [1, 0, 1, 1]
+    assert instances["mask_index"][1][instances["mask_index"][0] == 1].tolist() == [int(first.nonzero()[0])]
 
 
 @_REQUIRES_SPCONV
