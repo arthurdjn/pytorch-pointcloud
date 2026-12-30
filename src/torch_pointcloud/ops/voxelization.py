@@ -336,8 +336,9 @@ def sparse_voxelize(
     else:
         start = pos.min(0)[0]
         # The points are grouped by the integer cells the voxel coordinates are read from, so that no two voxels
-        # share their coordinates.
-        cells = torch.div(pos - start, voxel_size, rounding_mode="trunc")
+        # share their coordinates. A tensor on the device divides the same way on CPU and CUDA.
+        step = torch.as_tensor(voxel_size, dtype=pos.dtype, device=pos.device)
+        cells = torch.div(pos - start, step, rounding_mode="trunc")
         cluster = voxel_grid(cells, batch=batch, size=1.0, start=0.0)
         cluster, perm = consecutive_cluster(cluster)
         pos_voxel = cells[perm].int()

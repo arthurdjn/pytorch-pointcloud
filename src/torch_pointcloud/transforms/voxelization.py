@@ -502,12 +502,16 @@ class DynamicVoxelize(DictTransform):
 
 def _voxel_cluster(pos: Tensor, size: float, origin: VoxelOrigin, method: VoxelMethod) -> Tuple[Tensor, Tensor]:
     """Return the consecutive voxel index of every point and its integer grid cell, counted from the lowest one."""
+    # CUDA divides by a Python number as a product with its inverse, which moves points on a cell boundary to another
+    # voxel than on CPU: a tensor on the device divides the same way on both.
+    dtype = pos.dtype if pos.is_floating_point() else torch.get_default_dtype()
+    step = torch.as_tensor(size, dtype=dtype, device=pos.device)
     start = pos.min(dim=0).values
     if origin == "grid":
-        start = torch.floor(start / size) * size
+        start = torch.floor(start / step) * step
     # The points are grouped by the integer cells the voxel coordinates are read from, so that no two voxels share
     # their coordinates.
-    cells = torch.trunc((pos - start) / size)
+    cells = torch.trunc((pos - start) / step)
     cells -= cells.min(dim=0).values
 
     if method == "fnv":

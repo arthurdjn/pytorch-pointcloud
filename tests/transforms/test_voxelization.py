@@ -526,7 +526,7 @@ def test_voxelize_gives_each_voxel_the_cell_of_its_points(
     pos = torch.stack([x, x.flip(0), x.roll(7)], dim=1).to(device)
     voxels, inverse = F.voxelize(pos, size=0.02, reduce="grid", origin=origin, method=method, return_inverse=True)
     assert len(torch.unique(voxels, dim=0)) == len(voxels)
-    assert torch.equal(voxels[inverse], torch.trunc(pos / 0.02).long())
+    assert torch.equal(voxels[inverse].cpu(), torch.trunc(pos.cpu() / 0.02).long())
 
 
 @pytest.mark.skipif(
@@ -825,3 +825,25 @@ def test_voxelize_random_first_draws_on_the_generator_device() -> None:
 
     assert rand.call_args.kwargs["device"] == transform.R.device
     assert data["pos"].device == pos.device
+
+
+@pytest.mark.skipif(not _PYG_LIB_AVAILABLE, reason="pyg-lib is not installed")
+@pytest.mark.parametrize("origin", [pytest.param("grid"), pytest.param("min")])
+def test_voxelize_integer_positions_with_a_fractional_size(origin: VoxelOrigin) -> None:
+    pos = torch.tensor([[0, 0, 0], [1, 0, 0], [2, 0, 0], [3, 0, 0], [7, 0, 0]])
+    voxels, inverse = F.voxelize(pos, size=1.5, reduce="grid", origin=origin, return_inverse=True)
+    assert voxels[inverse][:, 0].tolist() == [0, 0, 1, 2, 4]
+
+
+@pytest.mark.skipif(not _PYG_LIB_AVAILABLE, reason="pyg-lib is not installed")
+@pytest.mark.skipif(not _CUDA_AVAILABLE, reason="CUDA is not available")
+@pytest.mark.parametrize("size", [0.02, 0.05, 0.1])
+@pytest.mark.parametrize("origin", [pytest.param("grid"), pytest.param("min")])
+@pytest.mark.parametrize("method", [pytest.param("grid"), pytest.param("fnv")])
+def test_voxelize_groups_millimetre_points_alike_on_every_device(
+    size: float, origin: VoxelOrigin, method: VoxelMethod
+) -> None:
+    pos = torch.randint(0, 6000, (50_000, 3), generator=torch.Generator().manual_seed(0)) / 1000
+    voxels, inverse = F.voxelize(pos, size=size, reduce="grid", origin=origin, method=method, return_inverse=True)
+    cuda = F.voxelize(pos.cuda(), size=size, reduce="grid", origin=origin, method=method, return_inverse=True)
+    assert torch.equal(voxels, cuda[0].cpu()) and torch.equal(inverse, cuda[1].cpu())

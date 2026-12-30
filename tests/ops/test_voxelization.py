@@ -166,7 +166,7 @@ def test_sparse_voxelize_gives_each_voxel_the_cell_of_its_points(device: str) ->
     batch = torch.zeros(len(pos), dtype=torch.long, device=device)
     _, pos_voxel, _, inverse = sparse_voxelize(pos[:, :1], pos, batch, 0.02, "mean", return_inverse=True)
     assert len(torch.unique(pos_voxel, dim=0)) == len(pos_voxel)
-    assert torch.equal(pos_voxel[inverse].long(), torch.div(pos, 0.02, rounding_mode="trunc").long())
+    assert torch.equal(pos_voxel[inverse].cpu().long(), torch.div(pos.cpu(), 0.02, rounding_mode="trunc").long())
 
 
 def test_sparse_voxelize_grid_origin_reduces_the_points_of_a_cell() -> None:
