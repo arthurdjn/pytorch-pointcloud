@@ -39,6 +39,11 @@ class Find3DOpenVocabularySegmentation(OpenVocabularySegmentationModel):
     `weights["prompt_template"]`.
 
     Note:
+        The released weights read an object of about unit size: center it on its mean and scale its largest half-extent
+        to 0.75, as the authors do. The registered transform does not rescale, so a cloud in millimetres gives wrong
+        parts.
+
+    Note:
         Run the model on a GPU: the sparse convolutions of the positional encoding use the default algorithm of
         `spconv`, which is CUDA-only, and the registered configurations use flash attention.
 
