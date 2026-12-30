@@ -598,6 +598,12 @@
         <loc>https://pytorch-pointcloud.org/latest/api/models/second/</loc>
       </url>
       <url>
+        <loc>https://pytorch-pointcloud.org/latest/api/models/sgiformer/</loc>
+      </url>
+      <url>
+        <loc>https://pytorch-pointcloud.org/latest/api/models/softgroup/</loc>
+      </url>
+      <url>
         <loc>https://pytorch-pointcloud.org/latest/api/models/sonata/</loc>
       </url>
       <url>
