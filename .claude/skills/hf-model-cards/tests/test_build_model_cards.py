@@ -27,11 +27,9 @@ from build_model_cards import (
 from hub_common import registered_checkpoints
 
 from torch_pointcloud.models import create_model
-from torch_pointcloud.transforms import Compose, DictTransform
+from torch_pointcloud.transforms import Compose, DictTransform, Voxelize
 from torch_pointcloud.utils.imports import _LazyImportProxy
 
-# Where torch-geometric defines the wrappers of the compiled kernels: `fps`, `knn`, `radius`, ... and `voxel_grid`.
-KERNEL_MODULES = ("torch_geometric.nn.pool", "torch_geometric.nn.pool.voxel_grid")
 PAPERS = {"dummy-paper": {"title": "A Dummy Paper", "url": "https://example.org/dummy"}}
 BIBTEX = {"dummy2026": "@misc{dummy2026, title={Dummy}}", "dummyset2026": "@misc{dummyset2026, title={DummySet}}"}
 
@@ -73,7 +71,7 @@ def package_functions(value: Any) -> List[FunctionType]:
 
 def optional_packages(*roots: Any) -> Set[str]:
     """The optional packages used by the code reachable from functions and classes of the package: what
-    `optional_import` stands in for, and `pyg-lib` behind the neighbor and voxel kernels of torch-geometric."""
+    `optional_import` stands in for, and `pyg-lib` behind the neighbor kernels of torch-geometric."""
     packages: Set[str] = set()
     seen: Set[int] = set()
     stack = list(roots)
@@ -95,7 +93,7 @@ def optional_packages(*roots: Any) -> Set[str]:
                     continue
                 value = inspect.unwrap(value) if hasattr(value, "__wrapped__") else value
                 module = getattr(value, "__module__", None) or ""
-                if module in KERNEL_MODULES:
+                if module == "torch_geometric.nn.pool":  # `fps`, `knn`, `radius`, ...
                     packages.add("pyg-lib")
                 elif isinstance(value, (type, FunctionType)) and module.startswith("torch_pointcloud."):
                     stack.append(value)
@@ -139,6 +137,9 @@ def test_module_extras_name_every_optional_package() -> None:
         steps = transform.transforms if isinstance(transform, Compose) else [transform] if transform else []
         # Without `flash-attn` the attention layers run the dense kernel: `extras` names it from the hparams.
         needed = optional_packages(entry["fn"], *map(type, steps)) - {"flash-attn"}
+        # `voxel_grid` needs `pyg-lib` too, but only one method of `Voxelize` calls it.
+        if any(isinstance(step, Voxelize) and step.method == "grid" for step in steps):
+            needed.add("pyg-lib")
         if not needed <= set(extras(name, module, entry["hparams"])):
             missing[name] = needed - set(extras(name, module, entry["hparams"]))
 
