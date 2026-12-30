@@ -40,9 +40,11 @@ TASK_ORDER: Dict[Task, int] = {
     "classification": 0,
     "semantic-segmentation": 1,
     "part-segmentation": 2,
-    "detection": 3,
-    "registration": 4,
-    "pretraining": 5,
+    "instance-segmentation": 3,
+    "open-vocabulary-segmentation": 4,
+    "detection": 5,
+    "registration": 6,
+    "pretraining": 7,
 }
 
 
@@ -50,6 +52,8 @@ DEFAULT_METRIC: Dict[Task, str] = {
     "classification": "OA",
     "semantic-segmentation": "mIoU",
     "part-segmentation": "mIoU",
+    "instance-segmentation": "mAP",
+    "open-vocabulary-segmentation": "mIoU",
     "detection": "mAP",
     "registration": "RR",
     "pretraining": "",
@@ -57,7 +61,10 @@ DEFAULT_METRIC: Dict[Task, str] = {
 
 
 # Datasets whose benchmark reports another headline metric than the task's.
-DATASET_METRIC: Dict[Tuple[Task, str], str] = {("registration", "modelnet40"): "RRE"}
+DATASET_METRIC: Dict[Tuple[Task, str], str] = {
+    ("instance-segmentation", "for-instance"): "F1",
+    ("registration", "modelnet40"): "RRE",
+}
 
 
 def metric_name(task: Task, dataset: str) -> str:

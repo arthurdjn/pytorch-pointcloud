@@ -10,6 +10,7 @@ from torch.utils.data import Dataset
 from torch_pointcloud.datasets import (
     DALES,
     S3DIS,
+    FORinstance,
     GridNetHD,
     ModelNet40,
     ModelNetNormalResampled,
@@ -93,6 +94,17 @@ def scannet20_dataset(transform: Optional[Callable] = None) -> ScanNet20:
     )
 
 
+def scannet20_superpoint_dataset(transform: Optional[Callable] = None) -> ScanNet20:
+    return ScanNet20(
+        root=DATASETS_DIR,
+        split="val",
+        use_axis_alignment=False,
+        return_superpoint=True,
+        show_progress=False,
+        transform=transform,
+    )
+
+
 def scannet20_blocks_dataset(transform: Optional[Callable] = None) -> ScanNet20:
     # tile_scannet_scene samples points per block with torch RNG; seed so the snapshot stays reproducible.
     torch.manual_seed(0)
@@ -118,6 +130,10 @@ def semantickitti_dataset(transform: Optional[Callable] = None) -> SemanticKITTI
 
 def dales_dataset(transform: Optional[Callable] = None) -> DALES:
     return DALES(root=DATASETS_DIR, train=False, transform=transform)
+
+
+def forinstance_dataset(transform: Optional[Callable] = None) -> FORinstance:
+    return FORinstance(root=DATASETS_DIR, train=False, transform=transform)
 
 
 def nuscenes_lidarseg_dataset(root: Path, transform: Optional[Callable] = None) -> NuScenesMini:
@@ -153,8 +169,10 @@ def dataset_factory(tmp_path: Path) -> Callable[..., Dataset]:
         "s3dis_hdf5": s3dis_hdf5_dataset,
         "scannet20": scannet20_dataset,
         "scannet20_blocks": scannet20_blocks_dataset,
+        "scannet20_superpoint": scannet20_superpoint_dataset,
         "semantickitti": semantickitti_dataset,
         "dales": dales_dataset,
+        "forinstance": forinstance_dataset,
         "nuscenes_lidarseg": partial(nuscenes_lidarseg_dataset, tmp_path),
         "threedmatch": threedmatch_dataset,
         "gridnethd": gridnethd_dataset,

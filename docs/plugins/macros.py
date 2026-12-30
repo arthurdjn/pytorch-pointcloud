@@ -38,6 +38,7 @@ MODEL_LABELS = {
     "cylinder3d": "Cylinder3D",
     "dgcnn": "DGCNN",
     "fcaf3d": "FCAF3D",
+    "forainet": "ForAINet",
     "geotransformer": "GeoTransformer",
     "groupfree3d": "Group-Free 3D",
     "kpconv": "KPConv",
@@ -45,6 +46,7 @@ MODEL_LABELS = {
     "litept": "LitePT",
     "minkunet": "MinkUNet",
     "octformer": "OctFormer",
+    "openscene": "OpenScene",
     "pcp_mae": "PCP-MAE",
     "pct": "PCT",
     "point2vec": "point2vec",
@@ -74,6 +76,7 @@ MODEL_LABELS = {
     "regtr": "RegTR",
     "second": "SECOND",
     "sonata": "Sonata",
+    "spformer": "SPFormer",
     "spformer_unet": "SPFormer-UNet",
     "sphereformer": "SphereFormer",
     "spunet": "SpUNet",
@@ -94,6 +97,16 @@ TASKS: Dict[str, Tuple[str, str, str]] = {
     "classification": ("Classification", "models/classification.md", "M-4.5,0a4.5,4.5 0 1,0 9,0a4.5,4.5 0 1,0 -9,0Z"),
     "part-segmentation": ("Part segmentation", "models/part-segmentation.md", "M-4,-4h8v8h-8Z"),
     "semantic-segmentation": ("Semantic segmentation", "models/segmentation.md", "M0,-5.5L5.2,3.5H-5.2Z"),
+    "instance-segmentation": (
+        "Instance segmentation",
+        "models/instance-segmentation.md",
+        "M0,-5.5L5.2,-1.7L3.2,4.5H-3.2L-5.2,-1.7Z",
+    ),
+    "open-vocabulary-segmentation": (
+        "Open-vocabulary segmentation",
+        "models/open-vocabulary.md",
+        "M-1.5,-5.5h3v4h4v3h-4v4h-3v-4h-4v-3h4Z",
+    ),
     "detection": ("Detection", "models/detection.md", "M0,-5.5L5.5,0L0,5.5L-5.5,0Z"),
     "registration": ("Registration", "models/registration.md", "M-5,-5h4v4h-4ZM1,1h4v4h-4ZM-2.2,-2.2L2.2,2.2"),
     "pretraining": ("Pretraining", "models/features.md", ""),
@@ -111,6 +124,7 @@ DATASET_LABELS = {
     "fractal": "FRACTAL",
     "dales": "DALES",
     "gridnet-hd": "GridNet-HD",
+    "for-instance": "FOR-instance",
     "kitti": "KITTI",
     "nuscenes": "nuScenes",
     "structured3d": "Structured3D",
@@ -269,10 +283,14 @@ def metric_label(task: str, dataset: str) -> str:
         return {"kitti": "mAP (R11)", "nuscenes": "mAP"}.get(dataset, "mAP@0.25")
     if task == "registration" and dataset == "modelnet40":
         return "RRE"
+    if task == "instance-segmentation" and dataset == "for-instance":
+        return "F1"
     labels = {
         "classification": "OA",
         "part-segmentation": "Instance mIoU",
         "semantic-segmentation": "mIoU",
+        "instance-segmentation": "mAP",
+        "open-vocabulary-segmentation": "mIoU",
         "registration": "RR",
     }
     return labels.get(task, "")

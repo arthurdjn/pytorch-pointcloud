@@ -136,12 +136,6 @@ class GroupNorm(nn.GroupNorm):
     alone. The arguments and the parameters are those of the torch layer, the batch index comes as in the PyG
     normalizations, `norm(x, batch, batch_size)`, and the statistics are computed in at least float32.
 
-    Args:
-        num_groups: Number of channel groups $G$; `num_channels` must be a multiple of it.
-        num_channels: Number of channels $C$.
-        eps: Added to the variance for numerical stability.
-        affine: Whether to learn a scale and a shift per channel.
-
     Shape:
         - Input: $(N, C)$ features, an optional $(N,)$ batch index and the optional number of batch elements.
         - Output: $(N, C)$.

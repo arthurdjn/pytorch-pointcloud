@@ -23,15 +23,17 @@ from safetensors.torch import load_file, save_file
 from torch import Tensor
 from torch.utils.data import DataLoader, Dataset
 
-from torch_pointcloud.models import create_model
+from torch_pointcloud.models import create_model, model_info
+from torch_pointcloud.models.forainet import ForAINetInstanceSegmentation
 from torch_pointcloud.models.parta2 import PartA2Detection
 from torch_pointcloud.models.predator import PredatorRegistration
 from torch_pointcloud.models.pv_rcnn import PVRCNNDetection
 from torch_pointcloud.models.regtr import RegTRRegistration
 from torch_pointcloud.models.second import SECONDIoUDetection
 from torch_pointcloud.models.voxel_rcnn import VoxelRCNNDetection
+from torch_pointcloud.ops.mask import instance_to_mask
 from torch_pointcloud.ops.voxelization import dynamic_voxelize, hard_voxelize
-from torch_pointcloud.utils.data import collate, select_inputs
+from torch_pointcloud.utils.data import DataKeys, collate, select_inputs
 from torch_pointcloud.utils.imports import (
     _DWCONV_AVAILABLE,
     _FLASH_ATTN_AVAILABLE,
@@ -164,6 +166,8 @@ PRETRAINED_MODELS: List[Tuple[str, str, str]] = [
     ("octformer-base.scannet200.octree-nn", "semantic-segmentation", "scannet20"),
     ("dgcnn.scannet20.an-tao", "semantic-segmentation", "scannet20_blocks"),
     ("spunet-v1m1.scannet20.pointcept", "semantic-segmentation", "scannet20"),
+    ("openscene-openseg.scannet20.songyou-peng", "open-vocabulary-segmentation", "scannet20"),
+    ("openscene-lseg.scannet20.songyou-peng", "open-vocabulary-segmentation", "scannet20"),
     # Self-supervised pretraining
     ("point-mae-base.pretrain.yatian-pang", "pretraining", "modelnet_resampled"),
     ("point-m2ae-base.pretrain.renrui-zhang", "pretraining", "modelnet_resampled"),
@@ -243,12 +247,12 @@ def _skip_if_deps_missing(model_name: str) -> None:
         pytest.skip("flash_attn is not installed")
     if model_name.startswith("spvcnn") and not _TORCHSPARSE_AVAILABLE:
         pytest.skip("torchsparse is not installed")
-    if model_name.startswith(("spunet", "minkunet", "cylinder3d")) and not _SPCONV_AVAILABLE:
+    if model_name.startswith(("spunet", "minkunet", "cylinder3d", "openscene")) and not _SPCONV_AVAILABLE:
         pytest.skip("spconv is not installed")
     if model_name.startswith("pointgpt") and not _PYG_LIB_AVAILABLE:
         pytest.skip("pyg-lib is not installed")
     if (
-        model_name.startswith(("point-mamba", "spvcnn", "spunet", "minkunet", "volt", "cylinder3d"))
+        model_name.startswith(("point-mamba", "spvcnn", "spunet", "minkunet", "volt", "cylinder3d", "openscene"))
         and not torch.cuda.is_available()
     ):
         pytest.skip(f"{model_name} requires CUDA, none available")
@@ -516,6 +520,56 @@ def test_pretrained_pointrcnn(
 
     reduced = torch.cat([out["rcnn_cls"].reshape(-1), out["boxes"][:, :6].reshape(-1)])
     _check_output(reduced, model_name, force_regen, models_dir)
+
+
+@pytest.mark.pretrained
+@pytest.mark.parametrize("model_name", ["openscene-openseg.nuscenes.songyou-peng"])
+def test_pretrained_openscene_nuscenes(
+    model_name: str,
+    force_regen: bool,
+    models_dir_factory: Callable[..., Path],
+) -> None:
+    """Two synthetic sweeps of 600 points go through the registered transform instead of the `nuscenes_lidarseg`
+    fixture of `PRETRAINED_MODELS`, so the snapshot of 768-d embeddings stays under 4 MB."""
+    _skip_if_deps_missing(model_name)
+    models_dir = models_dir_factory("*.safetensors")
+
+    model, info = create_model(model_name, task="open-vocabulary-segmentation", pretrained=True, return_info=True)
+    model = model.to(DEVICE).eval()
+    # Seed the input *after* `create_model`: building a pretrained model random-inits its parameters
+    # (consuming RNG) before loading weights, so seeding earlier would couple the input to that init.
+    torch.manual_seed(0)
+    transform = info["transform"]
+    assert transform is not None
+    samples = [
+        transform({DataKeys.POS: (torch.rand(600, 3) - 0.5) * torch.tensor([100.0, 100.0, 6.0])}) for _ in range(2)
+    ]
+    data = collate(samples)
+    data = {k: v.to(DEVICE) if hasattr(v, "to") else v for k, v in data.items()}
+
+    with torch.no_grad():
+        output = model(*select_inputs(data, info["input_keys"]))
+
+    _check_output(output, model_name, force_regen, models_dir)
+
+
+@pytest.mark.pretrained
+@pytest.mark.parametrize(
+    "model_name",
+    [
+        "openscene-openseg.scannet20.songyou-peng",
+        "openscene-lseg.scannet20.songyou-peng",
+        "openscene-openseg.nuscenes.songyou-peng",
+    ],
+)
+def test_pretrained_open_vocabulary_text_model_matches_embed_dim(model_name: str) -> None:
+    """The registered text encoder projects prompts into the width of the point embeddings."""
+    transformers = pytest.importorskip("transformers")
+    info = model_info(model_name, task="open-vocabulary-segmentation")
+    weights = info["weights"]
+    assert weights is not None
+    config = transformers.CLIPTextConfig.from_pretrained(weights["text_model"], revision=weights["text_revision"])
+    assert config.projection_dim == info["hparams"]["embed_dim"]
 
 
 @pytest.mark.pretrained
@@ -1124,6 +1178,36 @@ def test_pretrained_parta2(
 
 
 @pytest.mark.pretrained
+def test_pretrained_spformer(
+    dataset_factory: Callable[..., Dataset],
+    force_regen: bool,
+    models_dir_factory: Callable[..., Path],
+) -> None:
+    """SPFormer reads per-point superpoints and the point-to-voxel `inverse` map, so the two scenes are collated with
+    `cat_keys=[DataKeys.INVERSE]` for the point batch. The snapshot is the last layer's class logits, scores and mask
+    logits.
+    """
+    if not _SPCONV_AVAILABLE:
+        pytest.skip("spconv is not installed")
+
+    models_dir = models_dir_factory("*.safetensors")
+    model_name = "spformer.scannet.jiahao-sun"
+    model, info = create_model(model_name, task="instance-segmentation", pretrained=True, return_info=True)
+    model = model.to(DEVICE).eval()
+
+    dataset = dataset_factory("scannet20_superpoint", transform=info["transform"])
+    data = collate([dataset[0], dataset[1]], cat_keys=[DataKeys.INVERSE])
+    data = {k: v.to(DEVICE) if hasattr(v, "to") else v for k, v in data.items()}
+    with torch.no_grad():
+        output = model(*select_inputs(data, info["input_keys"]))
+
+    snapshot = torch.cat(
+        [output["class_logits"].flatten(), output["scores"].flatten(), output["mask_logits"].flatten()]
+    )
+    _check_output(snapshot, model_name, force_regen, models_dir)
+
+
+@pytest.mark.pretrained
 @pytest.mark.parametrize(
     "model_name, scale, num_points",
     [
@@ -1158,6 +1242,44 @@ def test_pretrained_geotransformer_synthetic(
 
     reduced = torch.cat([out["ref_feats_c"].reshape(-1), registration["transform"].reshape(-1)])
     _check_output(reduced, model_name, force_regen, models_dir)
+
+
+@pytest.mark.pretrained
+@pytest.mark.parametrize(
+    "model_name",
+    [
+        pytest.param("forainet.for-instance.prs-eth", id="forainet"),
+        pytest.param("segment-any-tree.for-instance.nibio", id="segment-any-tree"),
+    ],
+)
+def test_pretrained_forainet(
+    model_name: str,
+    dataset_factory: Callable[..., Dataset],
+    force_regen: bool,
+    models_dir_factory: Callable[..., Path],
+) -> None:
+    """The registered transform keeps one random point per voxel, so the generator is seeded before the plot is read.
+    The snapshot is every tenth voxel's semantic logits, offset and embedding, then the scores of the annotated trees.
+    """
+    if not _SPCONV_AVAILABLE:
+        pytest.skip("spconv is not installed")
+
+    models_dir = models_dir_factory("*.safetensors")
+    model, info = create_model(model_name, task="instance-segmentation", pretrained=True, return_info=True)
+    model = model.to(DEVICE).eval()
+    assert isinstance(model, ForAINetInstanceSegmentation)
+
+    torch.manual_seed(0)
+    dataset = dataset_factory("forinstance", transform=info["transform"])
+    data = collate([dataset[0]], batch_from=DataKeys.POS)
+    data = {k: v.to(DEVICE) if hasattr(v, "to") else v for k, v in data.items()}
+    mask_index, trees = instance_to_mask(data[DataKeys.INSTANCE])
+    with torch.no_grad():
+        output = model(*select_inputs(data, info["input_keys"]))
+        scores = model.score(output["features"], output["pos_grid"], mask_index, len(trees))
+
+    snapshot = torch.cat([output["semantic_logits"], output["offset"], output["embedding"]], dim=1)[::10]
+    _check_output(torch.cat([snapshot.flatten(), scores.flatten()]), model_name, force_regen, models_dir)
 
 
 @pytest.mark.pretrained
