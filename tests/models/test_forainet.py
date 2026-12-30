@@ -9,7 +9,12 @@ from torch import Tensor
 
 from torch_pointcloud.models import create_model
 from torch_pointcloud.models._registry import cache_path
-from torch_pointcloud.models.forainet import ForAINetInstanceSegmentation, ForAINetOutput, ForAINetUNet
+from torch_pointcloud.models.forainet import (
+    ForAINetInstanceSegmentation,
+    ForAINetOutput,
+    ForAINetResidualBlock,
+    ForAINetUNet,
+)
 from torch_pointcloud.utils.conversion import convert_to_spconv_tensor
 from torch_pointcloud.utils.imports import _CUDA_AVAILABLE, _PYG_LIB_AVAILABLE, _SPCONV_AVAILABLE
 
@@ -46,6 +51,21 @@ def _voxels() -> Tuple[Tensor, Tensor, Tensor, Tensor]:
     pos = (pos_grid.float() + 0.5) * 0.2
     x = torch.cat([pos, pos[:, 2:]], dim=1)
     return x.cuda(), pos.cuda(), pos_grid.cuda(), batch.cuda()
+
+
+@_REQUIRES_SPCONV
+@_REQUIRES_CUDA
+def test_residual_block_adds_the_projected_input_after_the_activation() -> None:
+    x, _, pos_grid, batch = _voxels()
+    sparse_x = convert_to_spconv_tensor(x, pos_grid, batch)
+    block = ForAINetResidualBlock(4, 6, indice_key="subm").cuda().eval()
+    out = block(sparse_x)
+
+    branch = block.conv1(sparse_x)
+    branch = branch.replace_feature(block.act(block.norm1(branch.features)))
+    branch = block.conv2(branch)
+    expected = block.act(block.norm2(branch.features)) + block.proj(sparse_x).features
+    torch.testing.assert_close(out.features, expected)
 
 
 def test_unet_rejects_unbalanced_strides() -> None:

@@ -540,33 +540,6 @@ class SparseBasicStage(SparseSequential):
         super().__init__(blocks)
 
 
-class SparseResNetBlock(SparseBasicBlock):
-    r"""`SparseBasicBlock` with the second activation before the sum: conv, norm, act, conv, norm, act, add the input.
-
-    Nothing follows the sum, where `SparseBasicBlock` activates it; `SparseResidualBlock` normalizes and activates
-    before each convolution instead, and `SubMConv3dResidualBlock` has a single convolution.
-
-    Args:
-        in_channels: Number of input channels.
-        out_channels: Number of output channels.
-        kernel_size: Kernel size of the two convolutions.
-        bias: Whether the two convolutions carry a bias.
-        indice_key: spconv index key shared by the submanifold convolutions.
-        act: Activation passed to `create_act`.
-        act_kwargs: Extra keyword arguments for the activation.
-        norm: Normalization passed to `create_norm`.
-        norm_kwargs: Extra keyword arguments for the normalization.
-        stride: Stride of the first convolution and the skip projection.
-    """
-
-    def forward(self, x: "spconv.SparseConvTensor") -> "spconv.SparseConvTensor":
-        out = self.conv1(x)
-        out = out.replace_feature(self.act(self.norm1(out.features)))
-        out = self.conv2(out)
-        out = out.replace_feature(self.act(self.norm2(out.features)))
-        return out.replace_feature(out.features + self.proj(x).features)
-
-
 class SubMConv3dResidualBlock(SparseModule):
     r"""Residual block with a single $3\times3\times3$ submanifold convolution: conv, norm, add the input, act.
 

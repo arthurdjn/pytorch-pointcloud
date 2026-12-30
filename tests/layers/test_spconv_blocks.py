@@ -8,7 +8,6 @@ from torch_pointcloud.layers.spconv_blocks import (
     SparseBasicBlock,
     SparseBasicStage,
     SparseConvBlock,
-    SparseResNetBlock,
     StridedSparseConv3d,
     StridedSparseConvTranspose3d,
     SubMConv3d,
@@ -352,18 +351,3 @@ def test_strided_sparse_conv_transpose3d_matches_a_dense_transposed_convolution(
     expected = dense[0, :, index[:, 1], index[:, 2], index[:, 3]].T
     assert torch.equal(out.indices, fine.indices)
     torch.testing.assert_close(out.features, expected, atol=1e-5, rtol=1e-5)
-
-
-@CUDA
-def test_sparse_resnet_block_adds_the_projected_input_after_the_activation() -> None:
-    x = _sparse_grid(8, 4)
-    block = SparseResNetBlock(4, 6, indice_key="subm").cuda().eval()
-    out = block(x)
-
-    branch = block.conv1(x)
-    branch = branch.replace_feature(block.act(block.norm1(branch.features)))
-    branch = block.conv2(branch)
-    expected = block.act(block.norm2(branch.features)) + block.proj(x).features
-    torch.testing.assert_close(out.features, expected)
-    assert set(block.state_dict()) >= {"conv1.weight", "conv2.weight", "proj.0.weight", "proj.1.module.weight"}
-    assert not any(p.numel() for p in SparseResNetBlock(4, 4).proj.parameters())

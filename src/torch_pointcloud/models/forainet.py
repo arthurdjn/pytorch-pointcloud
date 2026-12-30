@@ -15,7 +15,7 @@ from torch_geometric.utils import scatter
 
 import torch_pointcloud.transforms as T
 from torch_pointcloud.datasets.forinstance import FORINSTANCE_LEARNING_MAP, FORINSTANCE_TREE_LEARNING_MAP
-from torch_pointcloud.layers import SparseResNetBlock, StridedSparseConv3d, StridedSparseConvTranspose3d
+from torch_pointcloud.layers import SparseBasicBlock, StridedSparseConv3d, StridedSparseConvTranspose3d
 from torch_pointcloud.layers.act import create_act
 from torch_pointcloud.layers.norms import create_norm
 from torch_pointcloud.models._base import InstanceSegmentationModel
@@ -55,13 +55,24 @@ class ForAINetOutput(TypedDict):
     batch: Tensor
 
 
+class ForAINetResidualBlock(SparseBasicBlock):
+    """`SparseBasicBlock` with the last activation before the sum instead of after it."""
+
+    def forward(self, x: "SparseConvTensor") -> "SparseConvTensor":
+        out = self.conv1(x)
+        out = out.replace_feature(self.act(self.norm1(out.features)))
+        out = self.conv2(out)
+        out = out.replace_feature(self.act(self.norm2(out.features)))
+        return out.replace_feature(out.features + self.proj(x).features)
+
+
 # inspired by: https://github.com/SmartForest-no/SegmentAnyTree/blob/a3561ed8447bbb7938f059ba65a3e9c97d6e2ee9/torch_points3d/modules/MinkowskiEngine/api_modules.py#L235
 class ForAINetEncoderBlock(nn.Module):
     r"""One level of the ForAINet sparse U-Net encoder: a convolution, then residual blocks.
 
     The $3^3$ convolution is a submanifold one at stride 1, where it sets the width to `out_channels`, and a
     `StridedSparseConv3d` onto the parent voxels at stride 2, where it keeps `in_channels`; normalization and
-    activation follow it, then `num_blocks` `SparseResNetBlock`s reach `out_channels`.
+    activation follow it, then `num_blocks` `ForAINetResidualBlock`s reach `out_channels`.
 
     Args:
         in_channels: Number of input channels.
@@ -98,7 +109,7 @@ class ForAINetEncoderBlock(nn.Module):
         self.act = create_act(act, **(act_kwargs or {})) or nn.Identity()
         self.blocks = spconv.SparseSequential(
             *[
-                SparseResNetBlock(
+                ForAINetResidualBlock(
                     width if i == 0 else out_channels,
                     out_channels,
                     indice_key=indice_key,
@@ -159,7 +170,7 @@ class ForAINetDecoderBlock(nn.Module):
         self.act = create_act(act, **(act_kwargs or {})) or nn.Identity()
         self.blocks = spconv.SparseSequential(
             *[
-                SparseResNetBlock(
+                ForAINetResidualBlock(
                     width if i == 0 else out_channels,
                     out_channels,
                     indice_key=indice_key,
