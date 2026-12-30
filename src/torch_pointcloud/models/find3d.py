@@ -32,9 +32,10 @@ class Find3DOpenVocabularySegmentation(OpenVocabularySegmentationModel):
     A `PointTransformerV3Encoder` and `PointTransformerV3Decoder` give per-point features, and an MLP projects them
     onto the embedding space of a text encoder. `forward` returns unit vectors, so their product with unit text
     embeddings is the cosine similarity that labels a point with the part query it matches best, such as
-    `"leg of a chair"`, for any part of any object. The released weights were trained on Objaverse objects labelled by
-    a 2D data engine and read color and normal per point. Each registered checkpoint names its text encoder, the
-    revision of that encoder and its prompt template in `weights["text_model"]`, `weights["text_revision"]` and
+    `"leg of a chair"`, for any part of any object; with `num_classes` a linear classifier replaces the projection and
+    `forward` returns plain logits. The released weights were trained on Objaverse objects labelled by a 2D data engine
+    and read color and normal per point. Each registered checkpoint names its text encoder, the revision of that
+    encoder and its prompt template in `weights["text_model"]`, `weights["text_revision"]` and
     `weights["prompt_template"]`.
 
     Note:
@@ -43,7 +44,9 @@ class Find3DOpenVocabularySegmentation(OpenVocabularySegmentationModel):
 
     Args:
         in_channels: Number of input feature channels.
-        embed_dim: Width of the text space the embeddings live in.
+        embed_dim: Width of the text space the embeddings live in; unused once `num_classes` is given.
+        num_classes: Number of output classes of a linear classifier replacing the projection; `0` drops the head,
+            and `None` keeps the projection.
         head_channels: Hidden widths of the MLP projecting the decoder features onto the text space.
         head_act: Activation between the layers of the projection MLP.
         serialization_orders: Serialization orders of the attention.
@@ -73,7 +76,8 @@ class Find3DOpenVocabularySegmentation(OpenVocabularySegmentationModel):
 
     Shape:
         - `x`: $(N, C_\text{in})$, `pos_grid`: $(N, 3)$ integer voxel coordinates, `batch`: $(N,)$.
-        - Output: $(N, \text{embed\_dim})$, every row of unit length.
+        - Output: $(N, \text{embed\_dim})$, every row of unit length; $(N, \text{num\_classes})$ logits when
+          `num_classes` is given, $(N, \text{num\_features})$ features when it is `0`.
 
     Example:
         ```python
@@ -85,6 +89,10 @@ class Find3DOpenVocabularySegmentation(OpenVocabularySegmentationModel):
         pos_grid = torch.randint(0, 256, (1024, 3)).cuda()
         batch = torch.zeros(1024, dtype=torch.long).cuda()
         embeddings = model(x, pos_grid, batch)  # (1024, 768)
+
+        # Fixed classes: a new linear classifier on the same features
+        model.reset_classifier(13)
+        logits = model.cuda()(x, pos_grid, batch)  # (1024, 13)
         ```
     """
 
@@ -93,6 +101,7 @@ class Find3DOpenVocabularySegmentation(OpenVocabularySegmentationModel):
         in_channels: int,
         embed_dim: int,
         *,
+        num_classes: Optional[int] = None,
         head_channels: Sequence[int] = (),
         head_act: Union[str, Callable, None] = "relu",
         serialization_orders: Sequence[SerializationOrder] = ("hilbert", "hilbert-trans"),
@@ -120,7 +129,7 @@ class Find3DOpenVocabularySegmentation(OpenVocabularySegmentationModel):
         norm: Union[str, Callable] = "batch_norm",
         norm_kwargs: Optional[Dict[str, Any]] = None,
     ) -> None:
-        super().__init__(in_channels=in_channels, embed_dim=embed_dim)
+        super().__init__(in_channels=in_channels, embed_dim=embed_dim, num_classes=num_classes)
         self.head_channels = tuple(head_channels)
         self.head_act = head_act
         self.serialization_orders = serialization_orders
@@ -206,11 +215,19 @@ class Find3DOpenVocabularySegmentation(OpenVocabularySegmentationModel):
 
     @property
     def num_features(self) -> int:
-        r"""Channel count $C$ of the per-point decoder features entering the projection."""
+        r"""Channel count $C$ of the per-point decoder features entering the head."""
         return self.decoder.out_channels
 
     def configure_head(self) -> nn.Module:
-        return MLP([self.num_features, *self.head_channels, self.embed_dim], act=self.head_act, norm=None)
+        if self.num_classes is None:
+            return MLP([self.num_features, *self.head_channels, self.embed_dim], act=self.head_act, norm=None)
+        if self.num_classes == 0:
+            return nn.Identity()
+        return nn.Linear(self.num_features, self.num_classes)
+
+    def reset_classifier(self, num_classes: int) -> None:
+        self.num_classes = num_classes
+        self.head = self.configure_head()
 
     @overload
     def forward_features(
@@ -252,9 +269,8 @@ class Find3DOpenVocabularySegmentation(OpenVocabularySegmentationModel):
         if pre_logits:
             return x
 
-        embeddings = self.head(x)
-        embeddings = F.normalize(embeddings, dim=1)
-        return embeddings
+        out = self.head(x)
+        return F.normalize(out, dim=1) if self.num_classes is None else out
 
     def forward(self, x: OptTensor, pos_grid: Tensor, batch: Tensor) -> Tensor:
         r"""Embed every point of a packed batch of objects into the text space.
@@ -266,7 +282,8 @@ class Find3DOpenVocabularySegmentation(OpenVocabularySegmentationModel):
             batch: Batch index $(N,)$.
 
         Returns:
-            Unit-length per-point embeddings $(N, \text{embed\_dim})$.
+            Unit-length per-point embeddings $(N, \text{embed\_dim})$, or per-point logits
+            $(N, \text{num\_classes})$ when `num_classes` is given.
         """
         x, _, _, intermediates = self.forward_features(x, pos_grid, batch, return_intermediates=True)
         x, _, _ = self.forward_decoder(x, intermediates)

@@ -31,9 +31,10 @@ class RegionPLCOpenVocabularySegmentation(OpenVocabularySegmentationModel):
     Voxelized points run through the SoftGroup-style U-Net of `SPFormerUNetEncoder` and `SPFormerUNetDecoder`, and
     an MLP adapter projects the full-resolution features onto the embedding space of a text encoder. `forward`
     returns unit vectors, so their product with unit text embeddings is the cosine similarity that labels a voxel
-    with the nearest prompt, for any vocabulary. The released annotation-free weights read color and centered
-    position per voxel. Each registered checkpoint names its text encoder, the revision of that encoder and its prompt
-    template in `weights["text_model"]`, `weights["text_revision"]` and `weights["prompt_template"]`.
+    with the nearest prompt, for any vocabulary; with `num_classes` a linear classifier replaces the projection and
+    `forward` returns plain logits. The released annotation-free weights read color and centered position per voxel.
+    Each registered checkpoint names its text encoder, the revision of that encoder and its prompt template in
+    `weights["text_model"]`, `weights["text_revision"]` and `weights["prompt_template"]`.
 
     Note:
         Run the model on a GPU: the sparse convolutions use the default algorithm of `spconv`, which is CUDA-only.
@@ -41,7 +42,9 @@ class RegionPLCOpenVocabularySegmentation(OpenVocabularySegmentationModel):
     Args:
         in_channels: Number of input feature channels. `x=None` feeds the grid coordinates, which needs
             `in_channels=3`.
-        embed_dim: Width of the text space the embeddings live in.
+        embed_dim: Width of the text space the embeddings live in; unused once `num_classes` is given.
+        num_classes: Number of output classes of a linear classifier replacing the projection; `0` drops the head,
+            and `None` keeps the projection.
         channels: Per-level channel widths of the U-Net, deepest level last.
         depths: Number of residual blocks per level; an `int` is broadcast to every level.
         head_channels: Hidden widths of the MLP adapter projecting the decoder features onto the text space.
@@ -56,7 +59,8 @@ class RegionPLCOpenVocabularySegmentation(OpenVocabularySegmentationModel):
 
     Shape:
         - `x`: $(N, C_\text{in})$, `pos_grid`: $(N, 3)$ integer voxel coordinates, `batch`: $(N,)$.
-        - Output: $(N, \text{embed\_dim})$, every row of unit length.
+        - Output: $(N, \text{embed\_dim})$, every row of unit length; $(N, \text{num\_classes})$ logits when
+          `num_classes` is given, $(N, \text{num\_features})$ features when it is `0`.
 
     Example:
         ```python
@@ -68,6 +72,10 @@ class RegionPLCOpenVocabularySegmentation(OpenVocabularySegmentationModel):
         pos_grid = torch.randint(0, 256, (1024, 3)).cuda()
         batch = torch.zeros(1024, dtype=torch.long).cuda()
         embeddings = model(x, pos_grid, batch)  # (1024, 512)
+
+        # Fixed classes: a new linear classifier on the same features
+        model.reset_classifier(13)
+        logits = model.cuda()(x, pos_grid, batch)  # (1024, 13)
         ```
     """
 
@@ -76,6 +84,7 @@ class RegionPLCOpenVocabularySegmentation(OpenVocabularySegmentationModel):
         in_channels: int,
         embed_dim: int,
         *,
+        num_classes: Optional[int] = None,
         channels: Sequence[int] = (32, 64, 96, 128, 160),
         depths: Union[int, Sequence[int]] = 2,
         head_channels: Sequence[int] = (),
@@ -87,7 +96,7 @@ class RegionPLCOpenVocabularySegmentation(OpenVocabularySegmentationModel):
         norm: Union[str, Callable, None] = "batch_norm",
         norm_kwargs: Optional[Dict[str, Any]] = None,
     ) -> None:
-        super().__init__(in_channels=in_channels, embed_dim=embed_dim)
+        super().__init__(in_channels=in_channels, embed_dim=embed_dim, num_classes=num_classes)
         self.channels = ensure_tuple(channels)
         self.depths = ensure_tuple_size(depths, size=len(self.channels), extra_msg="`depths` must match `channels`.")
         self.head_channels = tuple(head_channels)
@@ -130,18 +139,26 @@ class RegionPLCOpenVocabularySegmentation(OpenVocabularySegmentationModel):
 
     @property
     def num_features(self) -> int:
-        r"""Channel count $C$ of the full-resolution decoder features entering the adapter."""
+        r"""Channel count $C$ of the full-resolution decoder features entering the head."""
         return self.channels[0]
 
     def configure_head(self) -> nn.Module:
-        return MLP(
-            [self.num_features, *self.head_channels, self.embed_dim],
-            act=self.act,
-            act_kwargs=self.act_kwargs,
-            norm=self.norm,
-            norm_kwargs=self.norm_kwargs,
-            plain_last=self.head_plain_last,
-        )
+        if self.num_classes is None:
+            return MLP(
+                [self.num_features, *self.head_channels, self.embed_dim],
+                act=self.act,
+                act_kwargs=self.act_kwargs,
+                norm=self.norm,
+                norm_kwargs=self.norm_kwargs,
+                plain_last=self.head_plain_last,
+            )
+        if self.num_classes == 0:
+            return nn.Identity()
+        return nn.Linear(self.num_features, self.num_classes)
+
+    def reset_classifier(self, num_classes: int) -> None:
+        self.num_classes = num_classes
+        self.head = self.configure_head()
 
     @overload
     def forward_features(
@@ -179,9 +196,8 @@ class RegionPLCOpenVocabularySegmentation(OpenVocabularySegmentationModel):
         if pre_logits:
             return x.features
 
-        embeddings = self.head(x.features)
-        embeddings = F.normalize(embeddings, dim=1)
-        return embeddings
+        out = self.head(x.features)
+        return F.normalize(out, dim=1) if self.num_classes is None else out
 
     def forward(self, x: OptTensor, pos_grid: Tensor, batch: Tensor) -> Tensor:
         r"""Embed every voxel of a packed batch of scenes into the text space.
@@ -193,7 +209,8 @@ class RegionPLCOpenVocabularySegmentation(OpenVocabularySegmentationModel):
             batch: Batch index $(N,)$.
 
         Returns:
-            Unit-length per-voxel embeddings $(N, \text{embed\_dim})$.
+            Unit-length per-voxel embeddings $(N, \text{embed\_dim})$, or per-voxel logits
+            $(N, \text{num\_classes})$ when `num_classes` is given.
         """
         sparse_x, skips = self.forward_features(x, pos_grid, batch, return_intermediates=True)
         sparse_x = self.forward_decoder(sparse_x, skips)

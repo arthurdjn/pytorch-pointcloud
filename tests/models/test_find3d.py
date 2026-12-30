@@ -1,8 +1,8 @@
-from typing import Dict
+from typing import Dict, Optional, Tuple
 
 import pytest
 import torch
-from torch import Tensor
+from torch import Tensor, nn
 from torch_geometric.nn import MLP
 
 from torch_pointcloud.models import model_info
@@ -79,6 +79,58 @@ def test_find3d_forward_features_decoder_head(model: Find3DOpenVocabularySegment
     assert torch.equal(pre_logits, features)
     assert features.shape == (x.shape[0], model.num_features)
     assert torch.allclose(embeddings, torch.nn.functional.normalize(model.head(features), dim=1))
+
+
+@_REQUIRES_CUDA
+@_REQUIRES_SPCONV
+def test_find3d_num_classes_returns_plain_logits(
+    model: Find3DOpenVocabularySegmentation, data: Dict[str, Tensor]
+) -> None:
+    model.reset_classifier(5)
+    model.cuda().eval()
+    with torch.no_grad():
+        logits = model(data["x"].cuda(), data["pos_grid"].cuda(), data["batch"].cuda())
+    assert isinstance(model.head, nn.Linear)
+    assert model.head.bias is not None
+    assert logits.shape == (data["x"].shape[0], 5)
+    assert not torch.allclose(logits.norm(dim=1), torch.ones(logits.shape[0], device="cuda"), atol=1e-2)
+
+
+@_REQUIRES_CUDA
+@_REQUIRES_SPCONV
+def test_find3d_headless_forward_returns_the_pre_logits(
+    model: Find3DOpenVocabularySegmentation, data: Dict[str, Tensor]
+) -> None:
+    model.cuda().eval()
+    x, pos_grid, batch = data["x"].cuda(), data["pos_grid"].cuda(), data["batch"].cuda()
+    with torch.no_grad():
+        encoded, _, _, intermediates = model.forward_features(x, pos_grid, batch, return_intermediates=True)
+        decoded, _, _ = model.forward_decoder(encoded, intermediates)
+        pre_logits = model.forward_head(decoded, pre_logits=True)
+        model.reset_classifier(0)
+        features = model(x, pos_grid, batch)
+    assert isinstance(model.head, nn.Identity)
+    assert torch.equal(model.forward_head(decoded), pre_logits)
+    assert features.shape == (x.shape[0], model.num_features)
+
+
+@_REQUIRES_SPCONV
+@pytest.mark.parametrize(
+    "num_classes,head_shapes",
+    [
+        pytest.param(None, {"head.lins.0.weight": (16, 64), "head.lins.1.weight": (32, 16)}, id="projection"),
+        pytest.param(5, {"head.weight": (5, 64)}, id="classifier"),
+        pytest.param(0, {}, id="headless"),
+    ],
+)
+def test_find3d_num_classes_selects_the_head(
+    num_classes: Optional[int], head_shapes: Dict[str, Tuple[int, int]]
+) -> None:
+    model = Find3DOpenVocabularySegmentation(
+        in_channels=6, embed_dim=32, num_classes=num_classes, head_channels=(16,), use_flash_attn=False
+    )
+    weights = {key: tuple(value.shape) for key, value in model.head.state_dict(prefix="head.").items()}
+    assert {key: shape for key, shape in weights.items() if key.endswith("weight")} == head_shapes
 
 
 @_REQUIRES_SPCONV

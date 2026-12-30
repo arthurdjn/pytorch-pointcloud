@@ -1,4 +1,4 @@
-from typing import Callable, Dict
+from typing import Callable, Dict, Optional, Tuple
 
 import pytest
 import torch
@@ -85,6 +85,56 @@ def test_regionplc_forward_features_decoder_head(
     assert torch.equal(features, sparse_x.features)
     assert features.shape == (x.shape[0], model.num_features)
     assert torch.allclose(embeddings, torch.nn.functional.normalize(model.head(features), dim=1))
+
+
+@_REQUIRES_SPCONV
+def test_regionplc_num_classes_returns_plain_logits(
+    data: Dict[str, Tensor], spconv_to_device: Callable[[nn.Module, str], None]
+) -> None:
+    model = _model(head_plain_last=False).eval()
+    spconv_to_device(model, "cpu")
+    model.reset_classifier(5)
+    logits = model(data["x"], data["pos_grid"], data["batch"])
+    assert isinstance(model.head, nn.Linear)
+    assert model.head.bias is not None
+    assert logits.shape == (data["x"].shape[0], 5)
+    assert not torch.allclose(logits.norm(dim=1), torch.ones(logits.shape[0]), atol=1e-2)
+
+
+@_REQUIRES_SPCONV
+def test_regionplc_headless_forward_returns_the_pre_logits(
+    data: Dict[str, Tensor], spconv_to_device: Callable[[nn.Module, str], None]
+) -> None:
+    model = _model(head_plain_last=False).eval()
+    spconv_to_device(model, "cpu")
+    sparse_x, skips = model.forward_features(data["x"], data["pos_grid"], data["batch"], return_intermediates=True)
+    sparse_x = model.forward_decoder(sparse_x, skips)
+    pre_logits = model.forward_head(sparse_x, pre_logits=True)
+    model.reset_classifier(0)
+    assert isinstance(model.head, nn.Identity)
+    # One decoder output for both: two multithreaded CPU forwards of spconv differ.
+    assert torch.equal(model.forward_head(sparse_x), pre_logits)
+    features = model(data["x"], data["pos_grid"], data["batch"])
+    assert features.shape == (data["x"].shape[0], model.num_features)
+
+
+@_REQUIRES_SPCONV
+@pytest.mark.parametrize(
+    "num_classes,head_shapes",
+    [
+        pytest.param(None, {"head.lins.0.weight": (16, 32), "head.lins.1.weight": (24, 16)}, id="projection"),
+        pytest.param(5, {"head.weight": (5, 32)}, id="classifier"),
+        pytest.param(0, {}, id="headless"),
+    ],
+)
+def test_regionplc_num_classes_selects_the_head(
+    num_classes: Optional[int], head_shapes: Dict[str, Tuple[int, int]]
+) -> None:
+    model = RegionPLCOpenVocabularySegmentation(
+        in_channels=6, embed_dim=24, num_classes=num_classes, head_channels=(16,), norm=None
+    )
+    assert {key: tuple(value.shape) for key, value in model.state_dict().items() if key in head_shapes} == head_shapes
+    assert any(key.startswith("head.") for key in model.state_dict()) is bool(head_shapes)
 
 
 @_REQUIRES_PYG_LIB
