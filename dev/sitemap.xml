@@ -25,6 +25,9 @@
         <loc>https://pytorch-pointcloud.org/latest/models/part-segmentation/</loc>
       </url>
       <url>
+        <loc>https://pytorch-pointcloud.org/latest/models/instance-segmentation/</loc>
+      </url>
+      <url>
         <loc>https://pytorch-pointcloud.org/latest/models/detection/</loc>
       </url>
       <url>
@@ -244,6 +247,9 @@
         <loc>https://pytorch-pointcloud.org/latest/api/layers/linear_blocks/</loc>
       </url>
       <url>
+        <loc>https://pytorch-pointcloud.org/latest/api/layers/masked_query_decoder_layer/</loc>
+      </url>
+      <url>
         <loc>https://pytorch-pointcloud.org/latest/api/layers/norms/</loc>
       </url>
       <url>
@@ -394,6 +400,9 @@
         <loc>https://pytorch-pointcloud.org/latest/api/losses/lovasz/</loc>
       </url>
       <url>
+        <loc>https://pytorch-pointcloud.org/latest/api/losses/mask/</loc>
+      </url>
+      <url>
         <loc>https://pytorch-pointcloud.org/latest/api/losses/matching/</loc>
       </url>
       <url>
@@ -401,6 +410,9 @@
       </url>
       <url>
         <loc>https://pytorch-pointcloud.org/latest/api/losses/roi_head/</loc>
+      </url>
+      <url>
+        <loc>https://pytorch-pointcloud.org/latest/api/losses/spformer/</loc>
       </url>
       <url>
         <loc>https://pytorch-pointcloud.org/latest/api/losses/sum/</loc>
@@ -574,6 +586,9 @@
         <loc>https://pytorch-pointcloud.org/latest/api/models/sonata/</loc>
       </url>
       <url>
+        <loc>https://pytorch-pointcloud.org/latest/api/models/spformer/</loc>
+      </url>
+      <url>
         <loc>https://pytorch-pointcloud.org/latest/api/models/spformer_unet/</loc>
       </url>
       <url>
@@ -650,6 +665,9 @@
       </url>
       <url>
         <loc>https://pytorch-pointcloud.org/latest/api/ops/serialization/</loc>
+      </url>
+      <url>
+        <loc>https://pytorch-pointcloud.org/latest/api/ops/superpoint/</loc>
       </url>
       <url>
         <loc>https://pytorch-pointcloud.org/latest/api/ops/voxelization/</loc>
