@@ -1201,7 +1201,7 @@ def test_pretrained_softgroup(
         pretrained=True,
         return_info=True,
         cluster_radius=0.2,
-        min_cluster_size=[1, 1, 4, 13, 3, 9, 4, 4, 6, 12, 2, 4, 5, 11, 4, 5, 3, 1, 4, 3],
+        min_cluster_size=[1, 1, 4, 13, 3, 9, 4, 4, 7, 12, 2, 4, 5, 11, 4, 5, 3, 1, 4, 3],
     )
     model = model.to(DEVICE).eval()
 
