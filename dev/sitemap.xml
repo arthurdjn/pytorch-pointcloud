@@ -100,6 +100,9 @@
         <loc>https://pytorch-pointcloud.org/latest/api/datasets/dales/</loc>
       </url>
       <url>
+        <loc>https://pytorch-pointcloud.org/latest/api/datasets/forinstance/</loc>
+      </url>
+      <url>
         <loc>https://pytorch-pointcloud.org/latest/api/datasets/fractal/</loc>
       </url>
       <url>
@@ -164,6 +167,9 @@
       </url>
       <url>
         <loc>https://pytorch-pointcloud.org/latest/api/inferers/</loc>
+      </url>
+      <url>
+        <loc>https://pytorch-pointcloud.org/latest/api/inferers/cylinder/</loc>
       </url>
       <url>
         <loc>https://pytorch-pointcloud.org/latest/api/inferers/inferer/</loc>
@@ -484,6 +490,9 @@
         <loc>https://pytorch-pointcloud.org/latest/api/models/fcaf3d/</loc>
       </url>
       <url>
+        <loc>https://pytorch-pointcloud.org/latest/api/models/forainet/</loc>
+      </url>
+      <url>
         <loc>https://pytorch-pointcloud.org/latest/api/models/geotransformer/</loc>
       </url>
       <url>
@@ -647,6 +656,9 @@
       </url>
       <url>
         <loc>https://pytorch-pointcloud.org/latest/api/ops/hilbert/</loc>
+      </url>
+      <url>
+        <loc>https://pytorch-pointcloud.org/latest/api/ops/mask/</loc>
       </url>
       <url>
         <loc>https://pytorch-pointcloud.org/latest/api/ops/masking/</loc>
