@@ -8,6 +8,11 @@ All notable changes to this project are documented in this file. The format is b
 
 - Renamed the segmentation inferers to `*SegmentationInferer` (`SlidingWindowInferer` to `SlidingWindowSegmentationInferer`, ...) and their functions to `*_segmentation_inference`; the former names still work with a `FutureWarning` and will be removed in a future release.
 - Added `TTADetectionInferer` and `utils.data.decollate`; `LitDetectionModel` runs its `inferer` on test batches.
+- Added the `instance-segmentation` task with SPFormer (`spformer.scannet.jiahao-sun`), its loss and its ScanNet benchmark and train scripts.
+- Added `ops.superpoint`, the dice and mask score losses, `mask_matching_cost`, the `MaskedQueryDecoderLayer` layer and the `RandomLinearJitter` transform.
+- Changed `instance_matches` to take a model's `decode` output (sparse masks, optional `ignore_mask`) and a `batch` to score a packed batch, and to count the points without an instance as void; the dense-mask call, by position, is deprecated and will be removed in a future release.
+- Added a `sigma` option to `RandomColorShift` for normal per-channel offsets.
+- Changed the `select_inputs` error for a missing `batch_<key>` input to name the `cat_keys` to collate with.
 - Fixed the docs on the detector inputs, the models that need `spconv` or a CUDA device, the ignore index of the checkpoints and the keys and terms of use of the datasets.
 - Fixed the registered transforms of `centerpoint-pillar02.nuscenes.mmdet3d`, `pointpillars-multihead.nuscenes.openpcdet` and `second-multihead.nuscenes.openpcdet`: they shuffle the points before voxelizing instead of feeding the sweeps in time order (NDS 58.85 to 59.82, 57.07 to 58.26 and 61.90 to 62.32).
 - Fixed the reference scores of `centerpoint-voxel0075.nuscenes.mmdet3d` (56.54 mAP) and `centerpoint-pillar02.nuscenes.mmdet3d` (48.70 mAP) in the model tables.

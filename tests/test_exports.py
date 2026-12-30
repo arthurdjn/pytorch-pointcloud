@@ -44,6 +44,7 @@ OPS_MODULES = [
     "registration",
     "roi",
     "serialization",
+    "superpoint",
     "voxelization",
 ]
 
