@@ -308,7 +308,8 @@ def _outlier_pair(num_points: int, outlier_ratio: float, seed: int) -> Tuple[Ten
 @pytest.mark.skipif(not _PYG_LIB_AVAILABLE, reason="pyg-lib is not installed")
 def test_ransac_registration_recovers_the_transform_among_outliers() -> None:
     src, ref, correspondences, transform = _outlier_pair(300, 0.6, seed=0)
-    estimate = ransac_registration(src, ref, correspondences, 0.02, generator=torch.Generator().manual_seed(0))
+    generator = torch.Generator().manual_seed(0)
+    estimate = ransac_registration(src, ref, correspondences, 0.02, 5000, 100, generator=generator)
     assert estimate.shape == (1, 4, 4)
     assert torch.allclose(estimate[0], transform, atol=1e-4)
 
@@ -322,6 +323,8 @@ def test_ransac_registration_batches_pairs() -> None:
         torch.cat([ref_a, ref_b]),
         torch.cat([corr_a, corr_b + 200], dim=1),
         0.02,
+        max_iterations=5000,
+        max_validations=100,
         batch=torch.cat([torch.zeros(200, dtype=torch.long), torch.ones(150, dtype=torch.long)]),
         ref_batch=torch.cat([torch.zeros(200, dtype=torch.long), torch.ones(150, dtype=torch.long)]),
         generator=torch.Generator().manual_seed(0),
@@ -333,8 +336,8 @@ def test_ransac_registration_batches_pairs() -> None:
 @pytest.mark.skipif(not _PYG_LIB_AVAILABLE, reason="pyg-lib is not installed")
 def test_ransac_registration_is_reproducible_with_a_generator() -> None:
     src, ref, correspondences, _ = _outlier_pair(100, 0.8, seed=3)
-    first = ransac_registration(src, ref, correspondences, 0.02, generator=torch.Generator().manual_seed(7))
-    second = ransac_registration(src, ref, correspondences, 0.02, generator=torch.Generator().manual_seed(7))
+    first = ransac_registration(src, ref, correspondences, 0.02, 5000, 100, generator=torch.Generator().manual_seed(7))
+    second = ransac_registration(src, ref, correspondences, 0.02, 5000, 100, generator=torch.Generator().manual_seed(7))
     assert torch.equal(first, second)
 
 
@@ -343,20 +346,22 @@ def test_ransac_registration_rejects_inconsistent_edges() -> None:
     """Correspondences that all scale the cloud by two never pass the edge length check: the identity is returned."""
     src = torch.rand(50, 3)
     correspondences = torch.arange(50).repeat(2, 1)
-    estimate = ransac_registration(src, 2.0 * src, correspondences, 0.01, max_iterations=200)
+    estimate = ransac_registration(src, 2.0 * src, correspondences, 0.01, 200, 100)
     assert torch.equal(estimate, torch.eye(4).unsqueeze(0))
 
 
 def test_ransac_registration_without_correspondences_is_identity() -> None:
     estimate = ransac_registration(
-        torch.rand(10, 3), torch.rand(10, 3), torch.zeros(2, 0, dtype=torch.long), 0.05, batch_size=2
+        torch.rand(10, 3), torch.rand(10, 3), torch.zeros(2, 0, dtype=torch.long), 0.05, 100, 10, batch_size=2
     )
     assert torch.equal(estimate, torch.eye(4).repeat(2, 1, 1))
 
 
 def test_ransac_registration_rejects_small_samples() -> None:
     with pytest.raises(ValueError, match="sample_size"):
-        ransac_registration(torch.rand(10, 3), torch.rand(10, 3), torch.arange(10).repeat(2, 1), 0.05, sample_size=2)
+        ransac_registration(
+            torch.rand(10, 3), torch.rand(10, 3), torch.arange(10).repeat(2, 1), 0.05, 100, 10, sample_size=2
+        )
 
 
 @pytest.mark.skipif(not _PYG_LIB_AVAILABLE, reason="pyg-lib is not installed")
@@ -371,6 +376,7 @@ def test_ransac_registration_takes_a_cpu_generator_on_cuda() -> None:
             correspondences.to(device),
             0.05,
             max_iterations=100,
+            max_validations=10,
             generator=torch.Generator().manual_seed(0),
         ).cpu()
         for device in ("cpu", "cuda")

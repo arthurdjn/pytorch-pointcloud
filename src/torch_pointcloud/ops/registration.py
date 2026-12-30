@@ -229,9 +229,9 @@ def ransac_registration(
     ref_points: Tensor,
     correspondences: Tensor,
     distance_threshold: float,
+    max_iterations: int,
+    max_validations: int,
     sample_size: int = 3,
-    max_iterations: int = 50000,
-    max_validations: int = 1000,
     edge_length_ratio: float = 0.9,
     batch: OptTensor = None,
     ref_batch: OptTensor = None,
@@ -256,9 +256,9 @@ def ransac_registration(
         correspondences: Putative `[source, reference]` correspondences, indices into `src_points` and
             `ref_points` of the same pair, shape $(2, C)$.
         distance_threshold: Residual under which a point is an inlier of a transform.
-        sample_size: Number of correspondences of a hypothesis, at least 3.
         max_iterations: Number of hypotheses drawn for every pair.
         max_validations: Number of validated hypotheses of a pair that are scored.
+        sample_size: Number of correspondences of a hypothesis, at least 3.
         edge_length_ratio: Minimum ratio between the lengths of an edge in the two clouds.
         batch: Pair of every source point, shape $(N,)$, sorted; `None` for a single pair.
         ref_batch: Pair of every reference point, shape $(M,)$, sorted; `None` for a single pair.
@@ -283,7 +283,7 @@ def ransac_registration(
 
         src = torch.rand(50, 3)
         correspondences = torch.arange(50).repeat(2, 1)
-        transform = ransac_registration(src, src + 0.5, correspondences, 0.05, max_iterations=100)
+        transform = ransac_registration(src, src + 0.5, correspondences, 0.05, max_iterations=100, max_validations=10)
         print(transform[0, :3, 3])  # close to (0.5, 0.5, 0.5)
         ```
     """
