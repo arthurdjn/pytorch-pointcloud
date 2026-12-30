@@ -29,6 +29,7 @@ MODEL_TABLES = {
     "models/part-segmentation.ipynb": "part-segmentation",
     "models/instance-segmentation.ipynb": "instance-segmentation",
     "models/detection.ipynb": "detection",
+    "models/registration.ipynb": "registration",
     "models/features.ipynb": "pretraining",
 }
 

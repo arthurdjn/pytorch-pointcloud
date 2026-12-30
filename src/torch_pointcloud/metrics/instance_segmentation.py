@@ -346,6 +346,9 @@ def instance_average_precision(
     over the IoU thresholds: the default sweep $0.5, 0.55, \ldots, 0.9$ is the benchmark's headline AP,
     `iou_threshold=0.5` and `0.25` its AP50 and AP25. A class is scored when it has ground truth.
 
+    An instance consumes the first listed of its overlapping predictions. Below an IoU of $0.5$ the others can match
+    another instance, so AP25 depends on the order of the predictions within a scene, as in the ScanNet benchmark.
+
     Args:
         matches: The `instance_matches` records of the evaluated scenes or batches.
         iou_threshold: IoU a match must exceed, or a sequence of them to average the AP over.
