@@ -1,5 +1,5 @@
-"""Tensor operations on packed point clouds: neighbor search, voxelization, geometry, boxes, RoIs, sparse masks,
-superpoints, registration and serialization."""
+"""Tensor operations on packed point clouds: neighbor search, voxelization, geometry, boxes, RoIs, masks, superpoints,
+registration and serialization."""
 
 from . import (
     anchors,
