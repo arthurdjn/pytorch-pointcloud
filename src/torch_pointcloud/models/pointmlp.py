@@ -910,9 +910,10 @@ def pointmlp_elite_seg(**hparams: Any) -> PointMLPSegmentation:
     return PointMLPSegmentation(**hparams)
 
 
-# The ModelNet40 weights are the `pointMLP-demo` and `pointMLPElite-demo` checkpoints of ma-xu/pointMLP-pytorch
-# (d2b8dba), trained with one standard deviation over the whole batch like the ScanObjectNN ones below.
-# The prediction for a shape depends on the other shapes of its batch; classified one at a time they score lower.
+# The ModelNet40 weights (`pointMLP-demo` and `pointMLPElite-demo` of ma-xu/pointMLP-pytorch, d2b8dba) were trained with
+# one standard deviation over the whole batch, a bug the authors fixed later (abc9176). `std_mode="batch"` keeps it to
+# match the weights, so a prediction depends on the other shapes of its batch, and shapes classified one at a time score
+# lower. A new model should use `std_mode="graph"`.
 @register_model(
     "pointmlp-base.modelnet40.xu-ma",
     task="classification",
@@ -969,9 +970,10 @@ def pointmlp_elite_modelnet40_clf(**hparams: Any) -> PointMLPClassification:
     return PointMLPClassification(**hparams)
 
 
-# The ScanObjectNN weights are the `model31C-demo1` checkpoints of ma-xu/pointMLP-pytorch (d2b8dba), trained with one
-# standard deviation over the whole batch; their README accuracy holds on shuffled test batches of 32, while the
-# per-sample std of the later releases scores about 9 points lower with these weights.
+# The ScanObjectNN weights (`model31C-demo1` of ma-xu/pointMLP-pytorch, d2b8dba) were trained with one standard
+# deviation over the whole batch, a bug the authors fixed later (abc9176). `std_mode="batch"` keeps it to match the
+# weights: they are scored on shuffled test batches of 32 and lose about 9 points with one standard deviation per shape.
+# A new model should use `std_mode="graph"`.
 @register_model(
     "pointmlp-base.scanobjectnn-hardest.xu-ma",
     task="classification",
