@@ -1291,13 +1291,7 @@ def pointnext_sm_scanobjectnn_clf(**hparams: Any) -> PointNeXtClassification:
     transform=T.Compose(
         [
             T.CopyItems(keys=DataKeys.POS, dst_keys=DataKeys.ORIGIN_POS),
-            T.FarthestPointSample(
-                pos_key=DataKeys.POS,
-                keys=[DataKeys.NORMAL],
-                num_samples=1024,
-                random_start=False,
-                dst_index_key=DataKeys.INDEX,
-            ),
+            T.Slice(keys=[DataKeys.POS, DataKeys.NORMAL], stop=1024, dst_index_key=DataKeys.INDEX),
         ]
     ),
     hparams=dict(
