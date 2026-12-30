@@ -83,7 +83,7 @@ MODULE_EXTRAS: Dict[str, Tuple[str, ...]] = {
     "pvcnn2": ("pyg-lib",),
     "randlanet": ("pyg-lib",),
     "recon": ("pyg-lib",),
-    "regionplc": ("spconv", "transformers"),
+    "regionplc": ("spconv", "pyg-lib", "transformers"),
     "regtr": ("pyg-lib",),
     "second": ("spconv",),
     "softgroup": ("spconv", "pyg-lib"),
@@ -397,6 +397,7 @@ DATASETS: Dict[str, Dict[str, str]] = {
     "s3dis-area5": {"title": "S3DIS (Area 5)", "tag": "s3dis", "bibkey": "armeni2016s3dis"},
     "s3dis-area6": {"title": "S3DIS (Area 6)", "tag": "s3dis", "bibkey": "armeni2016s3dis"},
     "scannet": {"title": "ScanNet", "tag": "scannet", "bibkey": "dai2017scannet"},
+    "scannet17": {"title": "ScanNet (17 classes)", "tag": "scannet", "bibkey": "dai2017scannet"},
     "scannet20": {"title": "ScanNet (20 classes)", "tag": "scannet", "bibkey": "dai2017scannet"},
     "scannet200": {"title": "ScanNet200", "tag": "scannet200", "bibkey": "dai2017scannet"},
     "scanobjectnn": {"title": "ScanObjectNN", "tag": "scanobjectnn", "bibkey": "uy2019scanobjectnn"},
@@ -533,9 +534,10 @@ FORWARD_KEYS: Dict[str, str] = {"voxels": "voxel", "batch_voxel": "batch_pos_vox
 FEATURE_KEYS = ("x", "ref_x")
 # Extras that install from PyPI, whatever the torch and CUDA build.
 PYPI_EXTRAS = {"transformers"}
-# The vocabulary an open-vocabulary card asks for, by the dataset the checkpoint was distilled on.
+# The vocabulary an open-vocabulary card asks for, by the dataset of the checkpoint.
 PROMPTS: Dict[str, Tuple[str, str, str]] = {
     "nuscenes": ("car", "road", "tree"),
+    "scannet17": ("chair", "table", "wall"),
     "scannet20": ("chair", "table", "wall"),
 }
 CUDA_ONLY_MODULES = {
@@ -581,6 +583,10 @@ CHECKPOINT_NOTES: Dict[str, str] = {
         "axis-aligned extent of the oriented box and keeps its heading. These scores do not compare with detectors "
         "scored against the oriented boxes themselves."
     ),
+    "regionplc-sparseunet16.scannet20.cvmi-lab": "Scored on ScanNet over 17 classes, without wall, floor and other furniture: these scores do not compare with 20-class ones.",
+    "regionplc-sparseunet16-openscene.scannet20.cvmi-lab": "Scored on ScanNet over 17 classes, without wall, floor and other furniture: these scores do not compare with 20-class ones.",
+    "regionplc-sparseunet32.scannet20.cvmi-lab": "Scored on ScanNet over 17 classes, without wall, floor and other furniture: these scores do not compare with 20-class ones.",
+    "regionplc-sparseunet32-openscene.scannet20.cvmi-lab": "Scored on ScanNet over 17 classes, without wall, floor and other furniture: these scores do not compare with 20-class ones.",
     "volt-s-joint.scannet20.kadir-yilmaz": "Trained jointly on ScanNet, ScanNet200, ScanNet++ and ARKitScenes, with one classifier per label set; this checkpoint keeps the ScanNet (20 classes) classifier. ScanNet++ and ARKitScenes come with their own non-commercial terms.",
     "volt-s-joint.scannet200.kadir-yilmaz": "Trained jointly on ScanNet, ScanNet200, ScanNet++ and ARKitScenes, with one classifier per label set; this checkpoint keeps the ScanNet200 classifier. ScanNet++ and ARKitScenes come with their own non-commercial terms.",
     "volt-b-joint.scannet20.kadir-yilmaz": "Trained jointly on ScanNet, ScanNet200, ScanNet++ and ARKitScenes, with one classifier per label set; this checkpoint keeps the ScanNet (20 classes) classifier. ScanNet++ and ARKitScenes come with their own non-commercial terms.",
