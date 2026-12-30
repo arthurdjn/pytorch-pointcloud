@@ -25,13 +25,20 @@ from torch_pointcloud.utils.types import PathLike, ValueCollection
 from ._base import (
     ClassificationModel,
     DetectionModel,
+    InstanceSegmentationModel,
     PartSegmentationModel,
     RegistrationModel,
     SemanticSegmentationModel,
 )
 
 Task = Literal[
-    "pretraining", "classification", "semantic-segmentation", "part-segmentation", "detection", "registration"
+    "pretraining",
+    "classification",
+    "semantic-segmentation",
+    "part-segmentation",
+    "instance-segmentation",
+    "detection",
+    "registration",
 ]
 
 _INSTALLATION_URL = "https://pytorch-pointcloud.org/latest/installation/"
@@ -111,6 +118,7 @@ _REGISTERED_MODELS: Dict[Task, Dict[str, ModelDict]] = {
     "classification": {},
     "semantic-segmentation": {},
     "part-segmentation": {},
+    "instance-segmentation": {},
     "detection": {},
     "registration": {},
 }
@@ -174,6 +182,18 @@ def register_model(
     transform: Optional[Transform] = None,
     input_keys: Sequence[str] = ("x", "pos", "batch"),
     weights: Union[str, WeightsDict, None] = None,
+    task: Literal["instance-segmentation"],
+) -> Callable[[Callable[..., InstanceSegmentationModel]], Callable[..., InstanceSegmentationModel]]: ...
+
+
+@overload
+def register_model(
+    name: str,
+    *,
+    hparams: Optional[Dict[str, Any]] = None,
+    transform: Optional[Transform] = None,
+    input_keys: Sequence[str] = ("x", "pos", "batch"),
+    weights: Union[str, WeightsDict, None] = None,
     task: Literal["detection"],
 ) -> Callable[[Callable[..., DetectionModel]], Callable[..., DetectionModel]]: ...
 
@@ -209,7 +229,7 @@ def register_model(
         name: Registry name, `<arch>[-<size>][.<dataset>[.<author>]]` (e.g.
             `pointnext-sm.scanobjectnn-hardest.openpoints`).
         task: Registry the model belongs to (`pretraining`, `classification`, `semantic-segmentation`,
-            `part-segmentation`, `detection` or `registration`).
+            `part-segmentation`, `instance-segmentation`, `detection` or `registration`).
         hparams: Default keyword arguments the entry point is called with; `create_model` kwargs override them.
         transform: Evaluation transform reproducing the preprocessing the weights were trained with.
         input_keys: Batch keys `forward` takes positionally, in order; a dotted key reads an attribute (e.g.
@@ -673,6 +693,30 @@ def create_model(
 @overload
 def create_model(
     name: str,
+    task: Literal["instance-segmentation"],
+    *,
+    pretrained: bool = False,
+    checkpoint_path: Optional[PathLike] = None,
+    return_info: Literal[True],
+    **kwargs: Any,
+) -> Tuple[InstanceSegmentationModel, ModelInfoDict]: ...
+
+
+@overload
+def create_model(
+    name: str,
+    task: Literal["instance-segmentation"],
+    *,
+    pretrained: bool = False,
+    checkpoint_path: Optional[PathLike] = None,
+    return_info: Literal[False] = False,
+    **kwargs: Any,
+) -> InstanceSegmentationModel: ...
+
+
+@overload
+def create_model(
+    name: str,
     task: Literal["detection"],
     *,
     pretrained: bool = False,
@@ -773,7 +817,8 @@ def create_model(
     Args:
         name: Registered model name (see `list_models`).
         task: Registry the model belongs to (`pretraining`, `classification`, `semantic-segmentation`,
-            `part-segmentation`, `detection` or `registration`). Optional when `name` is registered under a single task.
+            `part-segmentation`, `instance-segmentation`, `detection` or `registration`). Optional when `name` is
+            registered under a single task.
         pretrained: Load the registered pretrained weights, warning when their license is non-commercial. Mutually
             exclusive with `checkpoint_path`.
         checkpoint_path: Local checkpoint to load instead of the registered weights. Supports `torch.save`
