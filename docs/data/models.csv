@@ -55,17 +55,17 @@ pointgpt-s.scanobjectnn-hardest.guangyan-chen,pointgpt,classification,scanobject
 pointgpt-s.scanobjectnn-objbg.guangyan-chen,pointgpt,classification,scanobjectnn-objbg,true,MIT,29.20,OA,91.6,91.57,OA 91.57 · mAcc 89.98
 pointgpt-s.scanobjectnn-objonly.guangyan-chen,pointgpt,classification,scanobjectnn-objonly,true,MIT,29.20,OA,90.0,90.71,OA 90.71 · mAcc 89.57
 pointmlp-base,pointmlp,classification,,false,,,OA,,,
-pointmlp-base.modelnet40.xu-ma,pointmlp,classification,modelnet40,true,Apache-2.0,13.24,OA,94.1,93.88,OA 93.88 · mAcc 90.51
+pointmlp-base.modelnet40.xu-ma,pointmlp,classification,modelnet40,true,Apache-2.0,13.24,OA,94.1,94.17,OA 94.17 · mAcc 91.30
 pointmlp-base.scanobjectnn-hardest.xu-ma,pointmlp,classification,scanobjectnn-hardest,true,Apache-2.0,13.23,OA,86.1,85.81,OA 85.81 · mAcc 84.29
 pointmlp-elite,pointmlp,classification,,false,,,OA,,,
-pointmlp-elite.modelnet40.xu-ma,pointmlp,classification,modelnet40,true,Apache-2.0,0.72,OA,93.6,92.79,OA 92.79 · mAcc 89.36
+pointmlp-elite.modelnet40.xu-ma,pointmlp,classification,modelnet40,true,Apache-2.0,0.72,OA,93.6,93.31,OA 93.31 · mAcc 90.29
 pointmlp-elite.scanobjectnn-hardest.xu-ma,pointmlp,classification,scanobjectnn-hardest,true,Apache-2.0,0.71,OA,84.1,84.18,OA 84.18 · mAcc 81.77
 pointnet.modelnet40,pointnet,classification,modelnet40,false,,3.47,OA,,,
 pointnet.modelnet40.jiawei-ren,pointnet,classification,modelnet40,true,Apache-2.0,3.47,OA,90.7,90.68,OA 90.68 · mAcc 86.54
 pointnet.scanobjectnn-hardest.openpoints,pointnet,classification,scanobjectnn-hardest,true,MIT,3.47,OA,75.2,75.16,OA 75.16 · mAcc 71.44
 pointnet2-msg.modelnet40.xu-yan,pointnet2,classification,modelnet40,true,MIT,1.75,OA,92.8,92.67,OA 92.67 · mAcc 90.60
 pointnet2-ssg.modelnet40.xu-yan,pointnet2,classification,modelnet40,true,MIT,1.48,OA,92.0,92.30,OA 92.30 · mAcc 88.23
-pointnet2.modelnet40.openpoints,pointnet2,classification,modelnet40,true,MIT,1.48,OA,93.0,91.90,OA 91.90 · mAcc 88.88
+pointnet2.modelnet40.openpoints,pointnet2,classification,modelnet40,true,MIT,1.48,OA,93.0,92.87,OA 92.87 · mAcc 89.83
 pointnet2.scanobjectnn-hardest.openpoints,pointnet2,classification,scanobjectnn-hardest,true,MIT,1.47,OA,86.2,86.16,OA 86.16 · mAcc 84.36
 pointnext-base,pointnext,classification,,false,,,OA,,,
 pointnext-lg,pointnext,classification,,false,,,OA,,,
