@@ -50,6 +50,13 @@ def test_mask_nms_visits_equal_scores_by_increasing_index() -> None:
     assert mask_nms(apart.nonzero().t(), torch.full((64,), 0.5), iou_threshold=0.5).tolist() == list(range(64))
 
 
+def test_mask_nms_with_labels_suppresses_within_a_class() -> None:
+    mask_index = torch.ones(3, 4, dtype=torch.bool).nonzero().t()
+    scores, labels = torch.tensor([0.7, 0.9, 0.8]), torch.tensor([2, 5, 2])
+    assert mask_nms(mask_index, scores, iou_threshold=0.5).tolist() == [1]
+    assert mask_nms(mask_index, scores, iou_threshold=0.5, labels=labels).tolist() == [1, 2]
+
+
 def test_mask_nms_without_masks() -> None:
     assert mask_nms(torch.zeros(2, 0, dtype=torch.long), torch.zeros(0), iou_threshold=0.5).tolist() == []
 

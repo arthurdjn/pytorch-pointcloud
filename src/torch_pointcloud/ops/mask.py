@@ -11,6 +11,8 @@ from typing import Tuple
 import torch
 from torch import Tensor
 
+from torch_pointcloud.utils.types import OptTensor
+
 
 def mask_iou(mask_index: Tensor, num_masks: int) -> Tensor:
     r"""Intersection over union of every pair of sparse masks.
@@ -60,7 +62,7 @@ def mask_iou(mask_index: Tensor, num_masks: int) -> Tensor:
     return intersection / union.clamp(min=1)
 
 
-def mask_nms(mask_index: Tensor, scores: Tensor, iou_threshold: float) -> Tensor:
+def mask_nms(mask_index: Tensor, scores: Tensor, iou_threshold: float, *, labels: OptTensor = None) -> Tensor:
     r"""Greedy non-maximum suppression of sparse masks.
 
     Masks are visited by decreasing score, equal scores by increasing index; each kept mask removes the remaining
@@ -72,6 +74,7 @@ def mask_nms(mask_index: Tensor, scores: Tensor, iou_threshold: float) -> Tensor
         mask_index: Mask and row index of every covered row, shape $(2, M)$, each pair once.
         scores: Confidence of every mask, shape $(K,)$.
         iou_threshold: IoU above which the lower-scoring mask is removed.
+        labels: Optional per-mask class, shape $(K,)$; when given, only same-class masks suppress each other.
 
     Returns:
         The indices of the kept masks, highest score first, shape $(L,)$ long.
@@ -95,7 +98,10 @@ def mask_nms(mask_index: Tensor, scores: Tensor, iou_threshold: float) -> Tensor
         return torch.empty(0, dtype=torch.long, device=scores.device)
 
     order = torch.argsort(scores, descending=True, stable=True).cpu()
-    overlap = (mask_iou(mask_index, scores.numel()) > iou_threshold).cpu()
+    overlap = mask_iou(mask_index, scores.numel()) > iou_threshold
+    if labels is not None:
+        overlap &= labels.unsqueeze(1) == labels.unsqueeze(0)
+    overlap = overlap.cpu()
     suppressed = torch.zeros(scores.numel(), dtype=torch.bool)
     keep = []
     for i in order.tolist():
