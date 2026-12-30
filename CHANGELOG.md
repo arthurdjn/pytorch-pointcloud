@@ -11,7 +11,7 @@ All notable changes to this project are documented in this file. The format is b
 - Added the `down_channels` option of `SparseUNetEncoder`.
 - Added `Find3DOpenVocabularySegmentation` (MIT) with the `find3d.objaverse.ziqi-ma` pretrained weights, and its Objaverse part segmentation benchmark.
 - Added `RegionPLCOpenVocabularySegmentation` (Apache-2.0) with four annotation-free ScanNet checkpoints, `regionplc-sparseunet{16,32}[-openscene].scannet20.cvmi-lab`, and their benchmark.
-- Added the `ObjaverseGeneral` dataset, the `Rotate` transform and `utils.io.load_pcd`.
+- Added the `ObjaverseGeneral` dataset and `utils.io.load_pcd`.
 - Renamed the segmentation inferers to `*SegmentationInferer` (`SlidingWindowInferer` to `SlidingWindowSegmentationInferer`, ...) and their functions to `*_segmentation_inference`; the former names still work with a `FutureWarning` and will be removed in a future release.
 - Added `TTADetectionInferer` and `utils.data.decollate`; `LitDetectionModel` runs its `inferer` on test batches.
 - Added the `instance-segmentation` task with SPFormer (`spformer.scannet.jiahao-sun`), its loss and its ScanNet benchmark and train scripts.
@@ -25,6 +25,10 @@ All notable changes to this project are documented in this file. The format is b
 - Added ForAINet with the `forainet.for-instance.prs-eth` and `segment-any-tree.for-instance.nibio` checkpoints, the `FORinstance` dataset and their benchmark.
 - Added `CylinderInstanceSegmentationInferer`, `ops.cluster.region_grow`, `ops.cluster.mean_shift` and `ops.mask`.
 - Added the instance precision, recall, F1 and coverage metrics.
+- Added SGIFormer (`SGIFormerInstanceSegmentation`) with the authors' ScanNet and ScanNet200 checkpoints `sgiformer-small.scannet.lei-yao`, `sgiformer-large.scannet.lei-yao` and `sgiformer-small.scannet200.lei-yao`, loaded from their Hugging Face repository, and its ScanNet / ScanNet200 benchmark script.
+- Added SoftGroup (`SoftGroupInstanceSegmentation`) with the authors' ScanNet checkpoint `softgroup.scannet.thang-vu` and its ScanNet benchmark script.
+- Added `ops.mask.matrix_nms` and the `Rotate` transform, and a stemless `SPFormerUNetEncoder(stem_kernel_size=None)`.
+- Moved `PositionEmbeddingFourier` from `models.threedetr` to `layers`; the former class still works with a `FutureWarning` and will be removed in a future release.
 - Fixed the registered Point Transformer V3, Sonata, Concerto, Utonia and LitePT models failing without `ocnn` installed.
 - Fixed `pointmlp-base.modelnet40.xu-ma` and `pointmlp-elite.modelnet40.xu-ma` running the per-sample standard deviation: they use one over the whole batch, as trained (OA 93.88 to 94.17 and 92.79 to 93.31). The PointMLP ModelNet40 training script keeps the per-sample one.
 - Fixed the PointMLP ScanObjectNN training script using one standard deviation over the whole batch: it uses one per shape, as the authors' later code does.

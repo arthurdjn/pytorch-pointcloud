@@ -75,6 +75,8 @@ MODEL_LABELS = {
     "recon": "ReCon",
     "regionplc": "RegionPLC",
     "second": "SECOND",
+    "sgiformer": "SGIFormer",
+    "softgroup": "SoftGroup",
     "sonata": "Sonata",
     "spformer": "SPFormer",
     "spformer_unet": "SPFormer-UNet",

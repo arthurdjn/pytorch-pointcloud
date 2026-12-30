@@ -98,8 +98,12 @@ $RUN examples/pvcnn/part_segmentation_shapenetpart_benchmark.py --root "$ROOT" -
 $RUN examples/pointnet2/part_segmentation_shapenetpart_benchmark.py --root "$ROOT" --model pointnet2-ssg.shapenetpart.mit-han-lab
 $RUN examples/pointnet2/part_segmentation_shapenetpart_benchmark.py --root "$ROOT" --model pointnet2-msg.shapenetpart.mit-han-lab
 
-# Indoor instance segmentation (ScanNet)
+# Indoor instance segmentation (ScanNet, ScanNet200)
 $RUN examples/spformer/instance_segmentation_scannet_benchmark.py --root "$ROOT" --model spformer.scannet.jiahao-sun
+$RUN examples/sgiformer/instance_segmentation_scannet_benchmark.py --root "$ROOT" --model sgiformer-small.scannet.lei-yao
+$RUN examples/sgiformer/instance_segmentation_scannet_benchmark.py --root "$ROOT" --model sgiformer-large.scannet.lei-yao
+$RUN examples/sgiformer/instance_segmentation_scannet_benchmark.py --root "$ROOT" --dataset scannet200 --model sgiformer-small.scannet200.lei-yao
+$RUN examples/softgroup/instance_segmentation_scannet_benchmark.py --root "$ROOT" --model softgroup.scannet.thang-vu
 
 # Forest instance segmentation (FOR-instance)
 $RUN examples/forainet/instance_segmentation_forinstance_benchmark.py --root "$ROOT" --model segment-any-tree.for-instance.nibio

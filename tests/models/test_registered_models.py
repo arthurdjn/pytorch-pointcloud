@@ -353,6 +353,10 @@ DETECTION_MODELS = [
 INSTANCE_SEGMENTATION_MODELS = [
     "forainet.for-instance.prs-eth",
     "segment-any-tree.for-instance.nibio",
+    "sgiformer-large.scannet.lei-yao",
+    "sgiformer-small.scannet.lei-yao",
+    "sgiformer-small.scannet200.lei-yao",
+    "softgroup.scannet.thang-vu",
     "spformer.scannet.jiahao-sun",
 ]
 REGISTRATION_MODELS = [
@@ -398,6 +402,8 @@ def _skip_if_model_deps_missing(model_name: str) -> None:
             (
                 "spunet",
                 "spformer",
+                "sgiformer",
+                "softgroup",
                 "minkunet",
                 "cylinder3d",
                 "openscene",
