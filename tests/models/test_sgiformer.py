@@ -1,14 +1,17 @@
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple, Type
 
 import pytest
 import torch
+import torch.nn as nn
 from torch import Tensor
+from torch_geometric.nn import BatchNorm, LayerNorm
 
 from torch_pointcloud.models import model_info
 from torch_pointcloud.models.sgiformer import (
     SGIFormerInstanceSegmentation,
     SGIFormerOutput,
     SGIFormerQueryDecoder,
+    SGIFormerSourceLayer,
     checkpoint_filter_fn,
 )
 from torch_pointcloud.utils.data import DataKeys, collate, select_inputs
@@ -33,6 +36,11 @@ def _decoder() -> SGIFormerQueryDecoder:
         num_heads=2,
         mlp_dim=32,
     ).eval()
+
+
+def _source_layer() -> SGIFormerSourceLayer:
+    torch.manual_seed(0)
+    return SGIFormerSourceLayer(16, num_heads=2).eval()
 
 
 def _model(**kwargs: Any) -> SGIFormerInstanceSegmentation:
@@ -100,6 +108,53 @@ def _inputs(scenes: List[Dict[str, Tensor]]) -> List[Tensor]:
     data = collate(scenes, batch_from=DataKeys.POS_GRID, cat_keys=[DataKeys.INVERSE])
     input_keys = model_info("sgiformer-small.scannet.lei-yao", task="instance-segmentation")["input_keys"]
     return [value.cuda() for value in select_inputs(data, input_keys)]
+
+
+def test_source_layer_scenes_of_different_sizes_are_independent() -> None:
+    layer = _source_layer()
+    sources = [torch.randn(7, 16), torch.randn(3, 16)]
+    pos = [torch.randn(7, 16), torch.randn(3, 16)]
+    queries = torch.randn(2, 5, 16)
+
+    with torch.no_grad():
+        together = layer(sources, pos, queries)
+        alone = layer(sources[1:], pos[1:], queries[1:])
+
+    assert [source.shape for source in together] == [(7, 16), (3, 16)]
+    torch.testing.assert_close(together[1], alone[0])
+
+
+def test_source_layer_rejects_a_scene_without_sources() -> None:
+    layer = _source_layer()
+    with pytest.raises(ValueError, match="shorter"):
+        layer([torch.randn(7, 16)], [torch.randn(7, 16)], torch.randn(2, 5, 16))
+
+
+def test_source_layer_matches_the_two_attention_residuals() -> None:
+    layer = _source_layer()
+    source, pos, queries = torch.randn(6, 16), torch.randn(6, 16), torch.randn(1, 4, 16)
+
+    with torch.no_grad():
+        out = layer([source], [pos], queries)[0]
+        target = (source + pos)[None]
+        attended = layer.norm0(layer.cross_attn(target, queries, queries)[0][0] + source)
+        target = (attended + pos)[None]
+        expected = layer.norm1(layer.self_attn(target, target, attended[None])[0][0] + attended)
+
+    torch.testing.assert_close(out, expected)
+
+
+def test_source_layer_reads_the_positions_and_the_queries() -> None:
+    layer = _source_layer()
+    source, pos, queries = torch.randn(6, 16), torch.randn(6, 16), torch.randn(1, 4, 16)
+
+    with torch.no_grad():
+        out = layer([source], [pos], queries)[0]
+        moved = layer([source], [pos + 1.0], queries)[0]
+        requeried = layer([source], [pos], queries + 1.0)[0]
+
+    assert not torch.allclose(out, moved)
+    assert not torch.allclose(out, requeried)
 
 
 def test_query_decoder_predicts_after_every_layer() -> None:
@@ -350,6 +405,26 @@ def test_reset_classifier_rebuilds_the_class_heads_only() -> None:
     assert voxel_class_logits.shape == (12, 8)
     with pytest.raises(ValueError, match="at least one class"):
         model.reset_classifier(0)
+
+
+@_REQUIRES_SPCONV
+@pytest.mark.parametrize(
+    "norm,head_norm_kwargs,expected",
+    [
+        pytest.param("batch_norm", {"eps": 1e-3}, BatchNorm, id="batch-norm"),
+        pytest.param("layer_norm", None, LayerNorm, id="layer-norm"),
+        pytest.param(None, None, nn.Identity, id="none"),
+    ],
+)
+def test_norm_reaches_the_voxel_heads(
+    norm: Optional[str], head_norm_kwargs: Optional[Dict[str, Any]], expected: Type[nn.Module]
+) -> None:
+    model = _model(norm=norm, head_norm_kwargs=head_norm_kwargs)
+    model.reset_classifier(5)
+    layers = [model.head.get_submodule(f"{name}.norms.0") for name in ("voxel_class_head", "voxel_offset_head")]
+    assert [type(layer) for layer in layers] == [expected, expected]
+    if norm == "batch_norm":
+        assert [layer.get_submodule("module").eps for layer in layers] == [1e-3, 1e-3]
 
 
 @_REQUIRES_SPCONV

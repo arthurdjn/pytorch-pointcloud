@@ -13,7 +13,8 @@ from torch_geometric.utils import scatter
 
 import torch_pointcloud.transforms as T
 from torch_pointcloud.datasets.scannet import SCANNET20_CLASSES, SCANNET200_CLASSES
-from torch_pointcloud.layers import MaskedQueryDecoderLayer, PositionEmbeddingFourier, SourceRefinementLayer
+from torch_pointcloud.layers import MaskedQueryDecoderLayer, PositionEmbeddingFourier
+from torch_pointcloud.layers.norms import create_norm
 from torch_pointcloud.models._base import InstanceSegmentationModel
 from torch_pointcloud.models._registry import WeightsDict, register_model
 from torch_pointcloud.models.spformer_unet import SPFormerUNetDecoder, SPFormerUNetEncoder
@@ -60,6 +61,57 @@ class SGIFormerOutput(SGIFormerPrediction):
     aux_outputs: List[SGIFormerPrediction]
 
 
+class SGIFormerSourceLayer(nn.Module):
+    r"""SGIFormer source layer: the sources of each scene attend to its queries, then to each other.
+
+    The counterpart of `MaskedQueryDecoderLayer` for decoders that update their sources (e.g. superpoint features)
+    between two query updates. Both attentions are post-normalized residuals; the position embedding of the sources is
+    added to the attention queries, and to the self-attention keys.
+
+    Args:
+        embed_dim: Source and query embedding dimension.
+        num_heads: Number of attention heads.
+        dropout: Dropout probability of the attention weights and of every residual.
+
+    Shape:
+        - Input: the sources $(S_b, D)$ and their position embeddings $(S_b, D)$ of each scene, and the queries
+          $(B, Q, D)$.
+        - Output: the refined sources $(S_b, D)$ of each scene.
+
+    Example:
+        ```pycon
+        >>> import torch
+        >>> from torch_pointcloud.models.sgiformer import SGIFormerSourceLayer
+        >>> layer = SGIFormerSourceLayer(16, num_heads=2)
+        >>> sources = [torch.randn(7, 16), torch.randn(4, 16)]
+        >>> pos = [torch.randn(7, 16), torch.randn(4, 16)]
+        >>> [source.shape for source in layer(sources, pos, torch.randn(2, 5, 16))]
+        [torch.Size([7, 16]), torch.Size([4, 16])]
+
+        ```
+    """
+
+    def __init__(self, embed_dim: int, num_heads: int, dropout: float = 0.0) -> None:
+        super().__init__()
+        self.cross_attn = nn.MultiheadAttention(embed_dim, num_heads, dropout=dropout, batch_first=True)
+        self.norm0 = nn.LayerNorm(embed_dim)
+        self.self_attn = nn.MultiheadAttention(embed_dim, num_heads, dropout=dropout, batch_first=True)
+        self.norm1 = nn.LayerNorm(embed_dim)
+        self.dropout = nn.Dropout(dropout)
+
+    def forward(self, sources: Sequence[Tensor], pos: Sequence[Tensor], queries: Tensor) -> List[Tensor]:
+        refined = []
+        for query, source, pos_embed in zip(queries, sources, pos, strict=True):
+            target = (source + pos_embed)[None]
+            out = self.cross_attn(target, query[None], query[None], need_weights=False)[0]
+            source = self.norm0(self.dropout(out[0]) + source)
+
+            target = (source + pos_embed)[None]
+            out = self.self_attn(target, target, source[None], need_weights=False)[0]
+            refined.append(self.norm1(self.dropout(out[0]) + source))
+        return refined
+
+
 class SGIFormerQueryDecoder(nn.Module):
     r"""SGIFormer query decoder: voxel-sampled and learned queries refined against superpoints that are refined too.
 
@@ -69,7 +121,7 @@ class SGIFormerQueryDecoder(nn.Module):
     are the mean of the shifted voxel positions of their points, embedded with Fourier features normalized to the
     scene's extent. Every layer refines the queries with a `MaskedQueryDecoderLayer` whose sources are the
     superpoint features plus their position embedding, then refines the superpoint features against the new
-    queries with a `SourceRefinementLayer`. The queries before the first layer and after every layer predict
+    queries with a `SGIFormerSourceLayer`. The queries before the first layer and after every layer predict
     class logits and mask logits, the dot product of the normalized query with mask embeddings projected once from
     the initial superpoint features. Each layer's cross-attention is restricted to the superpoints the previous
     prediction's mask covers (sigmoid $\geq 0.5$), or to all of them when it covers none.
@@ -86,7 +138,8 @@ class SGIFormerQueryDecoder(nn.Module):
         mlp_dim: Hidden width of the feed-forward blocks.
         dropout: Dropout probability.
         act: Activation of the feed-forward blocks.
-        norm_kwargs: Extra keyword arguments of the batch norms of the voxel heads (e.g. `eps`, `momentum`).
+        norm: Normalization of the voxel heads, passed to `create_norm`.
+        norm_kwargs: Extra keyword arguments for the normalization of the voxel heads (e.g. `eps`, `momentum`).
 
     Shape:
         - Input: voxel features $(V, C)$, positions $(V, 3)$ and scene index $(V,)$, superpoint features $(S, C)$, the
@@ -110,6 +163,7 @@ class SGIFormerQueryDecoder(nn.Module):
         mlp_dim: int,
         dropout: float = 0.0,
         act: Union[str, Callable, None] = "gelu",
+        norm: Union[str, Callable, None] = "batch_norm",
         norm_kwargs: Optional[Dict[str, Any]] = None,
     ) -> None:
         super().__init__()
@@ -117,10 +171,13 @@ class SGIFormerQueryDecoder(nn.Module):
         self.num_classes = num_classes
         self.sample_ratio = sample_ratio
         self.embed_dim = embed_dim
-        self.norm_kwargs = norm_kwargs
+        self.head_norm = norm
+        self.head_norm_kwargs = norm_kwargs
         self.voxel_class_head = self.configure_voxel_class_head()
         self.voxel_offset_head = MLP(
-            [in_channels, in_channels, 3], act="relu", norm="batch_norm", norm_kwargs=norm_kwargs
+            [in_channels, in_channels, 3],
+            act="relu",
+            norm=create_norm(norm, in_channels, **(norm_kwargs or {})),
         )
         self.voxel_proj = nn.Sequential(nn.Linear(in_channels, embed_dim), nn.LayerNorm(embed_dim), nn.ReLU())
         self.query_sample_proj = nn.Sequential(
@@ -137,7 +194,7 @@ class SGIFormerQueryDecoder(nn.Module):
             ]
         )
         self.superpoint_layers = nn.ModuleList(
-            [SourceRefinementLayer(embed_dim, num_heads, dropout=dropout) for _ in range(num_layers)]
+            [SGIFormerSourceLayer(embed_dim, num_heads, dropout=dropout) for _ in range(num_layers)]
         )
         self.norm = nn.LayerNorm(embed_dim)
         self.class_head = self.configure_class_head()
@@ -147,8 +204,7 @@ class SGIFormerQueryDecoder(nn.Module):
         return MLP(
             [self.in_channels, self.in_channels, self.num_classes + 1],
             act="relu",
-            norm="batch_norm",
-            norm_kwargs=self.norm_kwargs,
+            norm=create_norm(self.head_norm, self.in_channels, **(self.head_norm_kwargs or {})),
         )
 
     def configure_class_head(self) -> nn.Module:
@@ -272,7 +328,7 @@ class SGIFormerInstanceSegmentation(InstanceSegmentationModel):
         spatial_padding: Padding (in voxels) added to the inferred spatial shape.
         act: U-Net activation passed to `create_act`.
         act_kwargs: Extra keyword arguments for the U-Net activation.
-        norm: U-Net normalization passed to `create_norm`.
+        norm: Normalization of the U-Net and the voxel heads, passed to `create_norm`.
         norm_kwargs: Extra keyword arguments for the U-Net normalization (e.g. `eps`, `momentum`).
         num_sampled_queries: Number of queries pooled from the voxels of a scene.
         num_learned_queries: Number of learned queries.
@@ -283,7 +339,7 @@ class SGIFormerInstanceSegmentation(InstanceSegmentationModel):
         mlp_dim: Hidden width of the query decoder feed-forward blocks.
         dropout: Dropout probability of the query decoder.
         head_act: Activation of the query decoder feed-forward blocks.
-        head_norm_kwargs: Extra keyword arguments of the batch norms of the voxel heads.
+        head_norm_kwargs: Extra keyword arguments for the normalization of the voxel heads (e.g. `eps`, `momentum`).
         num_instances: Number of (query, class) pairs `decode` keeps per scene.
         mask_threshold: Mask probability above which `decode` assigns a superpoint to an instance.
 
@@ -384,6 +440,7 @@ class SGIFormerInstanceSegmentation(InstanceSegmentationModel):
             mlp_dim=self.mlp_dim,
             dropout=self.dropout,
             act=self.head_act,
+            norm=self.norm,
             norm_kwargs=self.head_norm_kwargs,
         )
 
