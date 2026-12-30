@@ -910,11 +910,7 @@ def create_model(
     # caller (e.g. a LightningModule) can log exactly what built the model.
     hparams = {**entry["hparams"], **kwargs}
     # Registered weights load into the registered head; an overridden `num_classes` rebuilds it afterwards.
-    rebuild_head = (
-        pretrained
-        and task not in ("detection", "pretraining", "open-vocabulary-segmentation", "registration")
-        and "num_classes" in kwargs
-    )
+    rebuild_head = pretrained and task not in ("detection", "pretraining", "registration") and "num_classes" in kwargs
     overrides = {key: value for key, value in kwargs.items() if key != "num_classes"} if rebuild_head else kwargs
     # A checkpoint is expected to differ from the model where the caller changed a registered hparam (or
     # gave one the entry leaves open, such as `in_channels`): those shape mismatches load quietly.

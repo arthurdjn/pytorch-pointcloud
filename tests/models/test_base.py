@@ -268,7 +268,9 @@ def test_open_vocabulary_segmentation_abc_cannot_be_instantiated() -> None:
         OpenVocabularySegmentationModel(in_channels=3, embed_dim=8)  # type: ignore[abstract]
 
 
-@pytest.mark.parametrize("method", ["num_features", "configure_head", "forward_features", "forward_head"])
+@pytest.mark.parametrize(
+    "method", ["num_features", "configure_head", "reset_classifier", "forward_features", "forward_head"]
+)
 def test_open_vocabulary_segmentation_subclass_missing_member_raises(method: str) -> None:
     class ForwardOnlyOpenVocabularySegmentation(OpenVocabularySegmentationModel):
         def forward(self, x: Tensor) -> Tensor:
@@ -291,6 +293,9 @@ def test_open_vocabulary_segmentation_subclass_with_full_contract_instantiates()
         def configure_head(self) -> nn.Module:
             return nn.Linear(self.num_features, self.embed_dim, bias=False)
 
+        def reset_classifier(self, num_classes: int) -> None:
+            self.num_classes = num_classes
+
         def forward_features(self, x: Tensor) -> Tensor:
             return x
 
@@ -304,6 +309,7 @@ def test_open_vocabulary_segmentation_subclass_with_full_contract_instantiates()
     model = MinimalOpenVocabularySegmentation(in_channels=3, embed_dim=8)
     assert model.in_channels == 3
     assert model.embed_dim == 8
+    assert model.num_classes is None
     assert model.num_features == 3
     with pytest.raises(NotImplementedError, match="forward_decoder"):
         model.forward_decoder()

@@ -923,6 +923,7 @@ def _forward_kwargs(model_name: str) -> Dict[str, Any]:
         *[(model, "classification") for model in CLASSIFICATION_MODELS],
         *[(model, "semantic-segmentation") for model in SEMANTIC_SEGMENTATION_MODELS],
         *[(model, "part-segmentation") for model in PART_SEGMENTATION_MODELS],
+        *[(model, "open-vocabulary-segmentation") for model in OPEN_VOCABULARY_SEGMENTATION_MODELS],
     ],
 )
 def test_model_forward(model_name: str, task: str, data_factory: Callable) -> None:
@@ -970,6 +971,7 @@ def test_model_forward(model_name: str, task: str, data_factory: Callable) -> No
         *[(model, "classification") for model in CLASSIFICATION_MODELS],
         *[(model, "semantic-segmentation") for model in SEMANTIC_SEGMENTATION_MODELS],
         *[(model, "part-segmentation") for model in PART_SEGMENTATION_MODELS],
+        *[(model, "open-vocabulary-segmentation") for model in OPEN_VOCABULARY_SEGMENTATION_MODELS],
     ],
 )
 def test_model_headless_forward_returns_features(model_name: str, task: str, data_factory: Callable) -> None:
@@ -1303,6 +1305,7 @@ def test_model_forward_features_intermediates(model_name: str, task: str, data_f
         *[(model, "classification") for model in CLASSIFICATION_MODELS],
         *[(model, "semantic-segmentation") for model in SEMANTIC_SEGMENTATION_MODELS],
         *[(model, "part-segmentation") for model in PART_SEGMENTATION_MODELS],
+        *[(model, "open-vocabulary-segmentation") for model in OPEN_VOCABULARY_SEGMENTATION_MODELS],
     ],
 )
 def test_model_pre_logits_matches_headless_forward(
@@ -1379,41 +1382,6 @@ def test_open_vocabulary_model_forward(model_name: str, data_factory: Callable) 
     )
     norms = embeddings.norm(dim=1)
     assert torch.allclose(norms, torch.ones_like(norms), atol=1e-5), f"{model_name}: embeddings are not unit length"
-
-    if device == "cuda":
-        torch.cuda.empty_cache()
-
-
-@pytest.mark.parametrize("model_name", OPEN_VOCABULARY_SEGMENTATION_MODELS)
-def test_open_vocabulary_model_pre_logits(
-    model_name: str,
-    data_factory: Callable,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """`forward_head(..., pre_logits=True)` returns the `(N, num_features)` features entering the projection."""
-    _skip_if_model_not_runnable(model_name)
-    device = "cuda" if torch.cuda.is_available() else "cpu"
-
-    model = create_model(model_name, task="open-vocabulary-segmentation", in_channels=3)
-    assert isinstance(model.num_features, int), f"{model_name}: num_features is {type(model.num_features).__name__}"
-    data = data_factory(in_channels=model.in_channels)
-    sig = inspect.signature(model.forward)
-    kwargs = {a: data[a] for a in sig.parameters if a != "self" and a in data}
-    kwargs = {k: v.to(device) if hasattr(v, "to") else v for k, v in kwargs.items()}
-    model = model.to(device).eval()
-
-    forward_head = model.forward_head
-    with torch.no_grad():
-        monkeypatch.setattr(
-            model, "forward_head", lambda *args, **kw: forward_head(*args, **{**kw, "pre_logits": True})
-        )
-        features = model(**kwargs)
-    _check_output_tensor(
-        features,
-        label=f"{model_name} (pre_logits)",
-        expected_shape=(data["pos"].shape[0], model.num_features),
-        allow_nonfinite=False,
-    )
 
     if device == "cuda":
         torch.cuda.empty_cache()

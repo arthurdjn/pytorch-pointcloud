@@ -2,7 +2,7 @@
 registration and pretraining models."""
 
 from abc import ABCMeta, abstractmethod
-from typing import Any, Tuple
+from typing import Any, Optional, Tuple
 
 import torch
 import torch.nn as nn
@@ -22,12 +22,12 @@ class PretrainingModel(nn.Module, metaclass=ABCMeta):
     `SemanticSegmentationModel`, `PartSegmentationModel`, `InstanceSegmentationModel`,
     `OpenVocabularySegmentationModel`, `DetectionModel` or `RegistrationModel`. The classification and semantic / part /
     open-vocabulary segmentation ABCs require the split into `forward_features` (encoder), `forward_decoder`
-    (segmentation only, optional) and `forward_head` (logits or embeddings), plus `configure_head` for building the
-    head, `reset_classifier` where the class count can change, and the read-only `num_features` property for the width
-    of the features entering the head. Detection models split into `forward_features` (backbone), `forward_head` (raw
-    predictions) and `decode` (boxes), and expose `num_features` as the backbone output width; instance segmentation
-    and registration models follow the same split, with `decode` returning per-instance point masks and the rigid
-    transform of each pair.
+    (segmentation only, optional) and `forward_head` (logits or embeddings), plus `configure_head` /
+    `reset_classifier` for building the head and the read-only `num_features` property for the width of the features
+    entering it. Detection models split into `forward_features` (backbone), `forward_head` (raw predictions) and
+    `decode` (boxes), and expose `num_features` as the backbone output width; instance segmentation and registration
+    models follow the same split, with `decode` returning per-instance point masks and the rigid transform of each
+    pair.
 
     Args:
         in_channels: Number of input feature channels.
@@ -472,41 +472,51 @@ class OpenVocabularySegmentationModel(nn.Module, metaclass=ABCMeta):
 
     `forward` returns one unit-length embedding per point, $(N, \text{embed\_dim})$, in the space of a pretrained text
     encoder, so its product with unit text embeddings is a cosine similarity and a point is labelled by the nearest
-    prompt. There is no `num_classes`: the classes are the prompts, any number of them, chosen at inference time.
-    Override `embed_dim` instead, to train the projection for a text encoder of another width. The text encoder, its
-    revision and the prompt template of a checkpoint are registered with its weights (`weights["text_model"]`,
-    `weights["text_revision"]`, `weights["prompt_template"]`).
+    prompt. By default the classes are the prompts, any number of them, chosen at inference time; `num_classes` turns
+    the pretrained network into a segmentation model with fixed classes, and `forward` returns their logits
+    $(N, \text{num\_classes})$. Override `embed_dim` to train the projection for a text encoder of another width. The
+    text encoder, its revision and the prompt template of a checkpoint are registered with its weights
+    (`weights["text_model"]`, `weights["text_revision"]`, `weights["prompt_template"]`).
 
     Subclasses implement `forward_features` (encoder, keeping the skip intermediates), `forward_head` (the
-    projection into the text space) and `configure_head`, and compose them in `forward`, usually through
-    `forward_decoder` (upsampling path). `forward_head(..., pre_logits=True)` returns the per-point features
-    $(N, \text{num\_features})$ entering the projection.
+    projection into the text space, or per-point logits), `configure_head` and `reset_classifier`, and compose them in
+    `forward`, usually through `forward_decoder` (upsampling path). Building a model with `num_classes=0` makes
+    `configure_head` return `nn.Identity`, so `forward` returns the per-point features $(N, \text{num\_features})$;
+    `forward_head(..., pre_logits=True)` returns those same features for any `num_classes`.
 
     Args:
         in_channels: Number of input feature channels.
-        embed_dim: Width $D$ of the text space the per-point embeddings live in.
+        embed_dim: Width $D$ of the text space the per-point embeddings live in; unused once `num_classes` is given.
+        num_classes: Number of output classes of a linear classifier replacing the projection; `0` drops the head, and
+            `None` keeps the projection.
     """
 
-    def __init__(self, in_channels: int, embed_dim: int) -> None:
+    def __init__(self, in_channels: int, embed_dim: int, num_classes: Optional[int] = None) -> None:
         super().__init__()
         self.in_channels = in_channels
         self.embed_dim = embed_dim
+        self.num_classes = num_classes
 
     @property
     @abstractmethod
     def num_features(self) -> int:
-        r"""Width $C$ of the per-point features entering the projection.
+        r"""Width $C$ of the per-point features entering the head.
 
-        The last dimension of `forward_head(..., pre_logits=True)`. Read-only: it is derived from the instantiated
-        submodules.
+        The last dimension of `forward(...)` when `num_classes=0` and of `forward_head(..., pre_logits=True)`.
+        Read-only: it is derived from the instantiated submodules.
         """
 
     @abstractmethod
     def configure_head(self) -> nn.Module:
-        r"""Build and return the projection of the per-point features into the text space.
+        r"""Build and return the head for the current `num_classes`: the projection into the text space when `None`, a
+        linear classifier otherwise (`nn.Identity` when 0).
 
-        Called from `__init__`, so the head is built once from `num_features` and `embed_dim`.
+        Called from both `__init__` and `reset_classifier` so the two always build the same module.
         """
+
+    @abstractmethod
+    def reset_classifier(self, num_classes: int) -> None:
+        r"""Replace the head by a classifier for `num_classes` outputs (`0` drops it)."""
 
     @abstractmethod
     def forward(self, *args: Any, **kwargs: Any) -> Any:
@@ -514,7 +524,8 @@ class OpenVocabularySegmentationModel(nn.Module, metaclass=ABCMeta):
 
         Canonical signature: `forward(x, pos, batch)` with features `x` $(N, C)$ (or `None`), positions
         `pos` $(N, 3)$ and batch index `batch` $(N,)$, returning unit-length per-point embeddings
-        $(N, \text{embed\_dim})$.
+        $(N, \text{embed\_dim})$, per-point logits $(N, \text{num\_classes})$ when `num_classes` is given, or the
+        per-point features $(N, \text{num\_features})$ when `num_classes=0`.
         """
 
     @abstractmethod
@@ -537,10 +548,11 @@ class OpenVocabularySegmentationModel(nn.Module, metaclass=ABCMeta):
 
     @abstractmethod
     def forward_head(self, *args: Any, **kwargs: Any) -> Any:
-        r"""Project per-point features into the text space.
+        r"""Map per-point features to unit-length embeddings in the text space, or to per-point logits.
 
-        Canonical signature: `forward_head(x, pre_logits=False)`, returning unit-length embeddings
-        $(N, \text{embed\_dim})$, or the per-point features $(N, \text{num\_features})$ when `pre_logits=True`.
+        Canonical signature: `forward_head(x, pre_logits=False)`, returning embeddings $(N, \text{embed\_dim})$, plain
+        logits $(N, \text{num\_classes})$ when `num_classes` is given, or the per-point features
+        $(N, \text{num\_features})$ when `pre_logits=True`.
         """
 
 
