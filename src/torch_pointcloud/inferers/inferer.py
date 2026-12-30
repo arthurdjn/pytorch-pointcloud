@@ -19,6 +19,13 @@ class Inferer(Generic[OutputT], metaclass=ABCMeta):
     partial outputs are merged back into one. This keeps evaluation code
     identical regardless of scene size or protocol.
 
+    How partial outputs merge depends on the task, so an inferer is named after
+    the task it serves: a `*SegmentationInferer` merges per-point scores of shape
+    $(N, C_\text{out})$ (`Inferer[Tensor]`), an `*InstanceSegmentationInferer` merges
+    sets of instances (`Inferer[InstanceSegmentation3D]`), a `*DetectionInferer` merges
+    sets of boxes (`Inferer[Detection3D]`). `SimpleInferer` merges nothing and serves
+    every task.
+
     Subclasses implement `forward`; `__call__` delegates to it, mirroring
     `torch.nn.Module`. To use an inferer, call the instance directly:
 
@@ -43,26 +50,27 @@ class Inferer(Generic[OutputT], metaclass=ABCMeta):
     Inferers that draw random numbers take a `seed`. `None` follows the global generator,
     like the transforms do, so one `torch.manual_seed` (or `seed_everything`) seeds the
     whole evaluation. An int gives the inferer its own stream, offset by the number of
-    calls the instance has made: successive calls (e.g. `TTAInferer` votes) draw different
-    numbers, and a fresh instance replays the same sequence.
+    calls the instance has made: successive calls (e.g. `TTASegmentationInferer` votes) draw
+    different numbers, and a fresh instance replays the same sequence.
 
-    The `softmax` parameter controls whether partial predictions are converted to softmax
-    probabilities before aggregation, and `aggregate` how they are combined:
+    The `softmax` parameter of the segmentation inferers controls whether partial predictions
+    are converted to softmax probabilities before aggregation, and `aggregate` how they are
+    combined:
 
-    | Inferer                  | `softmax` | Aggregated quantity                                             |
-    | ------------------------ | --------- | --------------------------------------------------------------- |
-    | `SimpleInferer`          | `False`   | predictor output as-is                                          |
-    | `SlidingWindowInferer`   | `False`   | raw logits per block; always probabilities (`"max"` / `"vote"`) |
-    | `KNNWindowInferer`       | `False`   | raw logits (`"mean"`); always probabilities (`"ema"`)           |
-    | `VoxelPartitionInferer`  | `False`   | raw logits per pass                                             |
-    | `PotentialSphereInferer` | none      | always an EMA of softmax probabilities                          |
-    | `TTAInferer`             | `False`   | base output as-is; probabilities expected with `"max"`          |
-    | `PartRefinementInferer`  | none      | one-hot refined labels of the base output's argmax              |
+    | Inferer                              | `softmax` | Aggregated quantity                                         |
+    | ------------------------------------ | --------- | ----------------------------------------------------------- |
+    | `SimpleInferer`                      | `False`   | predictor output as-is                                      |
+    | `SlidingWindowSegmentationInferer`   | `False`   | raw block logits; always probabilities (`"max"` / `"vote"`) |
+    | `KNNWindowSegmentationInferer`       | `False`   | raw logits (`"mean"`); always probabilities (`"ema"`)       |
+    | `VoxelPartitionSegmentationInferer`  | `False`   | raw logits per pass                                         |
+    | `PotentialSphereSegmentationInferer` | none      | always an EMA of softmax probabilities                      |
+    | `TTASegmentationInferer`             | `False`   | base output as-is; probabilities expected with `"max"`      |
+    | `PartRefinementInferer`              | none      | one-hot refined labels of the base output's argmax          |
 
-    When the input scene is empty ($N = 0$), inferers that never call the predictor
-    return a $(0, 0)$ tensor (the channel count cannot be inferred without a predictor
-    call); `SimpleInferer` and `TTAInferer` return whatever the predictor / base
-    inferer produces for the empty input.
+    When the input scene is empty ($N = 0$), segmentation inferers that never call the
+    predictor return a $(0, 0)$ tensor (the channel count cannot be inferred without a
+    predictor call); `SimpleInferer` and `TTASegmentationInferer` return whatever the
+    predictor / base inferer produces for the empty input.
 
     To add a custom strategy, subclass `Inferer` and implement `forward`:
 

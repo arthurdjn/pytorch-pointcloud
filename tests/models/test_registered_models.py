@@ -348,6 +348,11 @@ INSTANCE_SEGMENTATION_MODELS = [
     "softgroup.scannet.thang-vu",
     "spformer.scannet.jiahao-sun",
 ]
+REGISTRATION_MODELS = [
+    "geotransformer.3dmatch.zheng-qin",
+    "geotransformer.kitti.zheng-qin",
+    "geotransformer.modelnet40.zheng-qin",
+]
 
 
 NON_COMMERCIAL_MODELS = [
@@ -537,6 +542,7 @@ def _check_architecture_or_regen(
         ("part-segmentation", PART_SEGMENTATION_MODELS),
         ("instance-segmentation", INSTANCE_SEGMENTATION_MODELS),
         ("detection", DETECTION_MODELS),
+        ("registration", REGISTRATION_MODELS),
     ],
 )
 def test_list_models(task: str, expected_models: List[str]) -> None:
@@ -730,6 +736,35 @@ def test_detection_architecture(model_name: str, force_regen: bool, models_dir_f
         model,
         model_name,
         task="detection",
+        models_dir=models_dir,
+        force_regen=force_regen,
+    )
+
+
+@pytest.mark.skipif(
+    not _PYG_LIB_AVAILABLE,
+    reason="pyg-lib is not installed",
+)
+@pytest.mark.parametrize("model_name", REGISTRATION_MODELS)
+def test_registration_architecture(model_name: str, force_regen: bool, models_dir_factory: Any) -> None:
+    """Test that the architecture of all registered registration models is correct.
+    This test will only verify that the state-dict structure of the model matches the expected structure,
+    but will not verify that the content of the weights are correct.
+
+    To regenerate the expected architecture as JSON files, run
+
+    ```bash
+    uv run --no-sync pytest tests/models/test_registered_models.py -k test_registration_architecture --force-regen
+    ```
+    """
+    models_dir = models_dir_factory("*.json")
+
+    model = create_model(model_name, task="registration")
+    assert isinstance(model.num_features, int)
+    _check_architecture_or_regen(
+        model,
+        model_name,
+        task="registration",
         models_dir=models_dir,
         force_regen=force_regen,
     )
@@ -1304,3 +1339,53 @@ def test_registered_transform_runs_without_labels(model_name: str) -> None:
 
     assert "segment" not in out
     assert out["x"].shape == (out["pos_grid"].size(0), 9)
+
+
+@pytest.mark.skipif(not _SPCONV_AVAILABLE, reason="spconv is not installed")
+@pytest.mark.parametrize(
+    "model_name",
+    [
+        pytest.param("centerpoint-pillar02.nuscenes.mmdet3d", id="centerpoint-pillar02"),
+        pytest.param("pointpillars-multihead.nuscenes.openpcdet", id="pointpillars-multihead"),
+        pytest.param("second-multihead.nuscenes.openpcdet", id="second-multihead"),
+    ],
+)
+def test_registered_transform_fills_a_voxel_from_several_sweeps(model_name: str) -> None:
+    """A voxel over its point cap keeps a random draw of its points: the first ones all belong to the keyframe."""
+    transform = model_info(model_name, task="detection")["transform"]
+    assert transform is not None
+    torch.manual_seed(0)
+    num_sweeps, points_per_sweep = 10, 40
+    time_lag = 0.05 * torch.arange(num_sweeps).repeat_interleave(points_per_sweep).float()
+    data = {
+        "pos": 0.02 + 0.05 * torch.rand(num_sweeps * points_per_sweep, 3),
+        "intensity": torch.rand(num_sweeps * points_per_sweep, 1),
+        "timestamp": time_lag.unsqueeze(1),
+        "segment": torch.arange(num_sweeps * points_per_sweep),
+    }
+
+    out = transform(data)
+
+    assert out["voxel"].shape[0] == 1
+    assert out["voxel"][0, :, 4].unique().numel() > 1
+    assert torch.equal(out["pos"], data["pos"][out["segment"]])
+    assert torch.equal(out["index"], out["segment"])
+
+
+@pytest.mark.parametrize(
+    "model_name",
+    [
+        pytest.param("pointmlp-base.modelnet40.xu-ma", id="pointmlp-base"),
+        pytest.param("pointmlp-elite.modelnet40.xu-ma", id="pointmlp-elite"),
+        pytest.param("pointnext-sm-c64.modelnet40.openpoints", id="pointnext-sm-c64"),
+        pytest.param("pointnet2.modelnet40.openpoints", id="pointnet2"),
+    ],
+)
+def test_registered_modelnet40_transform_keeps_the_first_points(model_name: str) -> None:
+    transform = model_info(model_name, task="classification")["transform"]
+    assert transform is not None
+    pos = torch.rand(2048, 3)
+
+    out = transform({"pos": pos, "normal": torch.rand(2048, 3)})
+
+    assert torch.equal(out["pos"], pos[:1024])

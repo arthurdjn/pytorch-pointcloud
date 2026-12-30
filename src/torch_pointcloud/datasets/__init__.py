@@ -6,8 +6,9 @@ from .forinstance import FORinstance
 from .fractal import FRACTAL
 from .gridnethd import GridNetHD
 from .kitti import KITTI
+from .kittiodometry import KITTIOdometry
 from .mix import MixDataset
-from .modelnet import ModelNet10, ModelNet40, ModelNet40Hdf5, ModelNetNormalResampled
+from .modelnet import ModelNet10, ModelNet40, ModelNet40Hdf5, ModelNet40Registration, ModelNetNormalResampled
 from .nuscenes import NuScenes, NuScenesMini
 from .parislille3d import ParisLille3D
 from .pointcloud import PointCloudDataset
@@ -19,6 +20,7 @@ from .semantic3d import Semantic3D
 from .semantickitti import SemanticKITTI
 from .shapenetpart import ShapeNetPart
 from .sunrgbd import SunRGBD
+from .threedmatch import ThreeDMatch
 from .toronto3d import Toronto3D
 
 __all__ = [
@@ -29,10 +31,12 @@ __all__ = [
     "FRACTAL",
     "GridNetHD",
     "KITTI",
+    "KITTIOdometry",
     "MixDataset",
     "ModelNet10",
     "ModelNet40",
     "ModelNet40Hdf5",
+    "ModelNet40Registration",
     "ModelNetNormalResampled",
     "NuScenes",
     "NuScenesMini",
@@ -50,5 +54,6 @@ __all__ = [
     "SemanticKITTI",
     "ShapeNetPart",
     "SunRGBD",
+    "ThreeDMatch",
     "Toronto3D",
 ]

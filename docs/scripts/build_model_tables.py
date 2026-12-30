@@ -42,7 +42,8 @@ TASK_ORDER: Dict[Task, int] = {
     "part-segmentation": 2,
     "instance-segmentation": 3,
     "detection": 4,
-    "pretraining": 5,
+    "registration": 5,
+    "pretraining": 6,
 }
 
 
@@ -52,17 +53,21 @@ DEFAULT_METRIC: Dict[Task, str] = {
     "part-segmentation": "mIoU",
     "instance-segmentation": "mAP",
     "detection": "mAP",
+    "registration": "RR",
     "pretraining": "",
 }
 
 
-# Benchmarks whose headline metric is not the task's: forest plots score trees by their detection F1, not by mask AP.
-DATASET_METRIC: Dict[str, str] = {"for-instance": "F1"}
+# Datasets whose benchmark reports another headline metric than the task's.
+DATASET_METRIC: Dict[Tuple[Task, str], str] = {
+    ("instance-segmentation", "for-instance"): "F1",
+    ("registration", "modelnet40"): "RRE",
+}
 
 
 def metric_name(task: Task, dataset: str) -> str:
-    """The catalog keeps one metric name per task; the paper refines it per dataset (instance mIoU, KITTI R11)."""
-    return DATASET_METRIC.get(dataset, DEFAULT_METRIC[task])
+    """The catalog keeps one metric name per task and dataset; the paper refines it further (instance mIoU, R11)."""
+    return DATASET_METRIC.get((task, dataset), DEFAULT_METRIC[task])
 
 
 def param_count(name: str, task: Task) -> str:

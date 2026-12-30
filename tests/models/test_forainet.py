@@ -1,10 +1,20 @@
+from pathlib import Path
 from typing import Any, Dict, Tuple
+from unittest.mock import Mock
 
 import pytest
 import torch
+from safetensors.torch import save_file
 from torch import Tensor
 
-from torch_pointcloud.models.forainet import ForAINetInstanceSegmentation, ForAINetOutput, ForAINetUNet
+from torch_pointcloud.models import create_model
+from torch_pointcloud.models._registry import cache_path
+from torch_pointcloud.models.forainet import (
+    ForAINetInstanceSegmentation,
+    ForAINetOutput,
+    ForAINetResidualBlock,
+    ForAINetUNet,
+)
 from torch_pointcloud.utils.conversion import convert_to_spconv_tensor
 from torch_pointcloud.utils.imports import _CUDA_AVAILABLE, _PYG_LIB_AVAILABLE, _SPCONV_AVAILABLE
 
@@ -16,6 +26,9 @@ _REQUIRES_PYG_LIB = pytest.mark.skipif(not _PYG_LIB_AVAILABLE, reason="pyg-lib i
 def _model(**kwargs: Any) -> ForAINetInstanceSegmentation:
     torch.manual_seed(0)
     hparams: Dict[str, Any] = dict(
+        num_classes=1,
+        num_semantic_classes=3,
+        stuff_classes=[0],
         channels=(8, 16, 24),
         strides=(1, 2, 2),
         decoder_channels=(16, 8, 8),
@@ -25,7 +38,7 @@ def _model(**kwargs: Any) -> ForAINetInstanceSegmentation:
         scorer_decoder_channels=(8,),
     )
     hparams.update(kwargs)
-    return ForAINetInstanceSegmentation(4, 3, stuff_classes=[0], **hparams).cuda().eval()
+    return ForAINetInstanceSegmentation(4, **hparams).cuda().eval()
 
 
 def _voxels() -> Tuple[Tensor, Tensor, Tensor, Tensor]:
@@ -38,6 +51,21 @@ def _voxels() -> Tuple[Tensor, Tensor, Tensor, Tensor]:
     pos = (pos_grid.float() + 0.5) * 0.2
     x = torch.cat([pos, pos[:, 2:]], dim=1)
     return x.cuda(), pos.cuda(), pos_grid.cuda(), batch.cuda()
+
+
+@_REQUIRES_SPCONV
+@_REQUIRES_CUDA
+def test_residual_block_adds_the_projected_input_after_the_activation() -> None:
+    x, _, pos_grid, batch = _voxels()
+    sparse_x = convert_to_spconv_tensor(x, pos_grid, batch)
+    block = ForAINetResidualBlock(4, 6, indice_key="subm").cuda().eval()
+    out = block(sparse_x)
+
+    branch = block.conv1(sparse_x)
+    branch = branch.replace_feature(block.act(block.norm1(branch.features)))
+    branch = block.conv2(branch)
+    expected = block.act(block.norm2(branch.features)) + block.proj(sparse_x).features
+    torch.testing.assert_close(out.features, expected)
 
 
 def test_unet_rejects_unbalanced_strides() -> None:
@@ -57,6 +85,14 @@ def test_unet_returns_the_input_voxels_in_order() -> None:
         out = unet(sparse_x)
     assert torch.equal(out.indices, sparse_x.indices)
     assert out.features.shape == (len(x), 8)
+
+
+@_REQUIRES_SPCONV
+def test_norm_reaches_the_unets_and_the_voxel_heads() -> None:
+    model = ForAINetInstanceSegmentation(4, 1, 3, norm="group_norm", norm_kwargs=dict(num_groups=4))
+    assert not any(isinstance(module, torch.nn.BatchNorm1d) for module in model.modules())
+    for head in (model.semantic_head, model.offset_head, model.embedding_head):
+        assert [m.num_groups for m in head.modules() if isinstance(m, torch.nn.GroupNorm)] == [4]
 
 
 @_REQUIRES_SPCONV
@@ -124,11 +160,15 @@ def test_decode_proposes_regions_and_modes_of_each_scene() -> None:
 @_REQUIRES_SPCONV
 @_REQUIRES_CUDA
 @_REQUIRES_PYG_LIB
-def test_decode_skips_the_mean_shift_of_scenes_with_few_instance_voxels() -> None:
-    model = _model(cluster_radius=0.5, min_cluster_size=5, min_mean_shift_size=10_000)
-    instances = model.decode(_output(model))
-    assert instances["scores"].shape == (2,)
-    assert instances["mask_index"][0].unique().tolist() == [0, 1]
+def test_decode_proposes_the_only_instance_voxel_of_a_scene() -> None:
+    """One voxel is too small a region, but still a mean shift cluster."""
+    model = _model(cluster_radius=0.5, min_cluster_size=5)
+    output = _output(model)
+    first = (output["batch"] == 0) & (output["semantic_logits"][:, 1] > 0)
+    output["semantic_logits"][first.nonzero()[1:], 1] = 0.0
+    instances = model.decode(output)
+    assert instances["batch"].tolist() == [1, 0, 1, 1]
+    assert instances["mask_index"][1][instances["mask_index"][0] == 1].tolist() == [int(first.nonzero()[0])]
 
 
 @_REQUIRES_SPCONV
@@ -141,7 +181,84 @@ def test_decode_without_instance_voxels() -> None:
     output["semantic_logits"][:, 0] = 1.0
     instances = model.decode(output)
     assert instances["mask_index"].shape == (2, 0)
-    assert instances["scores"].shape == instances["batch"].shape == (0,)
+    assert instances["scores"].shape == instances["labels"].shape == instances["batch"].shape == (0,)
+
+
+@_REQUIRES_SPCONV
+@_REQUIRES_CUDA
+@_REQUIRES_PYG_LIB
+def test_decode_gives_every_proposal_its_most_confident_class(monkeypatch: pytest.MonkeyPatch) -> None:
+    model = _model(num_classes=3, cluster_radius=0.5, min_cluster_size=5)
+    output = _output(model)
+    confidences = torch.tensor(
+        [[0.1, 0.2, 0.9], [0.8, 0.2, 0.1], [0.1, 0.7, 0.3], [0.3, 0.6, 0.1], [0.5, 0.4, 0.3], [0.2, 0.3, 0.4]],
+        device="cuda",
+    )
+    monkeypatch.setattr(model, "score", Mock(return_value=confidences))
+    instances = model.decode(output)
+    assert instances["labels"].tolist() == [2, 0, 1, 1, 0, 2]
+    assert torch.equal(instances["scores"], confidences.amax(dim=1))
+
+
+@_REQUIRES_SPCONV
+@_REQUIRES_CUDA
+@_REQUIRES_PYG_LIB
+def test_forward_and_decode_with_several_instance_classes() -> None:
+    """Three instance classes over five semantic ones, which all hold instances."""
+    model = _model(num_classes=3, num_semantic_classes=5, stuff_classes=())
+    with torch.no_grad():
+        output = model(*_voxels())
+        instances = model.decode(output)
+        num_proposals = instances["batch"].numel()
+        confidences = model.score(output["features"], output["pos_grid"], instances["mask_index"], num_proposals)
+    assert output["semantic_logits"].shape[1] == 5
+    assert confidences.shape == (num_proposals, 3)
+    assert torch.equal(instances["labels"], confidences.argmax(dim=1))
+    torch.testing.assert_close(instances["scores"], confidences.amax(dim=1), atol=1e-4, rtol=1e-4)
+
+
+@_REQUIRES_SPCONV
+@_REQUIRES_CUDA
+def test_reset_classifier_rebuilds_the_score_head_only() -> None:
+    model = _model()
+    scorer, semantic_head = model.scorer, model.semantic_head
+    model.reset_classifier(4)
+    assert model.num_classes == model.score_head.out_features == 4
+    assert model.scorer is scorer and model.semantic_head is semantic_head
+    with pytest.raises(ValueError, match="at least one class"):
+        model.reset_classifier(0)
+
+
+@_REQUIRES_SPCONV
+@pytest.mark.filterwarnings("error::UserWarning")
+@pytest.mark.parametrize("model_name", ["forainet.for-instance.prs-eth", "segment-any-tree.for-instance.nibio"])
+@pytest.mark.parametrize(
+    "overrides,head",
+    [
+        pytest.param({"num_classes": 3}, "score_head", id="instance-classes"),
+        pytest.param({"num_semantic_classes": 7, "stuff_classes": (0,)}, "semantic_head.lins.1", id="semantic-classes"),
+    ],
+)
+def test_create_model_pretrained_class_overrides_keep_the_other_weights(
+    model_name: str,
+    overrides: Dict[str, Any],
+    head: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The weights file holds a random initialization of the registered model, so that nothing is downloaded."""
+    monkeypatch.setattr("torch_pointcloud.models._registry.MODELS_DIR", tmp_path)
+    registered, info = create_model(model_name, task="instance-segmentation", return_info=True)
+    assert info["weights"] is not None and isinstance(info["weights"]["url"], str)
+    state_dict = registered.state_dict()
+    path = cache_path(info["weights"]["url"])
+    path.parent.mkdir(parents=True)
+    save_file(state_dict, path)
+
+    model = create_model(model_name, task="instance-segmentation", pretrained=True, **overrides)
+    fresh = {key for key, value in model.state_dict().items() if not torch.equal(value, state_dict[key])}
+    assert fresh == {f"{head}.weight", f"{head}.bias"}
+    assert {key: getattr(model, key) for key in overrides} == overrides
 
 
 @_REQUIRES_SPCONV

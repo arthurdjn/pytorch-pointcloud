@@ -10,7 +10,7 @@ from torch.utils.data import DataLoader, Dataset, Subset
 from tqdm import tqdm
 
 from torch_pointcloud.config import DATA_DIR
-from torch_pointcloud.datasets import ModelNetNormalResampled
+from torch_pointcloud.datasets import ModelNet40Hdf5, ModelNetNormalResampled
 from torch_pointcloud.metrics import accuracy, confusion_matrix
 from torch_pointcloud.models import create_model, model_info
 from torch_pointcloud.utils.data import DataKeys, PointCloudDataLoader
@@ -63,13 +63,21 @@ def configure_dataset(args: Namespace) -> Dataset:
     entry = model_info(args.model)
 
     dataset: Dataset
-    dataset = ModelNetNormalResampled(
-        root=args.root,
-        variant="40",
-        train=False,
-        transform=entry["transform"],
-        download=args.download,
-    )
+    if args.model == "pointnet2.modelnet40.openpoints":  # trained on the HDF5 shapes
+        dataset = ModelNet40Hdf5(
+            root=args.root,
+            train=False,
+            transform=entry["transform"],
+            download=args.download,
+        )
+    else:
+        dataset = ModelNetNormalResampled(
+            root=args.root,
+            variant="40",
+            train=False,
+            transform=entry["transform"],
+            download=args.download,
+        )
 
     if args.limit is not None:
         n = min(int(args.limit), len(dataset))

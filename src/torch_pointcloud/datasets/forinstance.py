@@ -43,7 +43,7 @@ FORinstanceClass = Literal[
 ]
 FORINSTANCE_CLASSES: Tuple[FORinstanceClass, ...] = get_args(FORinstanceClass)
 FORINSTANCE_OUT_POINTS = 3  # trees outside the annotated plot
-FORINSTANCE_MISSING_COLLECTION = "NIBIO2"  # listed by the split file, not held by the archive
+_MISSING_COLLECTION = "NIBIO2"  # listed by the split file, not held by the archive
 # Class codes to the five labelled classes, `low_vegetation` to `woody_branches`.
 FORINSTANCE_LEARNING_MAP: Dict[int, int] = {1: 0, 2: 1, 4: 2, 5: 3, 6: 4}
 # Class codes to not a tree (low vegetation, terrain) and tree (stem, live and woody branches).
@@ -155,7 +155,7 @@ class FORinstance(PointCloudDataset):
         """The `.las` files of the split, as `data_split_metadata.csv` lists them."""
         split = "dev" if self.train else "test"
         with open(self.split_file, newline="") as f:
-            rows = [row for row in csv.DictReader(f) if row["folder"] != FORINSTANCE_MISSING_COLLECTION]
+            rows = [row for row in csv.DictReader(f) if row["folder"] != _MISSING_COLLECTION]
         return sorted(Path(self.raw_dir, row["path"]) for row in rows if row["split"] == split)
 
     @override

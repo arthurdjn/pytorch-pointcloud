@@ -55,17 +55,17 @@ pointgpt-s.scanobjectnn-hardest.guangyan-chen,pointgpt,classification,scanobject
 pointgpt-s.scanobjectnn-objbg.guangyan-chen,pointgpt,classification,scanobjectnn-objbg,true,MIT,29.20,OA,91.6,91.57,OA 91.57 · mAcc 89.98
 pointgpt-s.scanobjectnn-objonly.guangyan-chen,pointgpt,classification,scanobjectnn-objonly,true,MIT,29.20,OA,90.0,90.71,OA 90.71 · mAcc 89.57
 pointmlp-base,pointmlp,classification,,false,,,OA,,,
-pointmlp-base.modelnet40.xu-ma,pointmlp,classification,modelnet40,true,Apache-2.0,13.24,OA,94.1,93.88,OA 93.88 · mAcc 90.51
+pointmlp-base.modelnet40.xu-ma,pointmlp,classification,modelnet40,true,Apache-2.0,13.24,OA,94.1,94.17,OA 94.17 · mAcc 91.30
 pointmlp-base.scanobjectnn-hardest.xu-ma,pointmlp,classification,scanobjectnn-hardest,true,Apache-2.0,13.23,OA,86.1,85.81,OA 85.81 · mAcc 84.29
 pointmlp-elite,pointmlp,classification,,false,,,OA,,,
-pointmlp-elite.modelnet40.xu-ma,pointmlp,classification,modelnet40,true,Apache-2.0,0.72,OA,93.6,92.79,OA 92.79 · mAcc 89.36
+pointmlp-elite.modelnet40.xu-ma,pointmlp,classification,modelnet40,true,Apache-2.0,0.72,OA,93.6,93.31,OA 93.31 · mAcc 90.29
 pointmlp-elite.scanobjectnn-hardest.xu-ma,pointmlp,classification,scanobjectnn-hardest,true,Apache-2.0,0.71,OA,84.1,84.18,OA 84.18 · mAcc 81.77
 pointnet.modelnet40,pointnet,classification,modelnet40,false,,3.47,OA,,,
 pointnet.modelnet40.jiawei-ren,pointnet,classification,modelnet40,true,Apache-2.0,3.47,OA,90.7,90.68,OA 90.68 · mAcc 86.54
 pointnet.scanobjectnn-hardest.openpoints,pointnet,classification,scanobjectnn-hardest,true,MIT,3.47,OA,75.2,75.16,OA 75.16 · mAcc 71.44
 pointnet2-msg.modelnet40.xu-yan,pointnet2,classification,modelnet40,true,MIT,1.75,OA,92.8,92.67,OA 92.67 · mAcc 90.60
 pointnet2-ssg.modelnet40.xu-yan,pointnet2,classification,modelnet40,true,MIT,1.48,OA,92.0,92.30,OA 92.30 · mAcc 88.23
-pointnet2.modelnet40.openpoints,pointnet2,classification,modelnet40,true,MIT,1.48,OA,93.0,91.90,OA 91.90 · mAcc 88.88
+pointnet2.modelnet40.openpoints,pointnet2,classification,modelnet40,true,MIT,1.48,OA,93.0,92.87,OA 92.87 · mAcc 89.83
 pointnet2.scanobjectnn-hardest.openpoints,pointnet2,classification,scanobjectnn-hardest,true,MIT,1.47,OA,86.2,86.16,OA 86.16 · mAcc 84.36
 pointnext-base,pointnext,classification,,false,,,OA,,,
 pointnext-lg,pointnext,classification,,false,,,OA,,,
@@ -168,7 +168,7 @@ ptv3-base.nuscenes.pointcept,point_transformer_v3,semantic-segmentation,nuscenes
 ptv3-base.s3dis-area5.pointcept,point_transformer_v3,semantic-segmentation,s3dis-area5,true,MIT,46.19,mIoU,73.6,72.03,mIoU 72.03 · OA 91.15
 ptv3-base.scannet20.pointcept,point_transformer_v3,semantic-segmentation,scannet20,true,MIT,46.17,mIoU,77.6,77.42,mIoU 77.42 · OA 92.00
 ptv3-base.scannet200.pointcept,point_transformer_v3,semantic-segmentation,scannet200,true,MIT,46.18,mIoU,35.3,35.12,mIoU 35.12 · OA 83.31
-ptv3.dales.jayakumar-pujar,point_transformer_v3,semantic-segmentation,dales,true,MIT,103.77,mIoU,69.29,68.70,mIoU 68.70 · OA 96.47
+ptv3.dales.jayakumar-pujar,point_transformer_v3,semantic-segmentation,dales,true,MIT,103.77,mIoU,69.29,68.65,mIoU 68.65 · OA 96.47
 ptv3.gridnet-hd.heig-vd-geo,point_transformer_v3,semantic-segmentation,gridnet-hd,true,MIT,46.15,mIoU,,71.61,mIoU 71.61 · OA 90.78
 pvcnn-c0p125.s3dis-area5.mit-han-lab,pvcnn,semantic-segmentation,s3dis-area5,true,MIT,0.04,mIoU,48.75,49.25,mIoU 49.25 · OA 83.04 · simple/mIoU 46.36 · simple/OA 80.74
 pvcnn-c0p25.s3dis-area5.mit-han-lab,pvcnn,semantic-segmentation,s3dis-area5,true,MIT,0.17,mIoU,53.08,53.31,mIoU 53.31 · OA 84.93 · simple/mIoU 51.05 · simple/OA 83.29
@@ -231,8 +231,8 @@ spformer.scannet.jiahao-sun,spformer,instance-segmentation,scannet,true,MIT,17.6
 3detr-m.sunrgbd.fair,threedetr,detection,sunrgbd,true,Apache-2.0,7.44,mAP,59.1,59.13,mAP@0.25 59.13 · mAP@0.5 32.26
 3detr.scannet.fair,threedetr,detection,scannet,true,Apache-2.0,7.31,mAP,62.1,61.37,mAP@0.25 61.37 · mAP@0.5 38.43
 3detr.sunrgbd.fair,threedetr,detection,sunrgbd,true,Apache-2.0,7.31,mAP,58.0,58.08,mAP@0.25 58.08 · mAP@0.5 29.64
-centerpoint-pillar02.nuscenes.mmdet3d,centerpoint,detection,nuscenes,true,Apache-2.0,5.98,mAP,49.1,48.40,mAP 48.40 · NDS 58.85
-centerpoint-voxel0075.nuscenes.mmdet3d,centerpoint,detection,nuscenes,true,Apache-2.0,8.94,mAP,57.6,56.42,mAP 56.42 · NDS 64.96
+centerpoint-pillar02.nuscenes.mmdet3d,centerpoint,detection,nuscenes,true,Apache-2.0,5.98,mAP,48.70,48.80,mAP 48.80 · NDS 59.82
+centerpoint-voxel0075.nuscenes.mmdet3d,centerpoint,detection,nuscenes,true,Apache-2.0,8.94,mAP,56.54,56.42,mAP 56.42 · NDS 64.96
 centerpoint-voxel01.nuscenes.mmdet3d,centerpoint,detection,nuscenes,true,Apache-2.0,8.94,mAP,56.1,56.09,mAP 56.09 · NDS 64.52
 fcaf3d.s3dis-area5.mmdet3d,fcaf3d,detection,s3dis-area5,true,Apache-2.0,70.48,mAP,67.36,66.65,mAP@0.25 66.65 · mAP@0.5 47.29
 fcaf3d.scannet.mmdet3d,fcaf3d,detection,scannet,true,Apache-2.0,70.48,mAP,69.72,69.53,mAP@0.25 69.53 · mAP@0.5 55.23
@@ -250,7 +250,7 @@ lion-mamba.nuscenes.zhe-liu,lion,detection,nuscenes,true,Apache-2.0,16.12,mAP,68
 part-a2.kitti-car.mmdet3d,parta2,detection,kitti,true,Apache-2.0,54.86,mAP,79.08,79.08,mAP 79.08 · AP/Car 79.08
 part-a2.kitti.mmdet3d,parta2,detection,kitti,true,Apache-2.0,54.89,mAP,68.33,68.34,mAP 68.34 · AP/Car 79.03 · AP/Pedestrian 55.28 · AP/Cyclist 70.70
 pointpillars-fpn.nuscenes.mmdet3d,pointpillars,detection,nuscenes,true,Apache-2.0,6.15,mAP,39.71,40.17,mAP 40.17 · NDS 52.98
-pointpillars-multihead.nuscenes.openpcdet,pointpillars,detection,nuscenes,true,Apache-2.0,6.08,mAP,44.63,44.12,mAP 44.12 · NDS 57.07
+pointpillars-multihead.nuscenes.openpcdet,pointpillars,detection,nuscenes,true,Apache-2.0,6.08,mAP,44.63,44.67,mAP 44.67 · NDS 58.26
 pointpillars.kitti-car.mmdet3d,pointpillars,detection,kitti,true,Apache-2.0,4.81,mAP,77.6,77.61,mAP 77.61 · AP/Car 77.61
 pointpillars.kitti.mmdet3d,pointpillars,detection,kitti,true,Apache-2.0,4.83,mAP,64.07,64.00,mAP 64.00 · AP/Pedestrian 52.26 · AP/Cyclist 62.10 · AP/Car 77.66
 pointpillars.kitti.openpcdet,pointpillars,detection,kitti,true,Apache-2.0,4.83,mAP,64.08,64.16,mAP 64.16 · AP/Car 77.35 · AP/Pedestrian 52.39 · AP/Cyclist 62.74
@@ -260,7 +260,7 @@ pointrcnn.kitti.openpcdet,pointrcnn,detection,kitti,true,Apache-2.0,4.04,mAP,68.
 pv-rcnn.kitti.mmdet3d,pv_rcnn,detection,kitti,true,Apache-2.0,13.12,mAP,72.14,72.15,mAP 72.15 · AP/Car 83.54 · AP/Pedestrian 59.71 · AP/Cyclist 73.20
 second-dynamic-voxel.kitti.mmdet3d,second,detection,kitti,true,Apache-2.0,5.33,mAP,65.27,65.23,mAP 65.23 · AP/Pedestrian 56.78 · AP/Cyclist 62.26 · AP/Car 76.66
 second-iou.kitti.openpcdet,second,detection,kitti,true,Apache-2.0,11.95,mAP,68.71,68.71,mAP 68.71 · AP/Car 79.09 · AP/Pedestrian 55.75 · AP/Cyclist 71.31
-second-multihead.nuscenes.openpcdet,second,detection,nuscenes,true,Apache-2.0,9.04,mAP,50.59,50.44,mAP 50.44 · NDS 61.90
+second-multihead.nuscenes.openpcdet,second,detection,nuscenes,true,Apache-2.0,9.04,mAP,50.59,50.60,mAP 50.60 · NDS 62.32
 second.kitti-car.mmdet3d,second,detection,kitti,true,Apache-2.0,5.30,mAP,78.2,78.21,mAP 78.21 · AP/Car 78.21
 second.kitti.mmdet3d,second,detection,kitti,true,Apache-2.0,5.33,mAP,65.3,65.55,mAP 65.55 · AP/Pedestrian 52.94 · AP/Cyclist 66.32 · AP/Car 77.39
 second.kitti.openpcdet,second,detection,kitti,true,Apache-2.0,5.33,mAP,66.25,66.26,mAP 66.26 · AP/Car 78.63 · AP/Pedestrian 52.98 · AP/Cyclist 67.16
@@ -275,6 +275,9 @@ votenet.sunrgbd.mmdet3d,votenet,detection,sunrgbd,true,Apache-2.0,0.95,mAP,59.78
 voxel-mamba.waymo,voxel_mamba,detection,waymo,false,,20.99,mAP,,,
 voxel-rcnn.kitti-car.openpcdet,voxel_rcnn,detection,kitti,true,Apache-2.0,7.59,mAP,84.54,84.53,mAP 84.53 · AP/Car 84.53
 voxelnext.nuscenes.openpcdet,voxelnext,detection,nuscenes,true,Apache-2.0,7.98,mAP,60.5,60.43,mAP 60.43 · NDS 66.63
+geotransformer.3dmatch.zheng-qin,geotransformer,registration,3dmatch,true,MIT,9.83,RR,92.5,92.48,RR 92.48 · FMR 98.14 · IR 70.93 · 3DLoMatch/RR 74.44 · 3DLoMatch/FMR 87.07 · 3DLoMatch/IR 43.54
+geotransformer.kitti.zheng-qin,geotransformer,registration,kitti,true,MIT,25.50,RR,99.8,99.82,RR 99.82 · RRE 0.24 · RTE 6.33
+geotransformer.modelnet40.zheng-qin,geotransformer,registration,modelnet40,true,MIT,5.21,RRE,1.577,1.597,RRE 1.60 · RTE 0.02 · RMSE 0.02
 act.dvae.runpei-dong,act,pretraining,shapenet55,true,MIT,116.19,,,,
 act.pretrain.runpei-dong,act,pretraining,shapenet55,true,MIT,141.76,,,,
 concerto-base-origin.pretrain.pointcept,concerto,pretraining,pretrain,true,CC-BY-NC-4.0,108.46,,,,

@@ -15,7 +15,7 @@ from torch_geometric.utils import scatter
 
 import torch_pointcloud.transforms as T
 from torch_pointcloud.datasets.forinstance import FORINSTANCE_LEARNING_MAP, FORINSTANCE_TREE_LEARNING_MAP
-from torch_pointcloud.layers import SparseResNetBlock, StridedSparseConv3d, StridedSparseConvTranspose3d
+from torch_pointcloud.layers import SparseBasicBlock, StridedSparseConv3d, StridedSparseConvTranspose3d
 from torch_pointcloud.layers.act import create_act
 from torch_pointcloud.layers.norms import create_norm
 from torch_pointcloud.models._base import InstanceSegmentationModel
@@ -55,13 +55,24 @@ class ForAINetOutput(TypedDict):
     batch: Tensor
 
 
+class ForAINetResidualBlock(SparseBasicBlock):
+    """`SparseBasicBlock` with the last activation before the sum instead of after it."""
+
+    def forward(self, x: "SparseConvTensor") -> "SparseConvTensor":
+        out = self.conv1(x)
+        out = out.replace_feature(self.act(self.norm1(out.features)))
+        out = self.conv2(out)
+        out = out.replace_feature(self.act(self.norm2(out.features)))
+        return out.replace_feature(out.features + self.proj(x).features)
+
+
 # inspired by: https://github.com/SmartForest-no/SegmentAnyTree/blob/a3561ed8447bbb7938f059ba65a3e9c97d6e2ee9/torch_points3d/modules/MinkowskiEngine/api_modules.py#L235
 class ForAINetEncoderBlock(nn.Module):
     r"""One level of the ForAINet sparse U-Net encoder: a convolution, then residual blocks.
 
     The $3^3$ convolution is a submanifold one at stride 1, where it sets the width to `out_channels`, and a
     `StridedSparseConv3d` onto the parent voxels at stride 2, where it keeps `in_channels`; normalization and
-    activation follow it, then `num_blocks` `SparseResNetBlock`s reach `out_channels`.
+    activation follow it, then `num_blocks` `ForAINetResidualBlock`s reach `out_channels`.
 
     Args:
         in_channels: Number of input channels.
@@ -98,7 +109,7 @@ class ForAINetEncoderBlock(nn.Module):
         self.act = create_act(act, **(act_kwargs or {})) or nn.Identity()
         self.blocks = spconv.SparseSequential(
             *[
-                SparseResNetBlock(
+                ForAINetResidualBlock(
                     width if i == 0 else out_channels,
                     out_channels,
                     indice_key=indice_key,
@@ -159,7 +170,7 @@ class ForAINetDecoderBlock(nn.Module):
         self.act = create_act(act, **(act_kwargs or {})) or nn.Identity()
         self.blocks = spconv.SparseSequential(
             *[
-                SparseResNetBlock(
+                ForAINetResidualBlock(
                     width if i == 0 else out_channels,
                     out_channels,
                     indice_key=indice_key,
@@ -293,17 +304,18 @@ class ForAINetUNet(nn.Module):
 
 # inspired by: https://github.com/SmartForest-no/SegmentAnyTree/blob/a3561ed8447bbb7938f059ba65a3e9c97d6e2ee9/torch_points3d/models/panoptic/PointGroup3heads.py#L22
 class ForAINetInstanceSegmentation(InstanceSegmentationModel):
-    r"""ForAINet: semantic segmentation and individual trees of forest point clouds.
+    r"""ForAINet: semantic and instance segmentation of point clouds, introduced for the trees of forest scans.
 
     Reference: :github: [prs-eth/ForAINet](https://github.com/prs-eth/ForAINet).
     A PointGroup network: a `ForAINetUNet` encodes the voxels, then three MLP heads predict per voxel the semantic
     logits, an offset to the centre of its instance and an instance embedding. `decode` groups the voxels of every
     class but `stuff_classes` into proposals twice, by growing regions over the voxels moved by their offsets and
     by mean shift over the embeddings, and scores every proposal with a second, smaller `ForAINetUNet` over the
-    backbone features of its voxels, max-pooled and mapped to a confidence by a linear layer.
+    backbone features of its voxels, max-pooled and mapped to a confidence per instance class by a linear layer.
 
-    The instances have a single class, so `decode` labels every one $0$: instance labels do not index the semantic
-    classes (the registry's `classes`), which `num_semantic_classes` sets.
+    The two class counts are independent: `num_semantic_classes` is the number of classes of the voxels, `num_classes`
+    the number of classes of the instances. The proposals are grown over the voxels of all the semantic classes that
+    hold instances, taken together, and the scorer then gives each proposal its instance class, the most confident one.
 
     `forward` takes the voxel features `x`, their positions `pos` (the units of the offsets and of
     `cluster_radius`), their integer grid coordinates `pos_grid`, non-negative, and the voxel `batch`. It predicts
@@ -313,8 +325,8 @@ class ForAINetInstanceSegmentation(InstanceSegmentationModel):
 
     Args:
         in_channels: Number of input voxel feature channels.
-        num_semantic_classes: Number of semantic classes of the semantic head, the class count to change for
-            fine-tuning (the model takes no `num_classes`: its instances have one class).
+        num_classes: Number of instance classes.
+        num_semantic_classes: Number of semantic classes $C_\text{sem}$ of the per-voxel semantic head.
         stuff_classes: Semantic classes that hold no instance.
         channels: Output width of every backbone encoder block.
         strides: Stride of every backbone encoder block.
@@ -326,28 +338,44 @@ class ForAINetInstanceSegmentation(InstanceSegmentationModel):
         scorer_decoder_channels: Output width of every scorer decoder block, all strided.
         act: U-Net activation passed to `create_act`.
         act_kwargs: Extra keyword arguments for the U-Net activation.
-        norm: U-Net normalization passed to `create_norm`.
-        norm_kwargs: Extra keyword arguments for the U-Net normalization.
+        norm: Normalization of the U-Nets and the three voxel heads, passed to `create_norm`.
+        norm_kwargs: Extra keyword arguments for the normalization.
         head_act: Activation of the hidden layer of the semantic, offset and embedding heads.
         head_act_kwargs: Extra keyword arguments for the head activation.
         cluster_radius: Link radius of the region growing, in the units of `pos`.
         cluster_max_neighbors: Number of links of a voxel in the region growing.
         min_cluster_size: Fewest voxels of a grown region.
         bandwidth: Bandwidth of the mean shift.
-        min_mean_shift_size: Fewest voxels of a scene's instance classes for the mean shift to run on it.
 
     Shape:
         - Input: voxel features $(V, \text{in\_channels})$, voxel positions $(V, 3)$, voxel grid coordinates
           $(V, 3)$ and voxel batch $(V,)$.
         - Output: `ForAINetOutput`, decoded by `decode` into proposal masks over the $V$ voxels.
+
+    Example:
+        ```python
+        import torch
+        from torch_pointcloud.models import ForAINetInstanceSegmentation
+
+        # Cars, trucks and pedestrians are the instances; road, building and vegetation (0 to 2) hold none.
+        model = ForAINetInstanceSegmentation(4, num_classes=3, num_semantic_classes=6, stuff_classes=[0, 1, 2])
+        model = model.cuda().eval()
+        pos_grid = torch.cartesian_prod(torch.arange(10), torch.arange(10), torch.arange(10)).cuda()
+        pos = pos_grid * 0.2
+        x = torch.cat([pos, pos[:, 2:]], dim=1)
+        batch = torch.zeros(1000, dtype=torch.long).cuda()
+        instances = model.decode(model(x, pos, pos_grid, batch))
+        instances["labels"]  # (K,), one of the 3 instance classes per proposal
+        ```
     """
 
     def __init__(
         self,
         in_channels: int,
+        num_classes: int,
         num_semantic_classes: int,
         *,
-        stuff_classes: Sequence[int] = (0,),
+        stuff_classes: Sequence[int] = (),
         channels: Sequence[int] = (16, 32, 48, 64, 80, 96, 112),
         strides: Sequence[int] = (1, 2, 2, 2, 2, 2, 2),
         decoder_channels: Sequence[int] = (96, 80, 64, 48, 32, 16, 16),
@@ -366,9 +394,8 @@ class ForAINetInstanceSegmentation(InstanceSegmentationModel):
         cluster_max_neighbors: int = 200,
         min_cluster_size: int = 10,
         bandwidth: float = 0.6,
-        min_mean_shift_size: int = 4,
     ) -> None:
-        super().__init__(in_channels=in_channels, num_classes=1)
+        super().__init__(in_channels=in_channels, num_classes=num_classes)
         self.num_semantic_classes = num_semantic_classes
         self.stuff_classes = ensure_tuple(stuff_classes)
         self.channels = ensure_tuple(channels)
@@ -389,7 +416,6 @@ class ForAINetInstanceSegmentation(InstanceSegmentationModel):
         self.cluster_max_neighbors = cluster_max_neighbors
         self.min_cluster_size = min_cluster_size
         self.bandwidth = bandwidth
-        self.min_mean_shift_size = min_mean_shift_size
 
         self.backbone = ForAINetUNet(
             in_channels,
@@ -403,19 +429,19 @@ class ForAINetInstanceSegmentation(InstanceSegmentationModel):
             norm=norm,
             norm_kwargs=norm_kwargs,
         )
-        self.semantic_head = self.configure_head()
+        self.semantic_head = self.configure_semantic_head()
         self.offset_head = MLP(
             [self.num_features, self.num_features, 3],
             act=head_act,
             act_kwargs=head_act_kwargs,
-            norm="batch_norm",
+            norm=create_norm(self.norm, self.num_features, **(self.norm_kwargs or {})),
             bias=[False, True],
         )
         self.embedding_head = MLP(
             [self.num_features, self.num_features, embedding_channels],
             act=head_act,
             act_kwargs=head_act_kwargs,
-            norm="batch_norm",
+            norm=create_norm(self.norm, self.num_features, **(self.norm_kwargs or {})),
             bias=[False, True],
         )
         self.scorer = ForAINetUNet(
@@ -430,9 +456,13 @@ class ForAINetInstanceSegmentation(InstanceSegmentationModel):
             norm=norm,
             norm_kwargs=norm_kwargs,
         )
-        self.score_head = nn.Linear(self.scorer_decoder_channels[-1], 1)
+        self.score_head = self.configure_head()
 
-    def configure_head(self) -> MLP:
+    def configure_head(self) -> nn.Module:
+        """Build the linear layer from the pooled scorer features of a proposal to its `num_classes` confidences."""
+        return nn.Linear(self.scorer_decoder_channels[-1], self.num_classes)
+
+    def configure_semantic_head(self) -> nn.Module:
         """Build the semantic head.
 
         A hidden linear layer without bias, normalization and activation, then a linear layer to the
@@ -442,7 +472,7 @@ class ForAINetInstanceSegmentation(InstanceSegmentationModel):
             [self.num_features, self.num_features, self.num_semantic_classes],
             act=self.head_act,
             act_kwargs=self.head_act_kwargs,
-            norm="batch_norm",
+            norm=create_norm(self.norm, self.num_features, **(self.norm_kwargs or {})),
             bias=[False, True],
         )
 
@@ -450,6 +480,14 @@ class ForAINetInstanceSegmentation(InstanceSegmentationModel):
     def num_features(self) -> int:
         """Channel count $C$ of the backbone features entering the heads."""
         return self.decoder_channels[-1]
+
+    def reset_classifier(self, num_classes: int) -> None:
+        """Rebuild the score head for `num_classes` instance classes, keeping the scorer and the semantic head."""
+        if num_classes < 1:
+            raise ValueError(f"An instance segmentation model needs at least one class, got num_classes={num_classes}.")
+
+        self.num_classes = num_classes
+        self.score_head = self.configure_head()
 
     def forward_features(self, x: Tensor, pos_grid: Tensor, batch: Tensor) -> Tensor:
         r"""Encode the voxels with the backbone U-Net.
@@ -492,7 +530,7 @@ class ForAINetInstanceSegmentation(InstanceSegmentationModel):
         return self.forward_head(features, pos, pos_grid, batch)
 
     def score(self, features: Tensor, pos_grid: Tensor, mask_index: Tensor, num_proposals: int) -> Tensor:
-        r"""Confidence of every proposal, from the backbone features of its voxels.
+        r"""Confidence of every proposal for every instance class, from the backbone features of its voxels.
 
         Each proposal is one scene of the scorer U-Net; its output features are max-pooled over the proposal.
 
@@ -503,7 +541,7 @@ class ForAINetInstanceSegmentation(InstanceSegmentationModel):
             num_proposals: Number of proposals $K$.
 
         Returns:
-            The confidence in $(0, 1)$ of every proposal, shape $(K,)$.
+            The confidences in $(0, 1)$, independent across the classes, shape $(K, \text{num\_classes})$.
         """
         proposal, voxel = mask_index
         sparse_x = convert_to_spconv_tensor(
@@ -514,7 +552,7 @@ class ForAINetInstanceSegmentation(InstanceSegmentationModel):
             batch_size=num_proposals,
         )
         pooled = scatter(self.scorer(sparse_x).features, proposal, dim=0, dim_size=num_proposals, reduce="max")
-        return self.score_head(pooled).squeeze(1).sigmoid()
+        return self.score_head(pooled).sigmoid()
 
     @torch.no_grad()
     def decode(self, output: ForAINetOutput) -> InstanceSegmentation3D:
@@ -522,8 +560,8 @@ class ForAINetInstanceSegmentation(InstanceSegmentationModel):
 
         The voxels whose predicted class is not a stuff class grow into regions after moving by their offsets
         (links within `cluster_radius`, regions of at least `min_cluster_size` voxels), and are clustered by mean
-        shift over their embeddings in the scenes holding at least `min_mean_shift_size` of them. Every region and
-        every cluster is a proposal, scored by `score`; the two groupings overlap, so proposals do too.
+        shift over their embeddings. Every region and every cluster is a proposal, which takes the class of its
+        highest `score` confidence; the two groupings overlap, so proposals do too.
 
         Args:
             output: The `forward` output.
@@ -546,31 +584,30 @@ class ForAINetInstanceSegmentation(InstanceSegmentationModel):
             max_num_neighbors=self.cluster_max_neighbors,
             min_cluster_size=self.min_cluster_size,
         )
-        counts = torch.bincount(thing_batch)
-        shifted = index[counts[thing_batch] >= self.min_mean_shift_size] if index.numel() else index
-        modes = mean_shift(output["embedding"][shifted], self.bandwidth, batch[shifted], bin_seeding=True)
+        modes = mean_shift(output["embedding"][index], self.bandwidth, thing_batch, bin_seeding=True)
 
         proposals: List[Tensor] = []
         voxels: List[Tensor] = []
         num_proposals = 0
-        for members, labels in ((index, regions), (shifted, modes)):
+        for labels in (regions, modes):
             kept = labels >= 0
             proposals.append(labels[kept] + num_proposals)
-            voxels.append(members[kept])
+            voxels.append(index[kept])
             num_proposals += int(labels.max()) + 1 if bool(kept.any()) else 0
         proposal, voxel = torch.cat(proposals), torch.cat(voxels)
         order = torch.argsort(proposal * batch.numel() + voxel)
         mask_index = torch.stack([proposal[order], voxel[order]])
 
         proposal_batch = scatter(batch[voxel], proposal, dim=0, dim_size=num_proposals, reduce="max")
-        scores = (
+        confidences = (
             self.score(output["features"], output["pos_grid"], mask_index, num_proposals)
             if num_proposals
-            else output["features"].new_zeros(0)
+            else output["features"].new_zeros(0, self.num_classes)
         )
+        scores, labels = confidences.max(dim=1)
         return {
             "mask_index": mask_index,
-            "labels": torch.zeros_like(proposal_batch),
+            "labels": labels,
             "scores": scores.float(),
             "batch": proposal_batch,
             "semantic_logits": output["semantic_logits"],
@@ -610,7 +647,7 @@ def _forainet_transform(learning_map: Dict[int, int], height: T.DictTransform) -
         url="hf://torch-pointcloud/segment-any-tree.for-instance.nibio/resolve/965d6be3b9aec87f594d61b540d003af7a498d88/model.safetensors",
         dataset="for-instance",
         metrics={"F1": 78.51, "precision": 75.79, "recall": 81.42, "MUCov": 78.54, "mIoU": 99.44},
-        classes=("non_tree", "tree"),
+        classes=("tree",),
         author="nibio",
         license="MIT",
     ),
@@ -621,6 +658,7 @@ def _forainet_transform(learning_map: Dict[int, int], height: T.DictTransform) -
     ),
     hparams=dict(
         in_channels=4,
+        num_classes=1,
         num_semantic_classes=2,
         stuff_classes=[0],
         head_act_kwargs=dict(negative_slope=0.2),
@@ -638,7 +676,7 @@ def segment_any_tree_for_instance(**hparams: Any) -> ForAINetInstanceSegmentatio
         url="hf://torch-pointcloud/forainet.for-instance.prs-eth/resolve/ce1571ecd9442652ea3e6d325440d2a1cbb8c459/model.safetensors",
         dataset="for-instance",
         metrics={"F1": 82.64, "precision": 85.95, "recall": 79.57, "MUCov": 77.64, "mIoU": 74.52},
-        classes=("low_vegetation", "terrain", "stem", "live_branches", "woody_branches"),
+        classes=("tree",),
         author="prs-eth",
         license="BSD-3-Clause",
     ),
@@ -649,6 +687,7 @@ def segment_any_tree_for_instance(**hparams: Any) -> ForAINetInstanceSegmentatio
     ),
     hparams=dict(
         in_channels=4,
+        num_classes=1,
         num_semantic_classes=5,
         stuff_classes=[0, 1],
         head_act_kwargs=dict(negative_slope=0.2),
