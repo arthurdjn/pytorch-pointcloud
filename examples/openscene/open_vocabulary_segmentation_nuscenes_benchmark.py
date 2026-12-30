@@ -15,7 +15,7 @@ import torch_pointcloud.transforms as T
 from torch_pointcloud.config import DATA_DIR
 from torch_pointcloud.datasets import NuScenes, NuScenesMini
 from torch_pointcloud.datasets.nuscenes import NUSCENES_LIDARSEG_CLASSES, NUSCENES_LIDARSEG_LEARNING_MAP
-from torch_pointcloud.inferers import Inferer, SimpleInferer, TTAInferer
+from torch_pointcloud.inferers import Inferer, SimpleInferer, TTASegmentationInferer
 from torch_pointcloud.metrics import accuracy, confusion_matrix, intersection_over_union
 from torch_pointcloud.models import OpenVocabularySegmentationModel, create_model
 from torch_pointcloud.utils.data import DataKeys, PointCloudDataLoader
@@ -181,7 +181,9 @@ def configure_dataloader(args: Namespace) -> DataLoader:
 def configure_inferer(args: Namespace) -> Inferer:
     if args.simple:
         return SimpleInferer()
-    return TTAInferer(base=SimpleInferer(), transforms=TTA_TRANSFORM, num_passes=NUM_PASSES, aggregate="mean")
+    return TTASegmentationInferer(
+        base=SimpleInferer(), transforms=TTA_TRANSFORM, num_passes=NUM_PASSES, aggregate="mean"
+    )
 
 
 @torch.no_grad()
