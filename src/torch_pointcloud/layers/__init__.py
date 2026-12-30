@@ -92,7 +92,7 @@ from .pools import (
     create_adaptive_pool,
     create_pool,
 )
-from .positional_encoding import PositionEmbeddingSine
+from .positional_encoding import PositionEmbeddingFourier, PositionEmbeddingSine
 from .predator_blocks import CrossAttentionBlock, EdgeConvBlock
 from .pvcnn_blocks import PVConv, SE3d, Voxelization
 from .radius_max_pool import RadiusMaxPool
@@ -256,6 +256,7 @@ __all__ = [
     "Point3DRoPE",
     "PatchLayout",
     "RelativePositionalEncoding",
+    "PositionEmbeddingFourier",
     "PositionEmbeddingSine",
     "CrossAttentionBlock",
     "EdgeConvBlock",

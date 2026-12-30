@@ -49,6 +49,8 @@ DISPLAY_TITLES = {
     "spvcnn": "SPVCNN",
     "cylinder3d": "Cylinder3D",
     "spunet": "SpUNet",
+    "sgiformer": "SGIFormer",
+    "softgroup": "SoftGroup",
     "spformer": "SPFormer",
     "spformer_unet": "SPFormer-UNet",
     "openscene": "OpenScene",

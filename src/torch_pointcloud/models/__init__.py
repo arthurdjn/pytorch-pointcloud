@@ -66,6 +66,8 @@ from .randlanet import RandLANetClassification, RandLANetSegmentation
 from .recon import ReConClassification, ReConPartSegmentation, ReConPretraining
 from .regtr import RegTRRegistration
 from .second import SECONDDetection, SECONDIoUDetection, SECONDMultiHeadDetection
+from .sgiformer import SGIFormerInstanceSegmentation
+from .softgroup import SoftGroupInstanceSegmentation
 from .sonata import SonataSegmentation
 from .spformer import SPFormerInstanceSegmentation
 from .spformer_unet import SPFormerUNetSegmentation
@@ -185,6 +187,8 @@ __all__ = [
     "SECONDIoUDetection",
     "SECONDMultiHeadDetection",
     "SonataSegmentation",
+    "SGIFormerInstanceSegmentation",
+    "SoftGroupInstanceSegmentation",
     "SPFormerInstanceSegmentation",
     "SPFormerUNetSegmentation",
     "SphereFormerSegmentation",
