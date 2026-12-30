@@ -21,6 +21,9 @@ All notable changes to this project are documented in this file. The format is b
 - Added a `prefix` argument to `extract_zip`, limiting the extracted members.
 - Changed `KPConvBlock` and `KPResidualBlock` to pass the batch index to the normalizations that take one.
 - Fixed `ops.serialization.serialize` returning wrong codes for a `depth` too small for `pos_grid`: it raises a `ValueError`.
+- Fixed `Voxelize`, `voxelize` and `ops.voxelization.sparse_voxelize(origin="min")` giving distinct voxels the same coordinates on CUDA, and putting points on a cell edge in another voxel than on CPU.
+- Fixed the voxels of `Voxelize` and `voxelize` on integer positions with a fractional `size`, and with `origin="grid"` on positions whose minimum lies on a cell boundary.
+- Fixed the type hints of `sparse_voxelize(return_inverse=True)` called without `reduce`.
 
 ## 0.0.23 (2026-12-22)
 
