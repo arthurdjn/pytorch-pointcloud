@@ -50,7 +50,7 @@ MODULE_EXTRAS: Dict[str, Tuple[str, ...]] = {
     "cylinder3d": ("spconv",),
     "dgcnn": ("pyg-lib",),
     "fcaf3d": ("spconv",),
-    "forainet": ("spconv",),
+    "forainet": ("spconv", "pyg-lib"),
     "geotransformer": ("pyg-lib",),
     "groupfree3d": ("pyg-lib",),
     "kpconv": ("pyg-lib",),
