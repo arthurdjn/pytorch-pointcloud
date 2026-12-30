@@ -46,6 +46,7 @@ MODEL_LABELS = {
     "litept": "LitePT",
     "minkunet": "MinkUNet",
     "octformer": "OctFormer",
+    "openscene": "OpenScene",
     "pcp_mae": "PCP-MAE",
     "pct": "PCT",
     "point2vec": "point2vec",
@@ -100,6 +101,11 @@ TASKS: Dict[str, Tuple[str, str, str]] = {
         "Instance segmentation",
         "models/instance-segmentation.md",
         "M0,-5.5L5.2,-1.7L3.2,4.5H-3.2L-5.2,-1.7Z",
+    ),
+    "open-vocabulary-segmentation": (
+        "Open-vocabulary segmentation",
+        "models/open-vocabulary.md",
+        "M-1.5,-5.5h3v4h4v3h-4v4h-3v-4h-4v-3h4Z",
     ),
     "detection": ("Detection", "models/detection.md", "M0,-5.5L5.5,0L0,5.5L-5.5,0Z"),
     "registration": ("Registration", "models/registration.md", "M-5,-5h4v4h-4ZM1,1h4v4h-4ZM-2.2,-2.2L2.2,2.2"),
@@ -284,6 +290,7 @@ def metric_label(task: str, dataset: str) -> str:
         "part-segmentation": "Instance mIoU",
         "semantic-segmentation": "mIoU",
         "instance-segmentation": "mAP",
+        "open-vocabulary-segmentation": "mIoU",
         "registration": "RR",
     }
     return labels.get(task, "")

@@ -4,6 +4,7 @@ from ._base import (
     ClassificationModel,
     DetectionModel,
     InstanceSegmentationModel,
+    OpenVocabularySegmentationModel,
     PartSegmentationModel,
     PretrainingModel,
     RegistrationModel,
@@ -36,6 +37,7 @@ from .lion import LIONDetection
 from .litept import LitePTSegmentation
 from .minkunet import MinkUNetSegmentation
 from .octformer import OctFormerClassification, OctFormerSegmentation
+from .openscene import OpenSceneOpenVocabularySegmentation
 from .parta2 import PartA2Detection
 from .pcp_mae import PCPMAEClassification, PCPMAEPretraining
 from .pct import PCTClassification
@@ -85,6 +87,7 @@ __all__ = [
     "DetectionModel",
     "InstanceSegmentationModel",
     "PartA2Detection",
+    "OpenVocabularySegmentationModel",
     "PartSegmentationModel",
     "PretrainingModel",
     "RegistrationModel",
@@ -119,6 +122,7 @@ __all__ = [
     "MinkUNetSegmentation",
     "OctFormerClassification",
     "OctFormerSegmentation",
+    "OpenSceneOpenVocabularySegmentation",
     "PCTClassification",
     "PointBERTClassification",
     "PointBERTDiscreteVAE",
