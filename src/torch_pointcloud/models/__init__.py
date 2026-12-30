@@ -29,6 +29,7 @@ from .curvenet import CurveNetClassification, CurveNetPartSegmentation
 from .cylinder3d import Cylinder3DSegmentation
 from .dgcnn import DGCNNClassification, DGCNNPartSegmentation, DGCNNSegmentation
 from .fcaf3d import FCAF3DDetection
+from .find3d import Find3DOpenVocabularySegmentation
 from .forainet import ForAINetInstanceSegmentation
 from .geotransformer import GeoTransformerRegistration
 from .groupfree3d import GroupFree3DDetection
@@ -63,6 +64,7 @@ from .pvcnn import PVCNNClassification, PVCNNPartSegmentation, PVCNNSegmentation
 from .pvcnn2 import PVCNN2Classification, PVCNN2Segmentation
 from .randlanet import RandLANetClassification, RandLANetSegmentation
 from .recon import ReConClassification, ReConPartSegmentation, ReConPretraining
+from .regionplc import RegionPLCOpenVocabularySegmentation
 from .second import SECONDDetection, SECONDIoUDetection, SECONDMultiHeadDetection
 from .sgiformer import SGIFormerInstanceSegmentation
 from .softgroup import SoftGroupInstanceSegmentation
@@ -112,6 +114,7 @@ __all__ = [
     "DGCNNPartSegmentation",
     "DGCNNSegmentation",
     "FCAF3DDetection",
+    "Find3DOpenVocabularySegmentation",
     "ForAINetInstanceSegmentation",
     "GeoTransformerRegistration",
     "GroupFree3DDetection",
@@ -179,6 +182,7 @@ __all__ = [
     "PVCNN2Segmentation",
     "RandLANetClassification",
     "RandLANetSegmentation",
+    "RegionPLCOpenVocabularySegmentation",
     "SECONDDetection",
     "SECONDIoUDetection",
     "SECONDMultiHeadDetection",
