@@ -16,7 +16,7 @@ from torch import Tensor
 from tqdm import tqdm
 from typing_extensions import override
 
-from torch_pointcloud.utils.conversion import ensure_option, ensure_options
+from torch_pointcloud.utils.conversion import ensure_options
 from torch_pointcloud.utils.data import DataKeys
 from torch_pointcloud.utils.io import load_off
 from torch_pointcloud.utils.misc import parallel_map
@@ -565,7 +565,7 @@ class ModelNet40Hdf5(PointCloudDataset):
     | -------- | ----------- | ------- | --------------------------------- |
     | `pos`    | $(2048, 3)$ | float32 | Unit-sphere XYZ coordinates       |
     | `normal` | $(2048, 3)$ | float32 | Surface normals                   |
-    | `label`  | scalar      | int64   | Class index (40 classes)          |
+    | `label`  | scalar      | int64   | Index of the class in `classes`   |
 
     The HDF5 shards are used directly (no separate processed cache): `force_process` is accepted for
     contract parity and is a no-op.
@@ -573,6 +573,7 @@ class ModelNet40Hdf5(PointCloudDataset):
     Args:
         root: Root directory where the dataset should be stored.
         train: If `True`, loads the training set, otherwise the test set.
+        classes: The class names to include in the dataset. If `"all"`, all classes are included.
         transform: A function/transform that takes in a dictionary containing the data and returns a transformed version.
         download: If `True`, downloads the dataset from the internet and puts it in `root`.
         force_download: If `True`, forces to download the dataset from the internet, even if it is already downloaded.
@@ -592,21 +593,23 @@ class ModelNet40Hdf5(PointCloudDataset):
     resource = "modelnet40_ply_hdf5_2048.zip"
     md5 = "5ae9e37d1527ff1500e41a7e9e2d50e4"
 
-    classes = MODELNET40_CLASSES
-
     def __init__(
         self,
         root: PathLike,
         *,
         train: bool = True,
+        classes: Union[str, Sequence[str]] = "all",
         transform: Optional[Callable[[Dict[str, Any]], Dict[str, Any]]] = None,
         download: bool = False,
         force_download: bool = False,
         force_process: bool = False,
         show_progress: bool = True,
     ) -> None:
+        classes = MODELNET40_CLASSES if classes == "all" else ensure_options(classes, MODELNET40_CLASSES, name="class")
+
         super().__init__(root)
         self.train = train
+        self.classes = tuple(sorted(classes))
         self._split = "train" if train else "test"
         self.transform = transform
         self.show_progress = show_progress
@@ -689,7 +692,9 @@ class ModelNet40Hdf5(PointCloudDataset):
         labels = np.concatenate(label_chunks, axis=0).astype(np.int64)
         if labels.ndim == 2 and labels.shape[1] == 1:
             labels = labels.squeeze(1)
-        self.labels = labels
+        targets = np.array([self.classes.index(name) if name in self.classes else -1 for name in MODELNET40_CLASSES])
+        labels = targets[labels]
+        self.pos, self.normal, self.labels = self.pos[labels >= 0], self.normal[labels >= 0], labels[labels >= 0]
 
     @override
     def __getitem__(self, index: int) -> Dict[str, Any]:
@@ -707,297 +712,3 @@ class ModelNet40Hdf5(PointCloudDataset):
     @override
     def __len__(self) -> int:
         return len(self.labels)
-
-
-# The 32 ModelNet40 classes without a rotational symmetry, the ones the RPM-Net registration benchmark keeps.
-MODELNET40_ASYMMETRIC_LABELS = (
-    0, 1, 2, 3, 4, 7, 8, 11, 12, 13, 14, 16, 17, 18, 20, 21,
-    22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 35, 36, 38, 39,
-)  # fmt: skip
-
-ModelNet40RegistrationProtocol = Literal["geotransformer", "rpm-net"]
-
-# The classes of the RPM-Net seen / unseen category split: the first 20 and the last 20 labels.
-MODELNET40_SEEN_CLASSES = MODELNET40_CLASSES[:20]
-MODELNET40_UNSEEN_CLASSES = MODELNET40_CLASSES[20:]
-
-
-def _euler_zyx_rotation(angles: np.ndarray) -> np.ndarray:
-    r"""Rotation matrix of extrinsic $z$-$y$-$x$ Euler angles in radians: a rotation about $z$, then $y$, then $x$ of
-    the fixed frame."""
-    (cz, cy, cx), (sz, sy, sx) = np.cos(angles), np.sin(angles)
-    rz = np.array([[cz, -sz, 0.0], [sz, cz, 0.0], [0.0, 0.0, 1.0]])
-    ry = np.array([[cy, 0.0, sy], [0.0, 1.0, 0.0], [-sy, 0.0, cy]])
-    rx = np.array([[1.0, 0.0, 0.0], [0.0, cx, -sx], [0.0, sx, cx]])
-    return rx @ ry @ rz
-
-
-class ModelNet40Registration(ModelNet40Hdf5):
-    r"""Synthetic registration pairs of ModelNet40 shapes, the benchmark of
-    :arxiv: [RPM-Net: Robust Point Matching using Learned Features](https://arxiv.org/abs/2003.13479)
-    by Yew and Lee, sampled as GeoTransformer or as RPM-Net does.
-
-    Every sample pairs two partial views of one `ModelNet40Hdf5` shape, separated by a random rigid transform (Euler
-    angles up to `rotation_magnitude` degrees about each axis, a translation up to `translation_magnitude`), each
-    cropped by a random plane keeping `keep_ratio` of its points, randomly subsampled to `num_points`, jittered by
-    Gaussian noise of standard deviation `noise_std` clipped at `noise_magnitude`, and shuffled; the normals follow
-    their points and the rotation, without noise. The two `protocol`s draw these steps differently:
-
-    - `"geotransformer"`: the shape is centered in the unit sphere and transformed, then each copy keeps the
-      points furthest along a plane normal of uniform spherical angles. The Euler angles and the translation drawn
-      are those of `transform`.
-    - `"rpm-net"`: each copy of the shape, as stored, keeps the points beyond a percentile along a normal uniform
-      on the sphere, then the source is transformed. The Euler angles and the translation drawn are those of the
-      motion applied to the source, and `transform` is its inverse. A deterministic sample reseeds its generator
-      before the crops, the transform and the subsampling, as the RPM-Net, Predator and RegTR evaluations do.
-
-    The 8 rotationally symmetric classes are left out when `asymmetric` is set. `MODELNET40_SEEN_CLASSES` and
-    `MODELNET40_UNSEEN_CLASSES` are the two halves of the benchmark's category split.
-
-    The draws come from NumPy: with `deterministic` (the default on the test set) the generator of sample $i$ is
-    seeded with $i$, so a pair is the same every time it is read and matches the published evaluation protocol;
-    otherwise the seed comes from the torch generator, so training pairs follow `seed_everything` and the DataLoader
-    worker seeds.
-
-    | Key          | Shape    | Dtype   | Description                                |
-    | ------------ | -------- | ------- | ------------------------------------------ |
-    | `pos`        | $(N, 3)$ | float32 | Source view                                |
-    | `normal`     | $(N, 3)$ | float32 | Source normals                             |
-    | `ref_pos`    | $(M, 3)$ | float32 | Reference view                             |
-    | `ref_normal` | $(M, 3)$ | float32 | Reference normals                          |
-    | `transform`  | $(4, 4)$ | float32 | Transform of the source onto the reference |
-    | `label`      | scalar   | int64   | Index of the class in `classes`            |
-
-    Args:
-        root: Root directory where the dataset should be stored.
-        train: If `True`, pairs the training shapes, otherwise the test shapes.
-        classes: The class names to include in the dataset. If `"all"`, all classes are included.
-        asymmetric: Whether the rotationally symmetric classes are dropped.
-        num_points: Number of points each view is subsampled to; a view of fewer points is returned whole, or filled
-            up with repeated points by `"rpm-net"`.
-        rotation_magnitude: Maximum Euler angle about each axis, in degrees.
-        translation_magnitude: Maximum translation along each axis.
-        keep_ratio: Fraction of the shape points each view keeps; at 0.5, `"rpm-net"` cuts through the centroid.
-        noise_magnitude: Clipping value of the Gaussian jitter; `None` adds no noise.
-        noise_std: Standard deviation of the Gaussian jitter.
-        protocol: How the pairs are drawn, `"geotransformer"` or `"rpm-net"`.
-        deterministic: Whether sample $i$ is drawn from a generator seeded with $i$; defaults to `not train`.
-        transform: A function/transform that takes in a dictionary containing the data and returns a transformed
-            version.
-        download: If `True`, downloads the dataset from the internet and puts it in `root`.
-        force_download: If `True`, forces to download the dataset from the internet, even if it is already downloaded.
-        force_process: Accepted for contract parity; the HDF5 shards are used directly, so this is a no-op.
-        show_progress: If `True`, displays a progress bar of the download and loading.
-
-    Example:
-        ```{.python notest}
-        from torch_pointcloud.datasets import ModelNet40Registration
-
-        dataset = ModelNet40Registration(root="data", train=False, download=True)
-        sample = dataset[0]
-        sample["pos"].shape, sample["ref_pos"].shape, sample["transform"].shape
-        ```
-    """
-
-    def __init__(
-        self,
-        root: PathLike,
-        *,
-        train: bool = True,
-        classes: Union[str, Sequence[str]] = "all",
-        asymmetric: bool = True,
-        num_points: int = 717,
-        rotation_magnitude: float = 45.0,
-        translation_magnitude: float = 0.5,
-        keep_ratio: float = 0.7,
-        noise_magnitude: Optional[float] = 0.05,
-        noise_std: float = 0.01,
-        protocol: ModelNet40RegistrationProtocol = "geotransformer",
-        deterministic: Optional[bool] = None,
-        transform: Optional[Callable[[Dict[str, Any]], Dict[str, Any]]] = None,
-        download: bool = False,
-        force_download: bool = False,
-        force_process: bool = False,
-        show_progress: bool = True,
-    ) -> None:
-        if num_points < 1:
-            raise ValueError(f"`num_points` must be at least 1, got {num_points}.")
-        if not 0.0 < keep_ratio <= 1.0:
-            raise ValueError(f"`keep_ratio` must be in (0, 1], got {keep_ratio}.")
-        ensure_option(protocol, ModelNet40RegistrationProtocol, name="protocol")
-
-        names = MODELNET40_CLASSES if classes == "all" else ensure_options(classes, MODELNET40_CLASSES, name="class")
-        super().__init__(
-            root,
-            train=train,
-            transform=transform,
-            download=download,
-            force_download=force_download,
-            force_process=force_process,
-            show_progress=show_progress,
-        )
-        self.num_points = num_points
-        self.rotation_magnitude = rotation_magnitude
-        self.translation_magnitude = translation_magnitude
-        self.keep_ratio = keep_ratio
-        self.noise_magnitude = noise_magnitude
-        self.noise_std = noise_std
-        self.protocol = protocol
-        self.deterministic = (not train) if deterministic is None else deterministic
-        self.classes = tuple(sorted(names))
-
-        labels = [MODELNET40_CLASSES.index(name) for name in self.classes]
-        kept = [label for label in labels if not asymmetric or label in MODELNET40_ASYMMETRIC_LABELS]
-        self.indices = np.flatnonzero(np.isin(self.labels, kept))
-
-    @property
-    def name(self) -> str:
-        """The pairs are drawn from the `ModelNet40Hdf5` shards, so the two datasets share their directory."""
-        return ModelNet40Hdf5.__name__
-
-    def sample_pair(
-        self, points: np.ndarray, normals: np.ndarray, rng: np.random.RandomState
-    ) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-        r"""Two partial views of a shape with their normals, and the transform of the source onto the reference.
-
-        Args:
-            points: Shape points, shape $(P, 3)$.
-            normals: Shape normals, shape $(P, 3)$.
-            rng: Generator every draw of the pair comes from.
-
-        Returns:
-            The source points and normals, the reference points and normals, and the $(4, 4)$ transform.
-        """
-        points = points - points.mean(axis=0)
-        ref_points = points / np.max(np.linalg.norm(points, axis=1))
-
-        angles = rng.rand(3) * np.pi * self.rotation_magnitude / 180.0
-        translation = rng.uniform(-self.translation_magnitude, self.translation_magnitude, 3)
-        transform = np.eye(4)
-        transform[:3, :3] = _euler_zyx_rotation(angles)
-        transform[:3, 3] = translation
-        src_points = (ref_points - translation) @ transform[:3, :3]
-        src_normals = normals @ transform[:3, :3]
-
-        views = []
-        for view, view_normals in ((ref_points, normals), (src_points, src_normals)):
-            num_kept = int(np.floor(view.shape[0] * self.keep_ratio + 0.5))
-            phi, theta = rng.uniform(0.0, 2 * np.pi), rng.uniform(0.0, np.pi)
-            plane = np.array([np.sin(theta) * np.cos(phi), np.sin(theta) * np.sin(phi), np.cos(theta)])
-            kept = np.argsort(-(view @ plane))[:num_kept]
-            views.append((view[kept], view_normals[kept]))
-        subsets = [rng.permutation(view.shape[0])[: self.num_points] for view, _ in views]
-        views = [(view[subset], view_normals[subset]) for (view, view_normals), subset in zip(views, subsets)]
-        if self.noise_magnitude is not None:
-            views = [
-                (
-                    view
-                    + np.clip(
-                        rng.normal(scale=self.noise_std, size=view.shape), -self.noise_magnitude, self.noise_magnitude
-                    ),
-                    view_normals,
-                )
-                for view, view_normals in views
-            ]
-        orders = [rng.permutation(view.shape[0]) for view, _ in views]
-        (ref_view, ref_normals), (src_view, src_view_normals) = [
-            (view[order], view_normals[order]) for (view, view_normals), order in zip(views, orders)
-        ]
-        return src_view, src_view_normals, ref_view, ref_normals, transform
-
-    def sample_cropped_pair(
-        self, points: np.ndarray, normals: np.ndarray, seed: int
-    ) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-        r"""Two partial views of a shape, cropped before the transform, with their normals and the transform of the
-        source onto the reference.
-
-        Args:
-            points: Points of the shape, shape $(N, 3)$.
-            normals: Normals of the shape, shape $(N, 3)$.
-            seed: Seed of the crops, the transform, the subsampling and the jitter.
-
-        Returns:
-            The source points and normals, the reference points and normals, and the $(4, 4)$ transform.
-        """
-        rng = np.random.RandomState(seed)
-        views = []
-        for _ in range(2):
-            phi, theta = rng.uniform(0.0, 2 * np.pi), np.arccos(rng.uniform(-1.0, 1.0))
-            plane = np.array([np.sin(theta) * np.cos(phi), np.sin(theta) * np.sin(phi), np.cos(theta)])
-            distances = (points - points.mean(axis=0)) @ plane
-            # Half views are cut through the centroid; the percentile is taken with a float32 ratio.
-            threshold = (
-                0.0 if self.keep_ratio == 0.5 else np.percentile(distances, (1 - np.float32(self.keep_ratio)) * 100)
-            )
-            kept = distances > threshold
-            views.append((points[kept], normals[kept]))
-        (src_points, src_normals), (ref_points, ref_normals) = views
-
-        if self.deterministic:
-            rng = np.random.RandomState(seed)
-        angles = np.array([rng.uniform() for _ in range(3)])[::-1] * np.pi * self.rotation_magnitude / 180.0
-        transform = np.eye(4, dtype=np.float32)
-        transform[:3, :3] = _euler_zyx_rotation(angles)
-        transform[:3, 3] = rng.uniform(-self.translation_magnitude, self.translation_magnitude, 3)
-        src_points = src_points @ transform[:3, :3].T + transform[:3, 3]
-        src_normals = src_normals @ transform[:3, :3].T
-        inverse = np.eye(4, dtype=np.float32)
-        inverse[:3, :3] = transform[:3, :3].T
-        inverse[:3, 3] = -transform[:3, :3].T @ transform[:3, 3]
-
-        if self.deterministic:
-            rng = np.random.RandomState(seed)
-        # A view of fewer points keeps every point once and repeats random ones up to `num_points`.
-        subsets = [
-            rng.choice(view.shape[0], self.num_points, replace=False)
-            if view.shape[0] >= self.num_points
-            else np.concatenate(
-                [
-                    rng.choice(view.shape[0], view.shape[0], replace=False),
-                    rng.choice(view.shape[0], self.num_points - view.shape[0], replace=True),
-                ]
-            )
-            for view in (src_points, ref_points)
-        ]
-        src_points, src_normals = src_points[subsets[0]], src_normals[subsets[0]]
-        ref_points, ref_normals = ref_points[subsets[1]], ref_normals[subsets[1]]
-        if self.noise_magnitude is not None:
-            src_points = src_points + np.clip(
-                rng.normal(0.0, self.noise_std, size=src_points.shape), -self.noise_magnitude, self.noise_magnitude
-            )
-            ref_points = ref_points + np.clip(
-                rng.normal(0.0, self.noise_std, size=ref_points.shape), -self.noise_magnitude, self.noise_magnitude
-            )
-        ref_order, src_order = rng.permutation(ref_points.shape[0]), rng.permutation(src_points.shape[0])
-        return src_points[src_order], src_normals[src_order], ref_points[ref_order], ref_normals[ref_order], inverse
-
-    @override
-    def __getitem__(self, index: int) -> Dict[str, Any]:
-        shape_index = int(self.indices[index])
-        seed = index if self.deterministic else int(torch.randint(0, 2**31 - 1, (1,)).item())
-        if self.protocol == "rpm-net":
-            src_points, src_normals, ref_points, ref_normals, transform = self.sample_cropped_pair(
-                self.pos[shape_index], self.normal[shape_index], seed
-            )
-        else:
-            src_points, src_normals, ref_points, ref_normals, transform = self.sample_pair(
-                self.pos[shape_index].astype(np.float64),
-                self.normal[shape_index].astype(np.float64),
-                np.random.RandomState(seed),
-            )
-        label = self.classes.index(MODELNET40_CLASSES[int(self.labels[shape_index])])
-        data: Dict[str, Any] = {
-            DataKeys.POS: torch.from_numpy(src_points.astype(np.float32)),
-            DataKeys.NORMAL: torch.from_numpy(src_normals.astype(np.float32)),
-            DataKeys.REF_POS: torch.from_numpy(ref_points.astype(np.float32)),
-            DataKeys.REF_NORMAL: torch.from_numpy(ref_normals.astype(np.float32)),
-            DataKeys.TRANSFORM: torch.from_numpy(transform.astype(np.float32)),
-            DataKeys.LABEL: torch.tensor(label, dtype=torch.long),
-        }
-        if self.transform is not None:
-            data = self.transform(data)
-        return data
-
-    @override
-    def __len__(self) -> int:
-        return len(self.indices)

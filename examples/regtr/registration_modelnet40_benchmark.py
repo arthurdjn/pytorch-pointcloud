@@ -8,9 +8,10 @@ import torch
 from torch.utils.data import DataLoader, Dataset, Subset
 from tqdm import tqdm
 
+import torch_pointcloud.transforms as T
 from torch_pointcloud.config import DATA_DIR
-from torch_pointcloud.datasets import ModelNet40Registration
-from torch_pointcloud.datasets.modelnet import MODELNET40_UNSEEN_CLASSES
+from torch_pointcloud.datasets import ModelNet40Hdf5
+from torch_pointcloud.datasets.modelnet import MODELNET40_CLASSES
 from torch_pointcloud.metrics import alignment_error, rotation_error, translation_error
 from torch_pointcloud.models import RegTRRegistration, create_model
 from torch_pointcloud.utils.data import DataKeys, PointCloudDataLoader
@@ -21,6 +22,7 @@ CPU_COUNT = os.cpu_count()
 DEVICE = "cuda" if CUDA_AVAILABLE else "cpu"
 NUM_WORKERS = CPU_COUNT // 2 if CPU_COUNT is not None else 0
 SEED = 42
+NUM_POINTS = 717
 # Fraction of every shape each view keeps: ModelNet crops 70 %, ModelLoNet 50 %.
 KEEP_RATIOS = {"ModelNet": 0.7, "ModelLoNet": 0.5}
 
@@ -57,14 +59,27 @@ def parse_args() -> Namespace:
 
 def configure_dataset(args: Namespace) -> Dataset:
     dataset: Dataset
-    # The unseen categories, symmetric shapes included, paired as RPM-Net samples them.
-    dataset = ModelNet40Registration(
+    transform = T.Compose(
+        [
+            T.KeepItems(keys=DataKeys.POS),
+            T.CopyItems(keys=DataKeys.POS, dst_keys=DataKeys.REF_POS),
+            T.RandomPlaneCrop(pos_key=DataKeys.POS, ratio=KEEP_RATIOS[args.benchmark]),
+            T.RandomPlaneCrop(pos_key=DataKeys.REF_POS, ratio=KEEP_RATIOS[args.benchmark]),
+            T.RandomRotate(keys=DataKeys.POS, angle_range=(0.0, 45.0), axis=2, dst_transform_key=DataKeys.TRANSFORM),
+            T.RandomRotate(keys=DataKeys.POS, angle_range=(0.0, 45.0), axis=1, dst_transform_key=DataKeys.TRANSFORM),
+            T.RandomRotate(keys=DataKeys.POS, angle_range=(0.0, 45.0), axis=0, dst_transform_key=DataKeys.TRANSFORM),
+            T.RandomTranslate(keys=DataKeys.POS, translation_range=(-0.5, 0.5), dst_transform_key=DataKeys.TRANSFORM),
+            T.RandomSample(keys=DataKeys.POS, num_samples=NUM_POINTS),
+            T.RandomSample(keys=DataKeys.REF_POS, num_samples=NUM_POINTS),
+            T.RandomJitter(keys=[DataKeys.POS, DataKeys.REF_POS], sigma=0.01, clip=0.05),
+        ]
+    )
+    # The categories unseen in training, the last 20 labels.
+    dataset = ModelNet40Hdf5(
         root=args.root,
         train=False,
-        classes=MODELNET40_UNSEEN_CLASSES,
-        asymmetric=False,
-        keep_ratio=KEEP_RATIOS[args.benchmark],
-        protocol="rpm-net",
+        classes=MODELNET40_CLASSES[20:],
+        transform=transform,
         download=args.download,
     )
     if args.limit is not None:
@@ -111,7 +126,8 @@ def evaluate(model: RegTRRegistration, dataloader: DataLoader, device: str) -> D
             data[DataKeys.REF_POS],
             data[DataKeys.BATCH_REF_POS],
         )
-        transform, target = model.decode(output)["transform"], data[DataKeys.TRANSFORM]
+        transform = model.decode(output)["transform"]
+        target = torch.linalg.inv(data[DataKeys.TRANSFORM])  # back from the motion applied to the source
         rotation_errors.append(rotation_error(transform, target))
         translation_errors.append(translation_error(transform, target))
         alignment_errors.append(alignment_error(data[DataKeys.POS], transform, target, batch=data[DataKeys.BATCH]))

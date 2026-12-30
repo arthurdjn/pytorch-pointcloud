@@ -30,7 +30,7 @@ All notable changes to this project are documented in this file. The format is b
 - Changed the z-order curves of `ops.serialization` to accept a depth up to 21, as the Hilbert curves do.
 - Added the `registration` task, its data keys and the registration metrics.
 - Added GeoTransformer with the authors' 3DMatch, KITTI and ModelNet40 weights, its loss, and its benchmark and training scripts.
-- Added the `ThreeDMatch`, `KITTIOdometry` and `ModelNet40Registration` datasets.
+- Added the `ThreeDMatch` and `KITTIOdometry` datasets.
 - Added `ops.registration`, `ops.cluster.radius_knn`, `ops.cluster.grid_cluster`, `rotation_matrix_to_quaternion`, `load_pickle`, the packed `GroupNorm`, `LogOptimalTransport`, `WeightedCircleLoss`, `assignment_negative_log_likelihood` and the `RandomPairRotate` transform.
 - Added broadcasting of batched transforms over batched point sets to `transform_points`.
 - Added `RandomJitter(distribution="uniform")`, which draws the noise uniformly in `[-sigma, sigma]`.
@@ -38,7 +38,8 @@ All notable changes to this project are documented in this file. The format is b
 - Added a `prefix` argument to `extract_zip`, limiting the extracted members.
 - Changed `KPConvBlock` and `KPResidualBlock` to pass the batch index to the normalizations that take one.
 - Added Predator (`PredatorRegistration`) with the authors' 3DMatch, KITTI and ModelNet40 weights, and RegTR (`RegTRRegistration`) with their 3DMatch and ModelNet40 weights, and their benchmark scripts.
-- Added `ops.registration.ransac_registration` and `ModelNet40Registration(protocol="rpm-net")`, the pairs RPM-Net, Predator and RegTR report on.
+- Added `ops.registration.ransac_registration`.
+- Added the `RandomPlaneCrop` transform, `dst_transform_key` to `RandomRotate` and `RandomTranslate`, and `classes` to `ModelNet40Hdf5`.
 - Added the `EdgeConvBlock`, `CrossAttentionBlock` and `TransformerCrossEncoderLayer` layers.
 - Fixed `create_norm("instance_norm")` losing its statistics over many points in half precision.
 - Fixed `ops.serialization.serialize` returning wrong codes for a `depth` too small for `pos_grid`: it raises a `ValueError`.
