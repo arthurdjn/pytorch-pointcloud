@@ -1073,3 +1073,15 @@ def test_modelnet_dataset_process_ignores_archive_metadata(datasets_dir_factory:
 
     dataset = ModelNet10(root=datasets_dir, train=False, show_progress=False)
     assert len(dataset) == len(mesh_paths)
+
+
+def test_modelnet40_hdf5_class_subset(datasets_dir_factory: Callable[..., Path]) -> None:
+    datasets_dir = datasets_dir_factory("ModelNet40Hdf5/**/*")
+    whole = ModelNet40Hdf5(root=datasets_dir, train=False, show_progress=False)
+    names = [whole.classes[int(whole[i]["label"])] for i in range(len(whole))]
+    dataset = ModelNet40Hdf5(root=datasets_dir, train=False, classes=names[:2], show_progress=False)
+    kept = [dataset.classes[int(dataset[i]["label"])] for i in range(len(dataset))]
+    assert kept == [name for name in names if name in names[:2]]
+    assert torch.equal(dataset[0]["pos"], whole[0]["pos"])
+    with pytest.raises(ValueError, match="Invalid class: 'unicorn'"):
+        ModelNet40Hdf5(root=datasets_dir, train=False, classes=["unicorn"], show_progress=False)

@@ -9,6 +9,7 @@ from torch_pointcloud.layers.spconv_blocks import (
     SparseBasicStage,
     SparseConvBlock,
     StridedSparseConv3d,
+    StridedSparseConvTranspose3d,
     SubMConv3d,
     SubMConv3dBlock,
 )
@@ -325,3 +326,28 @@ def test_sparse_basic_stage_keeps_the_voxels() -> None:
     out = SparseBasicStage(8, 16, 2, indice_key="res").cuda()(x_sparse)
     assert out.features.shape == (20, 16)
     assert torch.equal(out.indices, x_sparse.indices)
+
+
+def _sparse_grid(size: int, channels: int, seed: int = 0) -> Any:
+    generator = torch.Generator().manual_seed(seed)
+    voxels = (torch.rand(size, size, size, generator=generator) < 0.2).nonzero().int()
+    # a voxel on the far corner, where a transposed convolution's own grid ends one voxel short at even sizes
+    voxels = torch.unique(torch.cat([voxels, torch.full((1, 3), size - 1, dtype=torch.int32)]), dim=0)
+    indices = torch.cat([torch.zeros(len(voxels), 1, dtype=torch.int32), voxels], dim=1).contiguous().cuda()
+    features = torch.randn(len(voxels), channels, generator=generator).cuda()
+    return spconv.SparseConvTensor(features, indices, [size] * 3, 1)
+
+
+@CUDA
+@pytest.mark.parametrize("size", [pytest.param(9, id="odd"), pytest.param(12, id="even")])
+def test_strided_sparse_conv_transpose3d_matches_a_dense_transposed_convolution(size: int) -> None:
+    fine = _sparse_grid(size, 3)
+    coarse = StridedSparseConv3d(3, 5, kernel_size=3, stride=2).cuda()(fine)
+    up = StridedSparseConvTranspose3d(5, 4, kernel_size=3, stride=2).cuda()
+    out = up(coarse, fine)
+
+    dense = F.conv_transpose3d(coarse.dense(), up.weight.permute(4, 0, 1, 2, 3), stride=2, padding=1, output_padding=1)
+    index = fine.indices.long()
+    expected = dense[0, :, index[:, 1], index[:, 2], index[:, 3]].T
+    assert torch.equal(out.indices, fine.indices)
+    torch.testing.assert_close(out.features, expected, atol=1e-5, rtol=1e-5)

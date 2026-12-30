@@ -14,6 +14,7 @@ import pytest
 import torch
 from torch import Tensor, nn
 
+from torch_pointcloud.datasets import ModelNet40Hdf5
 from torch_pointcloud.utils.data import DataKeys, collate
 from torch_pointcloud.utils.imports import (
     _CUDA_AVAILABLE,
@@ -25,6 +26,7 @@ from torch_pointcloud.utils.imports import (
     _PYG_LIB_AVAILABLE,
     _SPCONV_AVAILABLE,
     _TORCHSPARSE_AVAILABLE,
+    _TRANSFORMERS_AVAILABLE,
 )
 
 EXAMPLES_DIR = Path(__file__).resolve().parents[2] / "examples"
@@ -39,6 +41,7 @@ _REQUIRES_DWCONV = pytest.mark.skipif(not _DWCONV_AVAILABLE, reason="dwconv is n
 _REQUIRES_MAMBA = pytest.mark.skipif(not _MAMBA_SSM_AVAILABLE, reason="mamba-ssm is not installed")
 _REQUIRES_PYG_LIB = pytest.mark.skipif(not _PYG_LIB_AVAILABLE, reason="pyg-lib is not installed")
 _REQUIRES_LASPY = pytest.mark.skipif(not _LASPY_AVAILABLE, reason="laspy is not installed")
+_REQUIRES_TRANSFORMERS = pytest.mark.skipif(not _TRANSFORMERS_AVAILABLE, reason="transformers is not installed")
 _REQUIRES_FLASH_ATTN = pytest.mark.skipif(not _FLASH_ATTN_AVAILABLE, reason="flash-attn is not installed")
 
 _CLUSTER = (_REQUIRES_PYG_LIB,)
@@ -58,6 +61,72 @@ BENCHMARKS = [
         ("--limit", "1"),
         marks=_GPU_SPCONV,
         id="spformer_unet/scannet",
+    ),
+    pytest.param(
+        "openscene/open_vocabulary_segmentation_scannet_benchmark.py",
+        ("--limit", "1"),
+        marks=(*_GPU_SPCONV, _REQUIRES_TRANSFORMERS),
+        id="openscene/scannet",
+    ),
+    pytest.param(
+        "openscene/open_vocabulary_segmentation_scannet_benchmark.py",
+        ("--limit", "1", "--simple"),
+        marks=(*_GPU_SPCONV, _REQUIRES_TRANSFORMERS),
+        id="openscene/scannet-simple",
+    ),
+    pytest.param(
+        "openscene/open_vocabulary_segmentation_nuscenes_benchmark.py",
+        ("--split", "mini", "--limit", "1"),
+        marks=(*_GPU_SPCONV, _REQUIRES_TRANSFORMERS),
+        id="openscene/nuscenes",
+    ),
+    pytest.param(
+        "openscene/open_vocabulary_segmentation_nuscenes_benchmark.py",
+        ("--split", "mini", "--limit", "1", "--simple"),
+        marks=(*_GPU_SPCONV, _REQUIRES_TRANSFORMERS),
+        id="openscene/nuscenes-simple",
+    ),
+    pytest.param(
+        "regionplc/open_vocabulary_segmentation_scannet_benchmark.py",
+        ("--limit", "1"),
+        marks=(*_GPU_SPCONV, _REQUIRES_TRANSFORMERS),
+        id="regionplc/scannet",
+    ),
+    pytest.param(
+        "find3d/open_vocabulary_segmentation_objaverse_benchmark.py",
+        ("--limit", "1"),
+        marks=(*_GPU_SPCONV, _REQUIRES_FLASH_ATTN, _REQUIRES_TRANSFORMERS),
+        id="find3d/objaverse",
+    ),
+    pytest.param(
+        "spformer/instance_segmentation_scannet_benchmark.py",
+        ("--limit", "1"),
+        marks=_GPU_SPCONV,
+        id="spformer/scannet",
+    ),
+    pytest.param(
+        "forainet/instance_segmentation_forinstance_benchmark.py",
+        ("--limit", "1"),
+        marks=_GPU_SPCONV,
+        id="segment-any-tree/forinstance",
+    ),
+    pytest.param(
+        "forainet/instance_segmentation_forinstance_benchmark.py",
+        ("--limit", "1", "--model", "forainet.for-instance.prs-eth"),
+        marks=_GPU_SPCONV,
+        id="forainet/forinstance",
+    ),
+    pytest.param(
+        "sgiformer/instance_segmentation_scannet_benchmark.py",
+        ("--limit", "1"),
+        marks=_GPU_SPCONV,
+        id="sgiformer/scannet",
+    ),
+    pytest.param(
+        "softgroup/instance_segmentation_scannet_benchmark.py",
+        ("--limit", "1"),
+        marks=(*_GPU_SPCONV, _REQUIRES_PYG_LIB),
+        id="softgroup/scannet",
     ),
     pytest.param("kpconv/segmentation_s3dis_benchmark.py", ("--limit", "1"), marks=_CLUSTER, id="kpconv/s3dis"),
     pytest.param(
@@ -108,10 +177,22 @@ BENCHMARKS = [
         id="pointnet2/modelnet40",
     ),
     pytest.param(
+        "pointnet2/classification_modelnet40_benchmark.py",
+        ("--model", "pointnet2.modelnet40.openpoints", "--limit", "4"),
+        marks=_CLUSTER,
+        id="pointnet2/modelnet40-openpoints",
+    ),
+    pytest.param(
         "pointnet2/classification_scanobjectnn_benchmark.py",
         ("--model", "pointnet2.scanobjectnn-hardest.openpoints", "--limit", "8"),
         marks=_CLUSTER,
         id="pointnet2/scanobjectnn",
+    ),
+    pytest.param(
+        "pointmlp/classification_modelnet40_benchmark.py",
+        ("--model", "pointmlp-elite.modelnet40.xu-ma", "--limit", "4"),
+        marks=_CLUSTER,
+        id="pointmlp/modelnet40",
     ),
     pytest.param("pvcnn/segmentation_s3dis_benchmark.py", ("--limit", "1"), marks=_CLUSTER, id="pvcnn/s3dis"),
     pytest.param(
@@ -136,6 +217,36 @@ BENCHMARKS = [
         ("--model", "ptv3-base.scannet20.pointcept", "--limit", "1"),
         marks=_GPU_SPCONV,
         id="ptv3/scannet",
+    ),
+    pytest.param(
+        "point_transformer_v3/segmentation_scannet_benchmark.py",
+        ("--model", "ptv3-ppt.scannet20.pointcept", "--limit", "1"),
+        marks=_GPU_SPCONV,
+        id="ptv3-ppt/scannet",
+    ),
+    pytest.param(
+        "point_transformer_v3/segmentation_scannet_benchmark.py",
+        ("--model", "ptv3-ppt.scannet20.labelmaker", "--limit", "1"),
+        marks=_GPU_SPCONV,
+        id="ptv3-ppt-labelmaker/scannet",
+    ),
+    pytest.param(
+        "point_transformer_v3/segmentation_scannet_benchmark.py",
+        ("--model", "ptv3-ppt.scannet20.pointcept", "--limit", "1", "--simple"),
+        marks=_GPU_SPCONV,
+        id="ptv3-ppt/scannet-simple",
+    ),
+    pytest.param(
+        "point_transformer_v3/segmentation_s3dis_benchmark.py",
+        ("--model", "ptv3-ppt.s3dis-area5.pointcept", "--limit", "1"),
+        marks=(*_GPU_SPCONV, _REQUIRES_PYG_LIB),
+        id="ptv3-ppt/s3dis",
+    ),
+    pytest.param(
+        "point_transformer_v3/segmentation_s3dis_benchmark.py",
+        ("--model", "ptv3-ppt.s3dis-area5.pointcept", "--limit", "1", "--simple"),
+        marks=(*_GPU_SPCONV, _REQUIRES_PYG_LIB),
+        id="ptv3-ppt/s3dis-simple",
     ),
     pytest.param(
         "point_transformer_v3/segmentation_dales_benchmark.py",
@@ -262,6 +373,60 @@ BENCHMARKS = [
         id="cylinder3d/nuscenes",
     ),
     pytest.param("dgcnn/segmentation_scannet_benchmark.py", ("--limit", "1"), marks=_CLUSTER, id="dgcnn/scannet"),
+    pytest.param(
+        "geotransformer/registration_3dmatch_benchmark.py",
+        ("--limit", "2"),
+        marks=_CLUSTER,
+        id="geotransformer/3dmatch",
+    ),
+    pytest.param(
+        "geotransformer/registration_3dmatch_benchmark.py",
+        ("--benchmark", "3DLoMatch", "--limit", "2"),
+        marks=_CLUSTER,
+        id="geotransformer/3dlomatch",
+    ),
+    pytest.param(
+        "geotransformer/registration_modelnet40_benchmark.py",
+        ("--batch-size", "2"),
+        marks=_CLUSTER,
+        id="geotransformer/modelnet40",
+    ),
+    pytest.param(
+        "geotransformer/registration_kitti_benchmark.py",
+        ("--limit", "2"),
+        marks=_CLUSTER,
+        id="geotransformer/kitti",
+    ),
+    pytest.param(
+        "predator/registration_3dmatch_benchmark.py",
+        ("--limit", "2"),
+        marks=_CLUSTER,
+        id="predator/3dmatch",
+    ),
+    pytest.param(
+        "predator/registration_kitti_benchmark.py",
+        ("--limit", "2"),
+        marks=_CLUSTER,
+        id="predator/kitti",
+    ),
+    pytest.param(
+        "predator/registration_modelnet40_benchmark.py",
+        ("--batch-size", "2"),
+        marks=_CLUSTER,
+        id="predator/modelnet40",
+    ),
+    pytest.param(
+        "regtr/registration_3dmatch_benchmark.py",
+        ("--benchmark", "3DLoMatch", "--limit", "2"),
+        marks=_CLUSTER,
+        id="regtr/3dlomatch",
+    ),
+    pytest.param(
+        "regtr/registration_modelnet40_benchmark.py",
+        ("--benchmark", "ModelLoNet", "--batch-size", "2"),
+        marks=_CLUSTER,
+        id="regtr/modellonet",
+    ),
     pytest.param(
         "dgcnn/segmentation_s3dis_benchmark.py",
         ("--model", "dgcnn.s3dis-area5.an-tao", "--limit", "4"),
@@ -653,6 +818,9 @@ TRAININGS = [
         id="dgcnn/shapenetpart",
     ),
     pytest.param(
+        "geotransformer/registration_3dmatch_train.py", _SMOKE_RECIPE, marks=_CLUSTER, id="geotransformer/3dmatch"
+    ),
+    pytest.param(
         "pct/classification_modelnet40_train.py",
         (*_SMOKE_RECIPE, "--batch-size", "2", "--val-batch-size", "2"),
         marks=_CLUSTER,
@@ -833,6 +1001,12 @@ TRAININGS = [
         (*_SMOKE_RECIPE, "--batch-size", "2"),
         marks=_GPU_SPCONV,
         id="spunet/scannet",
+    ),
+    pytest.param(
+        "spformer/instance_segmentation_scannet_train.py",
+        (*_SMOKE_RECIPE, "--batch-size", "2"),
+        marks=_GPU_SPCONV,
+        id="spformer/scannet-train",
     ),
     pytest.param(
         "sonata/segmentation_scannet_train.py",
@@ -1265,11 +1439,9 @@ def test_every_script_has_a_row() -> None:
     without_dummy_data = {
         "dgcnn/classification_modelnet40_benchmark.py",
         "octformer/segmentation_scannet200_benchmark.py",
-        "point_transformer_v3/segmentation_s3dis_benchmark.py",
         "point_transformer_v3/segmentation_scannet200_benchmark.py",
         "point2vec/classification_modelnet40_benchmark.py",
         "pointgpt/classification_modelnet40_benchmark.py",
-        "pointmlp/classification_modelnet40_benchmark.py",
         "pointnext/classification_modelnet40_benchmark.py",
         "sphereformer/segmentation_semantickitti_benchmark.py",
     }
@@ -1628,3 +1800,16 @@ def test_s3dis_benchmark_defaults_to_the_held_out_area_of_the_checkpoint(
     module = _import(script)
     monkeypatch.setattr(sys, "argv", [script, "--model", model])
     assert module.parse_args().areas == expected
+
+
+def test_pointnet2_modelnet40_benchmark_scores_the_openpoints_checkpoint_on_the_first_points_of_the_hdf5_shapes(
+    examples_datasets_dir: Path,
+) -> None:
+    module = _import("pointnet2/classification_modelnet40_benchmark.py")
+    args = Namespace(model="pointnet2.modelnet40.openpoints", root=examples_datasets_dir, limit=None, download=False)
+    dataset = module.configure_dataset(args)
+    shapes = ModelNet40Hdf5(root=examples_datasets_dir, train=False)
+
+    assert isinstance(dataset, ModelNet40Hdf5)
+    assert shapes[0][DataKeys.POS].shape[0] == 2048
+    assert torch.equal(dataset[0][DataKeys.POS], shapes[0][DataKeys.POS][:1024])
