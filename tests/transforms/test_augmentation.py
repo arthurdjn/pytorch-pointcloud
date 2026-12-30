@@ -708,3 +708,42 @@ def test_random_augmentation_missing_box_key_allowed(transform: T.DictTransform)
     result = transform({"pos": torch.rand(4, 3)})
     assert set(result) == {"pos"}
     assert result["pos"].shape == (4, 3)
+
+
+@pytest.mark.parametrize(
+    "center",
+    [
+        pytest.param("origin", id="origin"),
+        pytest.param("bbox", id="bbox"),
+        pytest.param("centroid", id="centroid"),
+        pytest.param((1.0, 2.0, 3.0), id="point"),
+    ],
+)
+def test_dst_transform_key_records_the_motion_of_a_chain(center: Any) -> None:
+    pos, normal = torch.rand(50, 3), torch.nn.functional.normalize(torch.randn(50, 3), dim=1)
+    move = T.Compose(
+        [
+            T.RandomRotate("pos", axis=0, center=center, vector_keys="normal", dst_transform_key="motion"),
+            T.RandomTranslate("pos", (-0.5, 0.5), dst_transform_key="motion"),
+            T.RandomRotate("pos", axis=2, center=center, vector_keys="normal", dst_transform_key="motion"),
+        ]
+    )
+    out = move({"pos": pos, "normal": normal})
+    assert not torch.allclose(out["pos"], pos)
+    assert torch.allclose(transform_points(pos, out["motion"]), out["pos"], atol=1e-5)
+    assert torch.allclose(normal @ out["motion"][:3, :3].T, out["normal"], atol=1e-5)
+    assert torch.allclose(transform_points(out["pos"], torch.linalg.inv(out["motion"])), pos, atol=1e-5)
+
+
+@pytest.mark.parametrize(
+    "transform",
+    [
+        pytest.param(T.RandomRotate("pos", p=0.0, dst_transform_key="motion"), id="rotate"),
+        pytest.param(T.RandomTranslate("pos", p=0.0, dst_transform_key="motion"), id="translate"),
+    ],
+)
+def test_dst_transform_key_is_the_identity_without_motion(transform: T.DictTransform) -> None:
+    data = {"pos": torch.rand(5, 3)}
+    assert torch.equal(transform(data)["motion"], torch.eye(4))
+    assert "motion" not in data
+    assert torch.equal(transform({**data, "motion": 2 * torch.eye(4)})["motion"], 2 * torch.eye(4))

@@ -762,7 +762,7 @@ def geotransformer_kitti(**hparams: Any) -> GeoTransformerRegistration:
     weights=WeightsDict(
         url="hf://torch-pointcloud/geotransformer.modelnet40.zheng-qin/resolve/dc8b40eeeae1b3b642a6e22a1eea9165d40f3177/model.safetensors",
         dataset="modelnet40",
-        metrics={"RRE": 1.597, "RTE": 0.019, "RMSE": 0.018},
+        metrics={"RRE": 1.569, "RTE": 0.018, "RMSE": 0.017},
         author="zheng-qin",
         license="MIT",
         pretrained_filter_fn=checkpoint_filter_fn,

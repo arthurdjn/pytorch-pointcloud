@@ -11,7 +11,7 @@ from torch_pointcloud.utils.random import Randomizable, generator_device
 from torch_pointcloud.utils.types import KeyCollection
 
 from .base import DictTransform
-from .geometry import _cast_like, rotate_vectors, rotation_matrix
+from .geometry import _cast_like, _compose_motion, rotate_vectors, rotation_matrix
 
 __all__ = [
     "RandomColorAutoContrast",
@@ -96,6 +96,8 @@ class RandomRotate(DictTransform, Randomizable):
         dst_box_key: Where to store the rotated boxes. Defaults to `box_key` (in-place).
         seed: Seed of the transform's own random stream; `None` draws from the global generator (see `Randomizable`).
         allow_missing_keys: If `True`, silently skip absent keys.
+        dst_transform_key: Key of the $(4, 4)$ transform that records the motion applied to the positions; a transform
+            already under that key is composed with it. `None` (the default) records nothing.
     """
 
     def __init__(
@@ -111,6 +113,7 @@ class RandomRotate(DictTransform, Randomizable):
         dst_box_key: Optional[str] = None,
         seed: Optional[int] = None,
         allow_missing_keys: bool = False,
+        dst_transform_key: Optional[str] = None,
     ) -> None:
         if box_key is not None and axis != 2:
             raise ValueError(f"box_key rotation is only defined about the up axis (axis=2), got axis={axis}.")
@@ -129,6 +132,7 @@ class RandomRotate(DictTransform, Randomizable):
         self.vector_keys = ensure_tuple(vector_keys) if vector_keys is not None else ()
         self.dst_keys = ensure_tuple_size(dst_keys or self.keys, len(self.keys))
         self.dst_box_key = dst_box_key or box_key
+        self.dst_transform_key = dst_transform_key
         self.set_random_state(seed)
 
     def _center(self, data: Dict[str, Any]) -> Optional[Tensor]:
@@ -151,6 +155,8 @@ class RandomRotate(DictTransform, Randomizable):
 
     def transform(self, data: Dict[str, Any]) -> Dict[str, Any]:
         data = dict(data)
+        if self.dst_transform_key is not None:
+            data.setdefault(self.dst_transform_key, torch.eye(4))
         if torch.rand(1, generator=self.R).item() >= self.p:
             return data
 
@@ -186,6 +192,9 @@ class RandomRotate(DictTransform, Randomizable):
                 continue
 
             data[key] = rotate_vectors(data[key], rotation)
+        if self.dst_transform_key is not None:
+            offset = torch.zeros(3) if center is None else center.cpu() - rotation @ center.cpu().to(rotation)
+            data[self.dst_transform_key] = _compose_motion(data[self.dst_transform_key], rotation, offset)
         return data
 
 
@@ -659,6 +668,8 @@ class RandomTranslate(DictTransform, Randomizable):
         seed: Seed of the transform's own random stream; `None` draws from the global generator (see `Randomizable`).
         distribution: `uniform` or `normal` draws of every axis of the translation.
         allow_missing_keys: If `True`, silently skip absent keys.
+        dst_transform_key: Key of the $(4, 4)$ transform that records the motion applied to the positions; a transform
+            already under that key is composed with it. `None` (the default) records nothing.
     """
 
     def __init__(
@@ -672,6 +683,7 @@ class RandomTranslate(DictTransform, Randomizable):
         seed: Optional[int] = None,
         distribution: Literal["uniform", "normal"] = "uniform",
         allow_missing_keys: bool = False,
+        dst_transform_key: Optional[str] = None,
     ) -> None:
         if not 0.0 <= p <= 1.0:
             raise ValueError(f"p must be in [0, 1]; got {p}.")
@@ -685,10 +697,13 @@ class RandomTranslate(DictTransform, Randomizable):
         self.box_key = box_key
         self.dst_keys = ensure_tuple_size(dst_keys or self.keys, len(self.keys))
         self.dst_box_key = dst_box_key or box_key
+        self.dst_transform_key = dst_transform_key
         self.set_random_state(seed)
 
     def transform(self, data: Dict[str, Any]) -> Dict[str, Any]:
         data = dict(data)
+        if self.dst_transform_key is not None:
+            data.setdefault(self.dst_transform_key, torch.eye(4))
         if torch.rand(1, generator=self.R).item() >= self.p:
             return data
 
@@ -717,6 +732,8 @@ class RandomTranslate(DictTransform, Randomizable):
                 )
 
             data[dst_key] = x + _cast_like(translation, x)
+        if self.dst_transform_key is not None:
+            data[self.dst_transform_key] = _compose_motion(data[self.dst_transform_key], torch.eye(3), translation)
         return data
 
 
