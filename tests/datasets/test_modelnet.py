@@ -1073,3 +1073,89 @@ def test_modelnet_dataset_process_ignores_archive_metadata(datasets_dir_factory:
 
     dataset = ModelNet10(root=datasets_dir, train=False, show_progress=False)
     assert len(dataset) == len(mesh_paths)
+
+
+def test_modelnet40_registration_pairs(datasets_dir_factory: Callable[..., Path]) -> None:
+    from torch_pointcloud.datasets import ModelNet40Registration
+    from torch_pointcloud.ops.geometry import transform_points
+
+    datasets_dir = datasets_dir_factory("ModelNet40Hdf5/**/*")
+    dataset = ModelNet40Registration(root=datasets_dir, train=False, num_points=300, show_progress=False)
+    assert dataset.data_dir.endswith("ModelNet40Hdf5")
+    assert len(dataset) == 4
+
+    sample = dataset[0]
+    assert sample["pos"].shape == (300, 3) and sample["normal"].shape == (300, 3)
+    assert sample["ref_pos"].shape == (300, 3) and sample["ref_normal"].shape == (300, 3)
+    assert sample["transform"].shape == (4, 4)
+    assert sample["label"].dtype == torch.long
+    # The two views are crops of one unit-sphere shape: moved by the transform, the source lies on the reference,
+    # and the normal of a source point, rotated, is the normal of its nearest reference point.
+    aligned = transform_points(sample["pos"], sample["transform"])
+    nearest = torch.cdist(aligned, sample["ref_pos"]).min(dim=1)
+    assert nearest.values.median().item() < 0.1
+    rotated = sample["normal"] @ sample["transform"][:3, :3].T
+    agreement = (rotated * sample["ref_normal"][nearest.indices]).sum(dim=1)
+    assert agreement.median().item() > 0.9
+    # Deterministic pairs are the same at every read; a training set draws new ones.
+    again = dataset[0]
+    assert torch.equal(again["pos"], sample["pos"]) and torch.equal(again["transform"], sample["transform"])
+    random_pairs = ModelNet40Registration(root=datasets_dir, train=False, deterministic=False, show_progress=False)
+    assert not torch.equal(random_pairs[0]["transform"], random_pairs[0]["transform"])
+
+
+def test_modelnet40_registration_deterministic_pair_is_the_benchmark_pair(
+    datasets_dir_factory: Callable[..., Path],
+) -> None:
+    """Pair $i$ of the test set is drawn from a NumPy generator seeded with $i$, in the order of the protocol."""
+    from torch_pointcloud.datasets import ModelNet40Registration
+
+    datasets_dir = datasets_dir_factory("ModelNet40Hdf5/**/*")
+    sample = ModelNet40Registration(root=datasets_dir, train=False, show_progress=False)[0]
+    expected = torch.tensor(
+        [
+            [0.768934, -0.353615, 0.532633, 0.044883],
+            [0.592490, 0.707150, -0.385869, -0.076345],
+            [-0.240202, 0.612287, 0.753264, 0.145894],
+            [0.0, 0.0, 0.0, 1.0],
+        ]
+    )
+    assert sample["pos"].shape == (717, 3) and sample["ref_pos"].shape == (717, 3)
+    assert torch.allclose(sample["transform"], expected, atol=1e-6)
+    assert torch.allclose(sample["pos"][0], torch.tensor([0.732140, -0.032235, 0.451560]), atol=1e-6)
+    assert torch.allclose(sample["ref_pos"][0], torch.tensor([-0.741356, -0.601711, -0.030739]), atol=1e-6)
+
+
+def test_modelnet40_registration_views_and_arguments(datasets_dir_factory: Callable[..., Path]) -> None:
+    from torch_pointcloud.datasets import ModelNet40Registration
+
+    datasets_dir = datasets_dir_factory("ModelNet40Hdf5/**/*")
+    whole = ModelNet40Registration(root=datasets_dir, train=False, num_points=2048, show_progress=False)[0]
+    assert whole["pos"].shape == (1434, 3) and whole["ref_pos"].shape == (1434, 3)
+    with pytest.raises(ValueError, match="keep_ratio"):
+        ModelNet40Registration(root=datasets_dir, train=False, keep_ratio=0.0, show_progress=False)
+    with pytest.raises(ValueError, match="num_points"):
+        ModelNet40Registration(root=datasets_dir, train=False, num_points=0, show_progress=False)
+
+
+def test_modelnet40_registration_class_subsets(datasets_dir_factory: Callable[..., Path]) -> None:
+    from torch_pointcloud.datasets import ModelNet40Registration
+    from torch_pointcloud.datasets.modelnet import (
+        MODELNET40_ASYMMETRIC_LABELS,
+        MODELNET40_CLASSES,
+        MODELNET40_SEEN_CLASSES,
+        MODELNET40_UNSEEN_CLASSES,
+    )
+
+    datasets_dir = datasets_dir_factory("ModelNet40Hdf5/**/*")
+    # The fixture test shapes are labels 21, 3, 29 and 25, all asymmetric.
+    seen = ModelNet40Registration(root=datasets_dir, train=False, classes=MODELNET40_SEEN_CLASSES, show_progress=False)
+    unseen = ModelNet40Registration(
+        root=datasets_dir, train=False, classes=MODELNET40_UNSEEN_CLASSES, show_progress=False
+    )
+    assert len(seen) == 1 and len(unseen) == 3
+    assert all(label in MODELNET40_ASYMMETRIC_LABELS for label in (21, 3, 29, 25))
+    assert seen.classes == tuple(MODELNET40_SEEN_CLASSES) and len(unseen.classes) == 20
+    assert seen.classes[int(seen[0]["label"])] == MODELNET40_CLASSES[3]
+    with pytest.raises(ValueError, match="Invalid class: 'unicorn'"):
+        ModelNet40Registration(root=datasets_dir, train=False, classes=["unicorn"], show_progress=False)

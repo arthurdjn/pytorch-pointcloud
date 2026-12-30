@@ -910,13 +910,17 @@ def pointmlp_elite_seg(**hparams: Any) -> PointMLPSegmentation:
     return PointMLPSegmentation(**hparams)
 
 
+# The ModelNet40 weights (`pointMLP-demo` and `pointMLPElite-demo` of ma-xu/pointMLP-pytorch, d2b8dba) were trained with
+# one standard deviation over the whole batch, a bug the authors fixed later (abc9176). `std_mode="batch"` keeps it to
+# match the weights, so a prediction depends on the other shapes of its batch, and shapes classified one at a time score
+# lower. A new model should use `std_mode="graph"`.
 @register_model(
     "pointmlp-base.modelnet40.xu-ma",
     task="classification",
     weights=WeightsDict(
         url="hf://torch-pointcloud/pointmlp-base.modelnet40.xu-ma/resolve/83c919b3592393cd8ba12cf7e6857c7fb96c60ba/model.safetensors",
         dataset="modelnet40",
-        metrics={"OA": 93.88, "mAcc": 90.51},
+        metrics={"OA": 94.17, "mAcc": 91.30},
         classes=MODELNET40_CLASSES,
         author="xu-ma",
         license="Apache-2.0",
@@ -924,16 +928,15 @@ def pointmlp_elite_seg(**hparams: Any) -> PointMLPSegmentation:
     transform=T.Compose(
         [
             T.CopyItems(keys=DataKeys.POS, dst_keys=DataKeys.ORIGIN_POS),
-            T.FarthestPointSample(
-                pos_key=DataKeys.POS,
-                keys=[DataKeys.NORMAL],
-                num_samples=1024,
-                allow_missing_keys=True,
+            T.Slice(
+                keys=[DataKeys.POS, DataKeys.NORMAL],
+                stop=1024,
                 dst_index_key=DataKeys.INDEX,
+                allow_missing_keys=True,
             ),
         ]
     ),
-    hparams=_pointmlp_base_clf_hparams(num_classes=40),
+    hparams=_pointmlp_base_clf_hparams(num_classes=40, std_mode="batch"),
 )
 def pointmlp_base_modelnet40_clf(**hparams: Any) -> PointMLPClassification:
     return PointMLPClassification(**hparams)
@@ -945,7 +948,7 @@ def pointmlp_base_modelnet40_clf(**hparams: Any) -> PointMLPClassification:
     weights=WeightsDict(
         url="hf://torch-pointcloud/pointmlp-elite.modelnet40.xu-ma/resolve/6722e099f5b988d1f974b792f5e7e9c2fad856bd/model.safetensors",
         dataset="modelnet40",
-        metrics={"OA": 92.79, "mAcc": 89.36},
+        metrics={"OA": 93.31, "mAcc": 90.29},
         classes=MODELNET40_CLASSES,
         author="xu-ma",
         license="Apache-2.0",
@@ -953,24 +956,24 @@ def pointmlp_base_modelnet40_clf(**hparams: Any) -> PointMLPClassification:
     transform=T.Compose(
         [
             T.CopyItems(keys=DataKeys.POS, dst_keys=DataKeys.ORIGIN_POS),
-            T.FarthestPointSample(
-                pos_key=DataKeys.POS,
-                keys=[DataKeys.NORMAL],
-                num_samples=1024,
-                allow_missing_keys=True,
+            T.Slice(
+                keys=[DataKeys.POS, DataKeys.NORMAL],
+                stop=1024,
                 dst_index_key=DataKeys.INDEX,
+                allow_missing_keys=True,
             ),
         ]
     ),
-    hparams=_pointmlp_elite_clf_hparams(num_classes=40),
+    hparams=_pointmlp_elite_clf_hparams(num_classes=40, std_mode="batch"),
 )
 def pointmlp_elite_modelnet40_clf(**hparams: Any) -> PointMLPClassification:
     return PointMLPClassification(**hparams)
 
 
-# The ScanObjectNN weights are the `model31C-demo1` checkpoints of ma-xu/pointMLP-pytorch (d2b8dba), trained with one
-# standard deviation over the whole batch; their README accuracy holds on shuffled test batches of 32, while the
-# per-sample std of the later releases scores about 9 points lower with these weights.
+# The ScanObjectNN weights (`model31C-demo1` of ma-xu/pointMLP-pytorch, d2b8dba) were trained with one standard
+# deviation over the whole batch, a bug the authors fixed later (abc9176). `std_mode="batch"` keeps it to match the
+# weights: they are scored on shuffled test batches of 32 and lose about 9 points with one standard deviation per shape.
+# A new model should use `std_mode="graph"`.
 @register_model(
     "pointmlp-base.scanobjectnn-hardest.xu-ma",
     task="classification",

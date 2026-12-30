@@ -62,12 +62,10 @@ class PositionEmbeddingSine(nn.Module):
                 f"`pos` must have {self.spatial_dim} coordinates in its last dimension, got {pos.size(-1)}."
             )
 
-        dim_t = torch.arange(self.num_pos_feats, dtype=torch.float32, device=pos.device)
-        dim_t = self.temperature ** (2 * torch.div(dim_t, 2, rounding_mode="trunc") / self.num_pos_feats)
+        dim_t = torch.arange(0, self.num_pos_feats, 2, dtype=torch.float32, device=pos.device)
+        dim_t = self.temperature ** (dim_t / self.num_pos_feats)
 
         pos = pos * self.scale
         pos_divided = pos.unsqueeze(-1) / dim_t
-        pos_sin = pos_divided[..., 0::2].sin()
-        pos_cos = pos_divided[..., 1::2].cos()
-        emb = torch.stack([pos_sin, pos_cos], dim=-1).reshape(*pos.shape[:-1], -1)
+        emb = torch.stack([pos_divided.sin(), pos_divided.cos()], dim=-1).reshape(*pos.shape[:-1], -1)
         return F.pad(emb, (0, self.padding)).to(pos.dtype)

@@ -29,6 +29,7 @@ MODEL_TABLES = {
     "models/part-segmentation.ipynb": "part-segmentation",
     "models/detection.ipynb": "detection",
     "models/open-vocabulary.ipynb": "open-vocabulary-segmentation",
+    "models/registration.ipynb": "registration",
     "models/features.ipynb": "pretraining",
 }
 

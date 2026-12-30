@@ -1,7 +1,8 @@
 # Models
 
 :pytorch-pointcloud-mini: `torch-pointcloud` ships architectures for point cloud classification, semantic, part and
-open-vocabulary segmentation, object detection and self-supervised pretraining, behind one :pytorch: timm-style factory:
+open-vocabulary segmentation, object detection, pairwise registration and self-supervised pretraining, behind one
+:pytorch: timm-style factory:
 
 ```{.python notest}
 import torch_pointcloud as tp
@@ -40,6 +41,10 @@ and a few are restricted to non-commercial use: see
 -   :material-text-search: __[Open vocabulary](open-vocabulary.md)__
 
     Per-point CLIP embeddings: label a scene with any prompt, no class list.
+
+-   :material-vector-combine: __[Registration](registration.md)__
+
+    Align two scans: correspondences, a rigid transform, registration recall.
 
 -   :material-palette-swatch: __[Feature maps](features.md)__
 
@@ -86,6 +91,12 @@ user's choice.
 Predict **3D bounding boxes** for indoor scenes (ScanNet, SUN RGB-D) or driving scenes (KITTI, nuScenes, Waymo).
 
 {{ architecture_table("detection") }}
+
+### Registration
+
+Estimate the **rigid transform between two scans** (3DMatch, 3DLoMatch, KITTI odometry, ModelNet40 pairs). Inputs are a source and a reference cloud, outputs are point correspondences and a $4 \times 4$ transform.
+
+{{ architecture_table("registration") }}
 
 ### Self-supervised pretraining
 
