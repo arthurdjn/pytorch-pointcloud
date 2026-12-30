@@ -22,9 +22,8 @@ All notable changes to this project are documented in this file. The format is b
 - Fixed the PointNet++ ModelNet40 benchmark scoring `pointnet2.modelnet40.openpoints` on the resampled shapes instead of the HDF5 ones it was trained on (OA 91.90 to 92.87).
 - Fixed the registered transforms of the PointMLP ModelNet40 checkpoints, `pointnext-sm-c64.modelnet40.openpoints` and `pointnet2.modelnet40.openpoints` to the protocol of their scores: the first 1024 points, not rescaled. Shuffle a cloud stored in scan order first.
 - Changed the z-order curves of `ops.serialization` to accept a depth up to 21, as the Hilbert curves do.
-- Added `CosineSimilarityHead`, `ConditionalLinear` and the PTv3 PPT and LabelMaker checkpoints.
-- Added `--simple`, a single-pass mode, to the PTv3 ScanNet and S3DIS benchmarks.
-- Fixed `forward_features` and `forward_decoder` of the PTv3 models ignoring the default `condition`, and a batch mixing several conditions running with the first.
+- Added the PTv3 PPT and LabelMaker checkpoints.
+- Added `--simple`, a single-pass mode, to the PTv3 ScanNet, ScanNet200 and S3DIS benchmarks.
 - Added the `registration` task, its data keys and the registration metrics.
 - Added GeoTransformer with the authors' 3DMatch, KITTI and ModelNet40 weights, its loss, and its benchmark and training scripts.
 - Added the `ThreeDMatch`, `KITTIOdometry` and `ModelNet40Registration` datasets.

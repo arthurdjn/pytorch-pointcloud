@@ -1,5 +1,5 @@
 {
-  "num_params": 97380576,
+  "num_params": 97300202,
   "state_dict": {
     "encoder.stem.stem.weight": [
       48,
@@ -8,32 +8,19 @@
       5,
       3
     ],
-    "encoder.stem.norm.norm.0.module.weight": [
+    "encoder.stem.norm.module.weight": [
       48
     ],
-    "encoder.stem.norm.norm.0.module.bias": [
+    "encoder.stem.norm.module.bias": [
       48
     ],
-    "encoder.stem.norm.norm.0.module.running_mean": [
+    "encoder.stem.norm.module.running_mean": [
       48
     ],
-    "encoder.stem.norm.norm.0.module.running_var": [
+    "encoder.stem.norm.module.running_var": [
       48
     ],
-    "encoder.stem.norm.norm.0.module.num_batches_tracked": [],
-    "encoder.stem.norm.norm.1.module.weight": [
-      48
-    ],
-    "encoder.stem.norm.norm.1.module.bias": [
-      48
-    ],
-    "encoder.stem.norm.norm.1.module.running_mean": [
-      48
-    ],
-    "encoder.stem.norm.norm.1.module.running_var": [
-      48
-    ],
-    "encoder.stem.norm.norm.1.module.num_batches_tracked": [],
+    "encoder.stem.norm.module.num_batches_tracked": [],
     "encoder.blocks.0.blocks.0.cpe_conv.weight": [
       48,
       3,
@@ -51,40 +38,22 @@
     "encoder.blocks.0.blocks.0.cpe_proj.bias": [
       48
     ],
-    "encoder.blocks.0.blocks.0.cpe_norm.norm.0.weight": [
+    "encoder.blocks.0.blocks.0.cpe_norm.weight": [
       48
     ],
-    "encoder.blocks.0.blocks.0.cpe_norm.norm.0.bias": [
+    "encoder.blocks.0.blocks.0.cpe_norm.bias": [
       48
     ],
-    "encoder.blocks.0.blocks.0.cpe_norm.norm.1.weight": [
+    "encoder.blocks.0.blocks.0.norm1.weight": [
       48
     ],
-    "encoder.blocks.0.blocks.0.cpe_norm.norm.1.bias": [
+    "encoder.blocks.0.blocks.0.norm1.bias": [
       48
     ],
-    "encoder.blocks.0.blocks.0.norm1.norm.0.weight": [
+    "encoder.blocks.0.blocks.0.norm2.weight": [
       48
     ],
-    "encoder.blocks.0.blocks.0.norm1.norm.0.bias": [
-      48
-    ],
-    "encoder.blocks.0.blocks.0.norm1.norm.1.weight": [
-      48
-    ],
-    "encoder.blocks.0.blocks.0.norm1.norm.1.bias": [
-      48
-    ],
-    "encoder.blocks.0.blocks.0.norm2.norm.0.weight": [
-      48
-    ],
-    "encoder.blocks.0.blocks.0.norm2.norm.0.bias": [
-      48
-    ],
-    "encoder.blocks.0.blocks.0.norm2.norm.1.weight": [
-      48
-    ],
-    "encoder.blocks.0.blocks.0.norm2.norm.1.bias": [
+    "encoder.blocks.0.blocks.0.norm2.bias": [
       48
     ],
     "encoder.blocks.0.blocks.0.attn.qkv.weight": [
@@ -132,40 +101,22 @@
     "encoder.blocks.0.blocks.1.cpe_proj.bias": [
       48
     ],
-    "encoder.blocks.0.blocks.1.cpe_norm.norm.0.weight": [
+    "encoder.blocks.0.blocks.1.cpe_norm.weight": [
       48
     ],
-    "encoder.blocks.0.blocks.1.cpe_norm.norm.0.bias": [
+    "encoder.blocks.0.blocks.1.cpe_norm.bias": [
       48
     ],
-    "encoder.blocks.0.blocks.1.cpe_norm.norm.1.weight": [
+    "encoder.blocks.0.blocks.1.norm1.weight": [
       48
     ],
-    "encoder.blocks.0.blocks.1.cpe_norm.norm.1.bias": [
+    "encoder.blocks.0.blocks.1.norm1.bias": [
       48
     ],
-    "encoder.blocks.0.blocks.1.norm1.norm.0.weight": [
+    "encoder.blocks.0.blocks.1.norm2.weight": [
       48
     ],
-    "encoder.blocks.0.blocks.1.norm1.norm.0.bias": [
-      48
-    ],
-    "encoder.blocks.0.blocks.1.norm1.norm.1.weight": [
-      48
-    ],
-    "encoder.blocks.0.blocks.1.norm1.norm.1.bias": [
-      48
-    ],
-    "encoder.blocks.0.blocks.1.norm2.norm.0.weight": [
-      48
-    ],
-    "encoder.blocks.0.blocks.1.norm2.norm.0.bias": [
-      48
-    ],
-    "encoder.blocks.0.blocks.1.norm2.norm.1.weight": [
-      48
-    ],
-    "encoder.blocks.0.blocks.1.norm2.norm.1.bias": [
+    "encoder.blocks.0.blocks.1.norm2.bias": [
       48
     ],
     "encoder.blocks.0.blocks.1.attn.qkv.weight": [
@@ -213,40 +164,22 @@
     "encoder.blocks.0.blocks.2.cpe_proj.bias": [
       48
     ],
-    "encoder.blocks.0.blocks.2.cpe_norm.norm.0.weight": [
+    "encoder.blocks.0.blocks.2.cpe_norm.weight": [
       48
     ],
-    "encoder.blocks.0.blocks.2.cpe_norm.norm.0.bias": [
+    "encoder.blocks.0.blocks.2.cpe_norm.bias": [
       48
     ],
-    "encoder.blocks.0.blocks.2.cpe_norm.norm.1.weight": [
+    "encoder.blocks.0.blocks.2.norm1.weight": [
       48
     ],
-    "encoder.blocks.0.blocks.2.cpe_norm.norm.1.bias": [
+    "encoder.blocks.0.blocks.2.norm1.bias": [
       48
     ],
-    "encoder.blocks.0.blocks.2.norm1.norm.0.weight": [
+    "encoder.blocks.0.blocks.2.norm2.weight": [
       48
     ],
-    "encoder.blocks.0.blocks.2.norm1.norm.0.bias": [
-      48
-    ],
-    "encoder.blocks.0.blocks.2.norm1.norm.1.weight": [
-      48
-    ],
-    "encoder.blocks.0.blocks.2.norm1.norm.1.bias": [
-      48
-    ],
-    "encoder.blocks.0.blocks.2.norm2.norm.0.weight": [
-      48
-    ],
-    "encoder.blocks.0.blocks.2.norm2.norm.0.bias": [
-      48
-    ],
-    "encoder.blocks.0.blocks.2.norm2.norm.1.weight": [
-      48
-    ],
-    "encoder.blocks.0.blocks.2.norm2.norm.1.bias": [
+    "encoder.blocks.0.blocks.2.norm2.bias": [
       48
     ],
     "encoder.blocks.0.blocks.2.attn.qkv.weight": [
@@ -284,32 +217,19 @@
     "encoder.blocks.1.downsample.proj.bias": [
       96
     ],
-    "encoder.blocks.1.downsample.norm.norm.0.module.weight": [
+    "encoder.blocks.1.downsample.norm.module.weight": [
       96
     ],
-    "encoder.blocks.1.downsample.norm.norm.0.module.bias": [
+    "encoder.blocks.1.downsample.norm.module.bias": [
       96
     ],
-    "encoder.blocks.1.downsample.norm.norm.0.module.running_mean": [
+    "encoder.blocks.1.downsample.norm.module.running_mean": [
       96
     ],
-    "encoder.blocks.1.downsample.norm.norm.0.module.running_var": [
+    "encoder.blocks.1.downsample.norm.module.running_var": [
       96
     ],
-    "encoder.blocks.1.downsample.norm.norm.0.module.num_batches_tracked": [],
-    "encoder.blocks.1.downsample.norm.norm.1.module.weight": [
-      96
-    ],
-    "encoder.blocks.1.downsample.norm.norm.1.module.bias": [
-      96
-    ],
-    "encoder.blocks.1.downsample.norm.norm.1.module.running_mean": [
-      96
-    ],
-    "encoder.blocks.1.downsample.norm.norm.1.module.running_var": [
-      96
-    ],
-    "encoder.blocks.1.downsample.norm.norm.1.module.num_batches_tracked": [],
+    "encoder.blocks.1.downsample.norm.module.num_batches_tracked": [],
     "encoder.blocks.1.blocks.0.cpe_conv.weight": [
       96,
       3,
@@ -327,40 +247,22 @@
     "encoder.blocks.1.blocks.0.cpe_proj.bias": [
       96
     ],
-    "encoder.blocks.1.blocks.0.cpe_norm.norm.0.weight": [
+    "encoder.blocks.1.blocks.0.cpe_norm.weight": [
       96
     ],
-    "encoder.blocks.1.blocks.0.cpe_norm.norm.0.bias": [
+    "encoder.blocks.1.blocks.0.cpe_norm.bias": [
       96
     ],
-    "encoder.blocks.1.blocks.0.cpe_norm.norm.1.weight": [
+    "encoder.blocks.1.blocks.0.norm1.weight": [
       96
     ],
-    "encoder.blocks.1.blocks.0.cpe_norm.norm.1.bias": [
+    "encoder.blocks.1.blocks.0.norm1.bias": [
       96
     ],
-    "encoder.blocks.1.blocks.0.norm1.norm.0.weight": [
+    "encoder.blocks.1.blocks.0.norm2.weight": [
       96
     ],
-    "encoder.blocks.1.blocks.0.norm1.norm.0.bias": [
-      96
-    ],
-    "encoder.blocks.1.blocks.0.norm1.norm.1.weight": [
-      96
-    ],
-    "encoder.blocks.1.blocks.0.norm1.norm.1.bias": [
-      96
-    ],
-    "encoder.blocks.1.blocks.0.norm2.norm.0.weight": [
-      96
-    ],
-    "encoder.blocks.1.blocks.0.norm2.norm.0.bias": [
-      96
-    ],
-    "encoder.blocks.1.blocks.0.norm2.norm.1.weight": [
-      96
-    ],
-    "encoder.blocks.1.blocks.0.norm2.norm.1.bias": [
+    "encoder.blocks.1.blocks.0.norm2.bias": [
       96
     ],
     "encoder.blocks.1.blocks.0.attn.qkv.weight": [
@@ -408,40 +310,22 @@
     "encoder.blocks.1.blocks.1.cpe_proj.bias": [
       96
     ],
-    "encoder.blocks.1.blocks.1.cpe_norm.norm.0.weight": [
+    "encoder.blocks.1.blocks.1.cpe_norm.weight": [
       96
     ],
-    "encoder.blocks.1.blocks.1.cpe_norm.norm.0.bias": [
+    "encoder.blocks.1.blocks.1.cpe_norm.bias": [
       96
     ],
-    "encoder.blocks.1.blocks.1.cpe_norm.norm.1.weight": [
+    "encoder.blocks.1.blocks.1.norm1.weight": [
       96
     ],
-    "encoder.blocks.1.blocks.1.cpe_norm.norm.1.bias": [
+    "encoder.blocks.1.blocks.1.norm1.bias": [
       96
     ],
-    "encoder.blocks.1.blocks.1.norm1.norm.0.weight": [
+    "encoder.blocks.1.blocks.1.norm2.weight": [
       96
     ],
-    "encoder.blocks.1.blocks.1.norm1.norm.0.bias": [
-      96
-    ],
-    "encoder.blocks.1.blocks.1.norm1.norm.1.weight": [
-      96
-    ],
-    "encoder.blocks.1.blocks.1.norm1.norm.1.bias": [
-      96
-    ],
-    "encoder.blocks.1.blocks.1.norm2.norm.0.weight": [
-      96
-    ],
-    "encoder.blocks.1.blocks.1.norm2.norm.0.bias": [
-      96
-    ],
-    "encoder.blocks.1.blocks.1.norm2.norm.1.weight": [
-      96
-    ],
-    "encoder.blocks.1.blocks.1.norm2.norm.1.bias": [
+    "encoder.blocks.1.blocks.1.norm2.bias": [
       96
     ],
     "encoder.blocks.1.blocks.1.attn.qkv.weight": [
@@ -489,40 +373,22 @@
     "encoder.blocks.1.blocks.2.cpe_proj.bias": [
       96
     ],
-    "encoder.blocks.1.blocks.2.cpe_norm.norm.0.weight": [
+    "encoder.blocks.1.blocks.2.cpe_norm.weight": [
       96
     ],
-    "encoder.blocks.1.blocks.2.cpe_norm.norm.0.bias": [
+    "encoder.blocks.1.blocks.2.cpe_norm.bias": [
       96
     ],
-    "encoder.blocks.1.blocks.2.cpe_norm.norm.1.weight": [
+    "encoder.blocks.1.blocks.2.norm1.weight": [
       96
     ],
-    "encoder.blocks.1.blocks.2.cpe_norm.norm.1.bias": [
+    "encoder.blocks.1.blocks.2.norm1.bias": [
       96
     ],
-    "encoder.blocks.1.blocks.2.norm1.norm.0.weight": [
+    "encoder.blocks.1.blocks.2.norm2.weight": [
       96
     ],
-    "encoder.blocks.1.blocks.2.norm1.norm.0.bias": [
-      96
-    ],
-    "encoder.blocks.1.blocks.2.norm1.norm.1.weight": [
-      96
-    ],
-    "encoder.blocks.1.blocks.2.norm1.norm.1.bias": [
-      96
-    ],
-    "encoder.blocks.1.blocks.2.norm2.norm.0.weight": [
-      96
-    ],
-    "encoder.blocks.1.blocks.2.norm2.norm.0.bias": [
-      96
-    ],
-    "encoder.blocks.1.blocks.2.norm2.norm.1.weight": [
-      96
-    ],
-    "encoder.blocks.1.blocks.2.norm2.norm.1.bias": [
+    "encoder.blocks.1.blocks.2.norm2.bias": [
       96
     ],
     "encoder.blocks.1.blocks.2.attn.qkv.weight": [
@@ -560,32 +426,19 @@
     "encoder.blocks.2.downsample.proj.bias": [
       192
     ],
-    "encoder.blocks.2.downsample.norm.norm.0.module.weight": [
+    "encoder.blocks.2.downsample.norm.module.weight": [
       192
     ],
-    "encoder.blocks.2.downsample.norm.norm.0.module.bias": [
+    "encoder.blocks.2.downsample.norm.module.bias": [
       192
     ],
-    "encoder.blocks.2.downsample.norm.norm.0.module.running_mean": [
+    "encoder.blocks.2.downsample.norm.module.running_mean": [
       192
     ],
-    "encoder.blocks.2.downsample.norm.norm.0.module.running_var": [
+    "encoder.blocks.2.downsample.norm.module.running_var": [
       192
     ],
-    "encoder.blocks.2.downsample.norm.norm.0.module.num_batches_tracked": [],
-    "encoder.blocks.2.downsample.norm.norm.1.module.weight": [
-      192
-    ],
-    "encoder.blocks.2.downsample.norm.norm.1.module.bias": [
-      192
-    ],
-    "encoder.blocks.2.downsample.norm.norm.1.module.running_mean": [
-      192
-    ],
-    "encoder.blocks.2.downsample.norm.norm.1.module.running_var": [
-      192
-    ],
-    "encoder.blocks.2.downsample.norm.norm.1.module.num_batches_tracked": [],
+    "encoder.blocks.2.downsample.norm.module.num_batches_tracked": [],
     "encoder.blocks.2.blocks.0.cpe_conv.weight": [
       192,
       3,
@@ -603,40 +456,22 @@
     "encoder.blocks.2.blocks.0.cpe_proj.bias": [
       192
     ],
-    "encoder.blocks.2.blocks.0.cpe_norm.norm.0.weight": [
+    "encoder.blocks.2.blocks.0.cpe_norm.weight": [
       192
     ],
-    "encoder.blocks.2.blocks.0.cpe_norm.norm.0.bias": [
+    "encoder.blocks.2.blocks.0.cpe_norm.bias": [
       192
     ],
-    "encoder.blocks.2.blocks.0.cpe_norm.norm.1.weight": [
+    "encoder.blocks.2.blocks.0.norm1.weight": [
       192
     ],
-    "encoder.blocks.2.blocks.0.cpe_norm.norm.1.bias": [
+    "encoder.blocks.2.blocks.0.norm1.bias": [
       192
     ],
-    "encoder.blocks.2.blocks.0.norm1.norm.0.weight": [
+    "encoder.blocks.2.blocks.0.norm2.weight": [
       192
     ],
-    "encoder.blocks.2.blocks.0.norm1.norm.0.bias": [
-      192
-    ],
-    "encoder.blocks.2.blocks.0.norm1.norm.1.weight": [
-      192
-    ],
-    "encoder.blocks.2.blocks.0.norm1.norm.1.bias": [
-      192
-    ],
-    "encoder.blocks.2.blocks.0.norm2.norm.0.weight": [
-      192
-    ],
-    "encoder.blocks.2.blocks.0.norm2.norm.0.bias": [
-      192
-    ],
-    "encoder.blocks.2.blocks.0.norm2.norm.1.weight": [
-      192
-    ],
-    "encoder.blocks.2.blocks.0.norm2.norm.1.bias": [
+    "encoder.blocks.2.blocks.0.norm2.bias": [
       192
     ],
     "encoder.blocks.2.blocks.0.attn.qkv.weight": [
@@ -684,40 +519,22 @@
     "encoder.blocks.2.blocks.1.cpe_proj.bias": [
       192
     ],
-    "encoder.blocks.2.blocks.1.cpe_norm.norm.0.weight": [
+    "encoder.blocks.2.blocks.1.cpe_norm.weight": [
       192
     ],
-    "encoder.blocks.2.blocks.1.cpe_norm.norm.0.bias": [
+    "encoder.blocks.2.blocks.1.cpe_norm.bias": [
       192
     ],
-    "encoder.blocks.2.blocks.1.cpe_norm.norm.1.weight": [
+    "encoder.blocks.2.blocks.1.norm1.weight": [
       192
     ],
-    "encoder.blocks.2.blocks.1.cpe_norm.norm.1.bias": [
+    "encoder.blocks.2.blocks.1.norm1.bias": [
       192
     ],
-    "encoder.blocks.2.blocks.1.norm1.norm.0.weight": [
+    "encoder.blocks.2.blocks.1.norm2.weight": [
       192
     ],
-    "encoder.blocks.2.blocks.1.norm1.norm.0.bias": [
-      192
-    ],
-    "encoder.blocks.2.blocks.1.norm1.norm.1.weight": [
-      192
-    ],
-    "encoder.blocks.2.blocks.1.norm1.norm.1.bias": [
-      192
-    ],
-    "encoder.blocks.2.blocks.1.norm2.norm.0.weight": [
-      192
-    ],
-    "encoder.blocks.2.blocks.1.norm2.norm.0.bias": [
-      192
-    ],
-    "encoder.blocks.2.blocks.1.norm2.norm.1.weight": [
-      192
-    ],
-    "encoder.blocks.2.blocks.1.norm2.norm.1.bias": [
+    "encoder.blocks.2.blocks.1.norm2.bias": [
       192
     ],
     "encoder.blocks.2.blocks.1.attn.qkv.weight": [
@@ -765,40 +582,22 @@
     "encoder.blocks.2.blocks.2.cpe_proj.bias": [
       192
     ],
-    "encoder.blocks.2.blocks.2.cpe_norm.norm.0.weight": [
+    "encoder.blocks.2.blocks.2.cpe_norm.weight": [
       192
     ],
-    "encoder.blocks.2.blocks.2.cpe_norm.norm.0.bias": [
+    "encoder.blocks.2.blocks.2.cpe_norm.bias": [
       192
     ],
-    "encoder.blocks.2.blocks.2.cpe_norm.norm.1.weight": [
+    "encoder.blocks.2.blocks.2.norm1.weight": [
       192
     ],
-    "encoder.blocks.2.blocks.2.cpe_norm.norm.1.bias": [
+    "encoder.blocks.2.blocks.2.norm1.bias": [
       192
     ],
-    "encoder.blocks.2.blocks.2.norm1.norm.0.weight": [
+    "encoder.blocks.2.blocks.2.norm2.weight": [
       192
     ],
-    "encoder.blocks.2.blocks.2.norm1.norm.0.bias": [
-      192
-    ],
-    "encoder.blocks.2.blocks.2.norm1.norm.1.weight": [
-      192
-    ],
-    "encoder.blocks.2.blocks.2.norm1.norm.1.bias": [
-      192
-    ],
-    "encoder.blocks.2.blocks.2.norm2.norm.0.weight": [
-      192
-    ],
-    "encoder.blocks.2.blocks.2.norm2.norm.0.bias": [
-      192
-    ],
-    "encoder.blocks.2.blocks.2.norm2.norm.1.weight": [
-      192
-    ],
-    "encoder.blocks.2.blocks.2.norm2.norm.1.bias": [
+    "encoder.blocks.2.blocks.2.norm2.bias": [
       192
     ],
     "encoder.blocks.2.blocks.2.attn.qkv.weight": [
@@ -836,32 +635,19 @@
     "encoder.blocks.3.downsample.proj.bias": [
       384
     ],
-    "encoder.blocks.3.downsample.norm.norm.0.module.weight": [
+    "encoder.blocks.3.downsample.norm.module.weight": [
       384
     ],
-    "encoder.blocks.3.downsample.norm.norm.0.module.bias": [
+    "encoder.blocks.3.downsample.norm.module.bias": [
       384
     ],
-    "encoder.blocks.3.downsample.norm.norm.0.module.running_mean": [
+    "encoder.blocks.3.downsample.norm.module.running_mean": [
       384
     ],
-    "encoder.blocks.3.downsample.norm.norm.0.module.running_var": [
+    "encoder.blocks.3.downsample.norm.module.running_var": [
       384
     ],
-    "encoder.blocks.3.downsample.norm.norm.0.module.num_batches_tracked": [],
-    "encoder.blocks.3.downsample.norm.norm.1.module.weight": [
-      384
-    ],
-    "encoder.blocks.3.downsample.norm.norm.1.module.bias": [
-      384
-    ],
-    "encoder.blocks.3.downsample.norm.norm.1.module.running_mean": [
-      384
-    ],
-    "encoder.blocks.3.downsample.norm.norm.1.module.running_var": [
-      384
-    ],
-    "encoder.blocks.3.downsample.norm.norm.1.module.num_batches_tracked": [],
+    "encoder.blocks.3.downsample.norm.module.num_batches_tracked": [],
     "encoder.blocks.3.blocks.0.cpe_conv.weight": [
       384,
       3,
@@ -879,40 +665,22 @@
     "encoder.blocks.3.blocks.0.cpe_proj.bias": [
       384
     ],
-    "encoder.blocks.3.blocks.0.cpe_norm.norm.0.weight": [
+    "encoder.blocks.3.blocks.0.cpe_norm.weight": [
       384
     ],
-    "encoder.blocks.3.blocks.0.cpe_norm.norm.0.bias": [
+    "encoder.blocks.3.blocks.0.cpe_norm.bias": [
       384
     ],
-    "encoder.blocks.3.blocks.0.cpe_norm.norm.1.weight": [
+    "encoder.blocks.3.blocks.0.norm1.weight": [
       384
     ],
-    "encoder.blocks.3.blocks.0.cpe_norm.norm.1.bias": [
+    "encoder.blocks.3.blocks.0.norm1.bias": [
       384
     ],
-    "encoder.blocks.3.blocks.0.norm1.norm.0.weight": [
+    "encoder.blocks.3.blocks.0.norm2.weight": [
       384
     ],
-    "encoder.blocks.3.blocks.0.norm1.norm.0.bias": [
-      384
-    ],
-    "encoder.blocks.3.blocks.0.norm1.norm.1.weight": [
-      384
-    ],
-    "encoder.blocks.3.blocks.0.norm1.norm.1.bias": [
-      384
-    ],
-    "encoder.blocks.3.blocks.0.norm2.norm.0.weight": [
-      384
-    ],
-    "encoder.blocks.3.blocks.0.norm2.norm.0.bias": [
-      384
-    ],
-    "encoder.blocks.3.blocks.0.norm2.norm.1.weight": [
-      384
-    ],
-    "encoder.blocks.3.blocks.0.norm2.norm.1.bias": [
+    "encoder.blocks.3.blocks.0.norm2.bias": [
       384
     ],
     "encoder.blocks.3.blocks.0.attn.qkv.weight": [
@@ -960,40 +728,22 @@
     "encoder.blocks.3.blocks.1.cpe_proj.bias": [
       384
     ],
-    "encoder.blocks.3.blocks.1.cpe_norm.norm.0.weight": [
+    "encoder.blocks.3.blocks.1.cpe_norm.weight": [
       384
     ],
-    "encoder.blocks.3.blocks.1.cpe_norm.norm.0.bias": [
+    "encoder.blocks.3.blocks.1.cpe_norm.bias": [
       384
     ],
-    "encoder.blocks.3.blocks.1.cpe_norm.norm.1.weight": [
+    "encoder.blocks.3.blocks.1.norm1.weight": [
       384
     ],
-    "encoder.blocks.3.blocks.1.cpe_norm.norm.1.bias": [
+    "encoder.blocks.3.blocks.1.norm1.bias": [
       384
     ],
-    "encoder.blocks.3.blocks.1.norm1.norm.0.weight": [
+    "encoder.blocks.3.blocks.1.norm2.weight": [
       384
     ],
-    "encoder.blocks.3.blocks.1.norm1.norm.0.bias": [
-      384
-    ],
-    "encoder.blocks.3.blocks.1.norm1.norm.1.weight": [
-      384
-    ],
-    "encoder.blocks.3.blocks.1.norm1.norm.1.bias": [
-      384
-    ],
-    "encoder.blocks.3.blocks.1.norm2.norm.0.weight": [
-      384
-    ],
-    "encoder.blocks.3.blocks.1.norm2.norm.0.bias": [
-      384
-    ],
-    "encoder.blocks.3.blocks.1.norm2.norm.1.weight": [
-      384
-    ],
-    "encoder.blocks.3.blocks.1.norm2.norm.1.bias": [
+    "encoder.blocks.3.blocks.1.norm2.bias": [
       384
     ],
     "encoder.blocks.3.blocks.1.attn.qkv.weight": [
@@ -1041,40 +791,22 @@
     "encoder.blocks.3.blocks.2.cpe_proj.bias": [
       384
     ],
-    "encoder.blocks.3.blocks.2.cpe_norm.norm.0.weight": [
+    "encoder.blocks.3.blocks.2.cpe_norm.weight": [
       384
     ],
-    "encoder.blocks.3.blocks.2.cpe_norm.norm.0.bias": [
+    "encoder.blocks.3.blocks.2.cpe_norm.bias": [
       384
     ],
-    "encoder.blocks.3.blocks.2.cpe_norm.norm.1.weight": [
+    "encoder.blocks.3.blocks.2.norm1.weight": [
       384
     ],
-    "encoder.blocks.3.blocks.2.cpe_norm.norm.1.bias": [
+    "encoder.blocks.3.blocks.2.norm1.bias": [
       384
     ],
-    "encoder.blocks.3.blocks.2.norm1.norm.0.weight": [
+    "encoder.blocks.3.blocks.2.norm2.weight": [
       384
     ],
-    "encoder.blocks.3.blocks.2.norm1.norm.0.bias": [
-      384
-    ],
-    "encoder.blocks.3.blocks.2.norm1.norm.1.weight": [
-      384
-    ],
-    "encoder.blocks.3.blocks.2.norm1.norm.1.bias": [
-      384
-    ],
-    "encoder.blocks.3.blocks.2.norm2.norm.0.weight": [
-      384
-    ],
-    "encoder.blocks.3.blocks.2.norm2.norm.0.bias": [
-      384
-    ],
-    "encoder.blocks.3.blocks.2.norm2.norm.1.weight": [
-      384
-    ],
-    "encoder.blocks.3.blocks.2.norm2.norm.1.bias": [
+    "encoder.blocks.3.blocks.2.norm2.bias": [
       384
     ],
     "encoder.blocks.3.blocks.2.attn.qkv.weight": [
@@ -1122,40 +854,22 @@
     "encoder.blocks.3.blocks.3.cpe_proj.bias": [
       384
     ],
-    "encoder.blocks.3.blocks.3.cpe_norm.norm.0.weight": [
+    "encoder.blocks.3.blocks.3.cpe_norm.weight": [
       384
     ],
-    "encoder.blocks.3.blocks.3.cpe_norm.norm.0.bias": [
+    "encoder.blocks.3.blocks.3.cpe_norm.bias": [
       384
     ],
-    "encoder.blocks.3.blocks.3.cpe_norm.norm.1.weight": [
+    "encoder.blocks.3.blocks.3.norm1.weight": [
       384
     ],
-    "encoder.blocks.3.blocks.3.cpe_norm.norm.1.bias": [
+    "encoder.blocks.3.blocks.3.norm1.bias": [
       384
     ],
-    "encoder.blocks.3.blocks.3.norm1.norm.0.weight": [
+    "encoder.blocks.3.blocks.3.norm2.weight": [
       384
     ],
-    "encoder.blocks.3.blocks.3.norm1.norm.0.bias": [
-      384
-    ],
-    "encoder.blocks.3.blocks.3.norm1.norm.1.weight": [
-      384
-    ],
-    "encoder.blocks.3.blocks.3.norm1.norm.1.bias": [
-      384
-    ],
-    "encoder.blocks.3.blocks.3.norm2.norm.0.weight": [
-      384
-    ],
-    "encoder.blocks.3.blocks.3.norm2.norm.0.bias": [
-      384
-    ],
-    "encoder.blocks.3.blocks.3.norm2.norm.1.weight": [
-      384
-    ],
-    "encoder.blocks.3.blocks.3.norm2.norm.1.bias": [
+    "encoder.blocks.3.blocks.3.norm2.bias": [
       384
     ],
     "encoder.blocks.3.blocks.3.attn.qkv.weight": [
@@ -1203,40 +917,22 @@
     "encoder.blocks.3.blocks.4.cpe_proj.bias": [
       384
     ],
-    "encoder.blocks.3.blocks.4.cpe_norm.norm.0.weight": [
+    "encoder.blocks.3.blocks.4.cpe_norm.weight": [
       384
     ],
-    "encoder.blocks.3.blocks.4.cpe_norm.norm.0.bias": [
+    "encoder.blocks.3.blocks.4.cpe_norm.bias": [
       384
     ],
-    "encoder.blocks.3.blocks.4.cpe_norm.norm.1.weight": [
+    "encoder.blocks.3.blocks.4.norm1.weight": [
       384
     ],
-    "encoder.blocks.3.blocks.4.cpe_norm.norm.1.bias": [
+    "encoder.blocks.3.blocks.4.norm1.bias": [
       384
     ],
-    "encoder.blocks.3.blocks.4.norm1.norm.0.weight": [
+    "encoder.blocks.3.blocks.4.norm2.weight": [
       384
     ],
-    "encoder.blocks.3.blocks.4.norm1.norm.0.bias": [
-      384
-    ],
-    "encoder.blocks.3.blocks.4.norm1.norm.1.weight": [
-      384
-    ],
-    "encoder.blocks.3.blocks.4.norm1.norm.1.bias": [
-      384
-    ],
-    "encoder.blocks.3.blocks.4.norm2.norm.0.weight": [
-      384
-    ],
-    "encoder.blocks.3.blocks.4.norm2.norm.0.bias": [
-      384
-    ],
-    "encoder.blocks.3.blocks.4.norm2.norm.1.weight": [
-      384
-    ],
-    "encoder.blocks.3.blocks.4.norm2.norm.1.bias": [
+    "encoder.blocks.3.blocks.4.norm2.bias": [
       384
     ],
     "encoder.blocks.3.blocks.4.attn.qkv.weight": [
@@ -1284,40 +980,22 @@
     "encoder.blocks.3.blocks.5.cpe_proj.bias": [
       384
     ],
-    "encoder.blocks.3.blocks.5.cpe_norm.norm.0.weight": [
+    "encoder.blocks.3.blocks.5.cpe_norm.weight": [
       384
     ],
-    "encoder.blocks.3.blocks.5.cpe_norm.norm.0.bias": [
+    "encoder.blocks.3.blocks.5.cpe_norm.bias": [
       384
     ],
-    "encoder.blocks.3.blocks.5.cpe_norm.norm.1.weight": [
+    "encoder.blocks.3.blocks.5.norm1.weight": [
       384
     ],
-    "encoder.blocks.3.blocks.5.cpe_norm.norm.1.bias": [
+    "encoder.blocks.3.blocks.5.norm1.bias": [
       384
     ],
-    "encoder.blocks.3.blocks.5.norm1.norm.0.weight": [
+    "encoder.blocks.3.blocks.5.norm2.weight": [
       384
     ],
-    "encoder.blocks.3.blocks.5.norm1.norm.0.bias": [
-      384
-    ],
-    "encoder.blocks.3.blocks.5.norm1.norm.1.weight": [
-      384
-    ],
-    "encoder.blocks.3.blocks.5.norm1.norm.1.bias": [
-      384
-    ],
-    "encoder.blocks.3.blocks.5.norm2.norm.0.weight": [
-      384
-    ],
-    "encoder.blocks.3.blocks.5.norm2.norm.0.bias": [
-      384
-    ],
-    "encoder.blocks.3.blocks.5.norm2.norm.1.weight": [
-      384
-    ],
-    "encoder.blocks.3.blocks.5.norm2.norm.1.bias": [
+    "encoder.blocks.3.blocks.5.norm2.bias": [
       384
     ],
     "encoder.blocks.3.blocks.5.attn.qkv.weight": [
@@ -1355,32 +1033,19 @@
     "encoder.blocks.4.downsample.proj.bias": [
       512
     ],
-    "encoder.blocks.4.downsample.norm.norm.0.module.weight": [
+    "encoder.blocks.4.downsample.norm.module.weight": [
       512
     ],
-    "encoder.blocks.4.downsample.norm.norm.0.module.bias": [
+    "encoder.blocks.4.downsample.norm.module.bias": [
       512
     ],
-    "encoder.blocks.4.downsample.norm.norm.0.module.running_mean": [
+    "encoder.blocks.4.downsample.norm.module.running_mean": [
       512
     ],
-    "encoder.blocks.4.downsample.norm.norm.0.module.running_var": [
+    "encoder.blocks.4.downsample.norm.module.running_var": [
       512
     ],
-    "encoder.blocks.4.downsample.norm.norm.0.module.num_batches_tracked": [],
-    "encoder.blocks.4.downsample.norm.norm.1.module.weight": [
-      512
-    ],
-    "encoder.blocks.4.downsample.norm.norm.1.module.bias": [
-      512
-    ],
-    "encoder.blocks.4.downsample.norm.norm.1.module.running_mean": [
-      512
-    ],
-    "encoder.blocks.4.downsample.norm.norm.1.module.running_var": [
-      512
-    ],
-    "encoder.blocks.4.downsample.norm.norm.1.module.num_batches_tracked": [],
+    "encoder.blocks.4.downsample.norm.module.num_batches_tracked": [],
     "encoder.blocks.4.blocks.0.cpe_conv.weight": [
       512,
       3,
@@ -1398,40 +1063,22 @@
     "encoder.blocks.4.blocks.0.cpe_proj.bias": [
       512
     ],
-    "encoder.blocks.4.blocks.0.cpe_norm.norm.0.weight": [
+    "encoder.blocks.4.blocks.0.cpe_norm.weight": [
       512
     ],
-    "encoder.blocks.4.blocks.0.cpe_norm.norm.0.bias": [
+    "encoder.blocks.4.blocks.0.cpe_norm.bias": [
       512
     ],
-    "encoder.blocks.4.blocks.0.cpe_norm.norm.1.weight": [
+    "encoder.blocks.4.blocks.0.norm1.weight": [
       512
     ],
-    "encoder.blocks.4.blocks.0.cpe_norm.norm.1.bias": [
+    "encoder.blocks.4.blocks.0.norm1.bias": [
       512
     ],
-    "encoder.blocks.4.blocks.0.norm1.norm.0.weight": [
+    "encoder.blocks.4.blocks.0.norm2.weight": [
       512
     ],
-    "encoder.blocks.4.blocks.0.norm1.norm.0.bias": [
-      512
-    ],
-    "encoder.blocks.4.blocks.0.norm1.norm.1.weight": [
-      512
-    ],
-    "encoder.blocks.4.blocks.0.norm1.norm.1.bias": [
-      512
-    ],
-    "encoder.blocks.4.blocks.0.norm2.norm.0.weight": [
-      512
-    ],
-    "encoder.blocks.4.blocks.0.norm2.norm.0.bias": [
-      512
-    ],
-    "encoder.blocks.4.blocks.0.norm2.norm.1.weight": [
-      512
-    ],
-    "encoder.blocks.4.blocks.0.norm2.norm.1.bias": [
+    "encoder.blocks.4.blocks.0.norm2.bias": [
       512
     ],
     "encoder.blocks.4.blocks.0.attn.qkv.weight": [
@@ -1479,40 +1126,22 @@
     "encoder.blocks.4.blocks.1.cpe_proj.bias": [
       512
     ],
-    "encoder.blocks.4.blocks.1.cpe_norm.norm.0.weight": [
+    "encoder.blocks.4.blocks.1.cpe_norm.weight": [
       512
     ],
-    "encoder.blocks.4.blocks.1.cpe_norm.norm.0.bias": [
+    "encoder.blocks.4.blocks.1.cpe_norm.bias": [
       512
     ],
-    "encoder.blocks.4.blocks.1.cpe_norm.norm.1.weight": [
+    "encoder.blocks.4.blocks.1.norm1.weight": [
       512
     ],
-    "encoder.blocks.4.blocks.1.cpe_norm.norm.1.bias": [
+    "encoder.blocks.4.blocks.1.norm1.bias": [
       512
     ],
-    "encoder.blocks.4.blocks.1.norm1.norm.0.weight": [
+    "encoder.blocks.4.blocks.1.norm2.weight": [
       512
     ],
-    "encoder.blocks.4.blocks.1.norm1.norm.0.bias": [
-      512
-    ],
-    "encoder.blocks.4.blocks.1.norm1.norm.1.weight": [
-      512
-    ],
-    "encoder.blocks.4.blocks.1.norm1.norm.1.bias": [
-      512
-    ],
-    "encoder.blocks.4.blocks.1.norm2.norm.0.weight": [
-      512
-    ],
-    "encoder.blocks.4.blocks.1.norm2.norm.0.bias": [
-      512
-    ],
-    "encoder.blocks.4.blocks.1.norm2.norm.1.weight": [
-      512
-    ],
-    "encoder.blocks.4.blocks.1.norm2.norm.1.bias": [
+    "encoder.blocks.4.blocks.1.norm2.bias": [
       512
     ],
     "encoder.blocks.4.blocks.1.attn.qkv.weight": [
@@ -1560,40 +1189,22 @@
     "encoder.blocks.4.blocks.2.cpe_proj.bias": [
       512
     ],
-    "encoder.blocks.4.blocks.2.cpe_norm.norm.0.weight": [
+    "encoder.blocks.4.blocks.2.cpe_norm.weight": [
       512
     ],
-    "encoder.blocks.4.blocks.2.cpe_norm.norm.0.bias": [
+    "encoder.blocks.4.blocks.2.cpe_norm.bias": [
       512
     ],
-    "encoder.blocks.4.blocks.2.cpe_norm.norm.1.weight": [
+    "encoder.blocks.4.blocks.2.norm1.weight": [
       512
     ],
-    "encoder.blocks.4.blocks.2.cpe_norm.norm.1.bias": [
+    "encoder.blocks.4.blocks.2.norm1.bias": [
       512
     ],
-    "encoder.blocks.4.blocks.2.norm1.norm.0.weight": [
+    "encoder.blocks.4.blocks.2.norm2.weight": [
       512
     ],
-    "encoder.blocks.4.blocks.2.norm1.norm.0.bias": [
-      512
-    ],
-    "encoder.blocks.4.blocks.2.norm1.norm.1.weight": [
-      512
-    ],
-    "encoder.blocks.4.blocks.2.norm1.norm.1.bias": [
-      512
-    ],
-    "encoder.blocks.4.blocks.2.norm2.norm.0.weight": [
-      512
-    ],
-    "encoder.blocks.4.blocks.2.norm2.norm.0.bias": [
-      512
-    ],
-    "encoder.blocks.4.blocks.2.norm2.norm.1.weight": [
-      512
-    ],
-    "encoder.blocks.4.blocks.2.norm2.norm.1.bias": [
+    "encoder.blocks.4.blocks.2.norm2.bias": [
       512
     ],
     "encoder.blocks.4.blocks.2.attn.qkv.weight": [
@@ -1638,58 +1249,32 @@
     "decoder.blocks.0.upsample.proj_skip.bias": [
       384
     ],
-    "decoder.blocks.0.upsample.norm.norm.0.module.weight": [
+    "decoder.blocks.0.upsample.norm.module.weight": [
       384
     ],
-    "decoder.blocks.0.upsample.norm.norm.0.module.bias": [
+    "decoder.blocks.0.upsample.norm.module.bias": [
       384
     ],
-    "decoder.blocks.0.upsample.norm.norm.0.module.running_mean": [
+    "decoder.blocks.0.upsample.norm.module.running_mean": [
       384
     ],
-    "decoder.blocks.0.upsample.norm.norm.0.module.running_var": [
+    "decoder.blocks.0.upsample.norm.module.running_var": [
       384
     ],
-    "decoder.blocks.0.upsample.norm.norm.0.module.num_batches_tracked": [],
-    "decoder.blocks.0.upsample.norm.norm.1.module.weight": [
+    "decoder.blocks.0.upsample.norm.module.num_batches_tracked": [],
+    "decoder.blocks.0.upsample.norm_skip.module.weight": [
       384
     ],
-    "decoder.blocks.0.upsample.norm.norm.1.module.bias": [
+    "decoder.blocks.0.upsample.norm_skip.module.bias": [
       384
     ],
-    "decoder.blocks.0.upsample.norm.norm.1.module.running_mean": [
+    "decoder.blocks.0.upsample.norm_skip.module.running_mean": [
       384
     ],
-    "decoder.blocks.0.upsample.norm.norm.1.module.running_var": [
+    "decoder.blocks.0.upsample.norm_skip.module.running_var": [
       384
     ],
-    "decoder.blocks.0.upsample.norm.norm.1.module.num_batches_tracked": [],
-    "decoder.blocks.0.upsample.norm_skip.norm.0.module.weight": [
-      384
-    ],
-    "decoder.blocks.0.upsample.norm_skip.norm.0.module.bias": [
-      384
-    ],
-    "decoder.blocks.0.upsample.norm_skip.norm.0.module.running_mean": [
-      384
-    ],
-    "decoder.blocks.0.upsample.norm_skip.norm.0.module.running_var": [
-      384
-    ],
-    "decoder.blocks.0.upsample.norm_skip.norm.0.module.num_batches_tracked": [],
-    "decoder.blocks.0.upsample.norm_skip.norm.1.module.weight": [
-      384
-    ],
-    "decoder.blocks.0.upsample.norm_skip.norm.1.module.bias": [
-      384
-    ],
-    "decoder.blocks.0.upsample.norm_skip.norm.1.module.running_mean": [
-      384
-    ],
-    "decoder.blocks.0.upsample.norm_skip.norm.1.module.running_var": [
-      384
-    ],
-    "decoder.blocks.0.upsample.norm_skip.norm.1.module.num_batches_tracked": [],
+    "decoder.blocks.0.upsample.norm_skip.module.num_batches_tracked": [],
     "decoder.blocks.0.blocks.0.cpe_conv.weight": [
       384,
       3,
@@ -1707,40 +1292,22 @@
     "decoder.blocks.0.blocks.0.cpe_proj.bias": [
       384
     ],
-    "decoder.blocks.0.blocks.0.cpe_norm.norm.0.weight": [
+    "decoder.blocks.0.blocks.0.cpe_norm.weight": [
       384
     ],
-    "decoder.blocks.0.blocks.0.cpe_norm.norm.0.bias": [
+    "decoder.blocks.0.blocks.0.cpe_norm.bias": [
       384
     ],
-    "decoder.blocks.0.blocks.0.cpe_norm.norm.1.weight": [
+    "decoder.blocks.0.blocks.0.norm1.weight": [
       384
     ],
-    "decoder.blocks.0.blocks.0.cpe_norm.norm.1.bias": [
+    "decoder.blocks.0.blocks.0.norm1.bias": [
       384
     ],
-    "decoder.blocks.0.blocks.0.norm1.norm.0.weight": [
+    "decoder.blocks.0.blocks.0.norm2.weight": [
       384
     ],
-    "decoder.blocks.0.blocks.0.norm1.norm.0.bias": [
-      384
-    ],
-    "decoder.blocks.0.blocks.0.norm1.norm.1.weight": [
-      384
-    ],
-    "decoder.blocks.0.blocks.0.norm1.norm.1.bias": [
-      384
-    ],
-    "decoder.blocks.0.blocks.0.norm2.norm.0.weight": [
-      384
-    ],
-    "decoder.blocks.0.blocks.0.norm2.norm.0.bias": [
-      384
-    ],
-    "decoder.blocks.0.blocks.0.norm2.norm.1.weight": [
-      384
-    ],
-    "decoder.blocks.0.blocks.0.norm2.norm.1.bias": [
+    "decoder.blocks.0.blocks.0.norm2.bias": [
       384
     ],
     "decoder.blocks.0.blocks.0.attn.qkv.weight": [
@@ -1788,40 +1355,22 @@
     "decoder.blocks.0.blocks.1.cpe_proj.bias": [
       384
     ],
-    "decoder.blocks.0.blocks.1.cpe_norm.norm.0.weight": [
+    "decoder.blocks.0.blocks.1.cpe_norm.weight": [
       384
     ],
-    "decoder.blocks.0.blocks.1.cpe_norm.norm.0.bias": [
+    "decoder.blocks.0.blocks.1.cpe_norm.bias": [
       384
     ],
-    "decoder.blocks.0.blocks.1.cpe_norm.norm.1.weight": [
+    "decoder.blocks.0.blocks.1.norm1.weight": [
       384
     ],
-    "decoder.blocks.0.blocks.1.cpe_norm.norm.1.bias": [
+    "decoder.blocks.0.blocks.1.norm1.bias": [
       384
     ],
-    "decoder.blocks.0.blocks.1.norm1.norm.0.weight": [
+    "decoder.blocks.0.blocks.1.norm2.weight": [
       384
     ],
-    "decoder.blocks.0.blocks.1.norm1.norm.0.bias": [
-      384
-    ],
-    "decoder.blocks.0.blocks.1.norm1.norm.1.weight": [
-      384
-    ],
-    "decoder.blocks.0.blocks.1.norm1.norm.1.bias": [
-      384
-    ],
-    "decoder.blocks.0.blocks.1.norm2.norm.0.weight": [
-      384
-    ],
-    "decoder.blocks.0.blocks.1.norm2.norm.0.bias": [
-      384
-    ],
-    "decoder.blocks.0.blocks.1.norm2.norm.1.weight": [
-      384
-    ],
-    "decoder.blocks.0.blocks.1.norm2.norm.1.bias": [
+    "decoder.blocks.0.blocks.1.norm2.bias": [
       384
     ],
     "decoder.blocks.0.blocks.1.attn.qkv.weight": [
@@ -1869,40 +1418,22 @@
     "decoder.blocks.0.blocks.2.cpe_proj.bias": [
       384
     ],
-    "decoder.blocks.0.blocks.2.cpe_norm.norm.0.weight": [
+    "decoder.blocks.0.blocks.2.cpe_norm.weight": [
       384
     ],
-    "decoder.blocks.0.blocks.2.cpe_norm.norm.0.bias": [
+    "decoder.blocks.0.blocks.2.cpe_norm.bias": [
       384
     ],
-    "decoder.blocks.0.blocks.2.cpe_norm.norm.1.weight": [
+    "decoder.blocks.0.blocks.2.norm1.weight": [
       384
     ],
-    "decoder.blocks.0.blocks.2.cpe_norm.norm.1.bias": [
+    "decoder.blocks.0.blocks.2.norm1.bias": [
       384
     ],
-    "decoder.blocks.0.blocks.2.norm1.norm.0.weight": [
+    "decoder.blocks.0.blocks.2.norm2.weight": [
       384
     ],
-    "decoder.blocks.0.blocks.2.norm1.norm.0.bias": [
-      384
-    ],
-    "decoder.blocks.0.blocks.2.norm1.norm.1.weight": [
-      384
-    ],
-    "decoder.blocks.0.blocks.2.norm1.norm.1.bias": [
-      384
-    ],
-    "decoder.blocks.0.blocks.2.norm2.norm.0.weight": [
-      384
-    ],
-    "decoder.blocks.0.blocks.2.norm2.norm.0.bias": [
-      384
-    ],
-    "decoder.blocks.0.blocks.2.norm2.norm.1.weight": [
-      384
-    ],
-    "decoder.blocks.0.blocks.2.norm2.norm.1.bias": [
+    "decoder.blocks.0.blocks.2.norm2.bias": [
       384
     ],
     "decoder.blocks.0.blocks.2.attn.qkv.weight": [
@@ -1947,58 +1478,32 @@
     "decoder.blocks.1.upsample.proj_skip.bias": [
       192
     ],
-    "decoder.blocks.1.upsample.norm.norm.0.module.weight": [
+    "decoder.blocks.1.upsample.norm.module.weight": [
       192
     ],
-    "decoder.blocks.1.upsample.norm.norm.0.module.bias": [
+    "decoder.blocks.1.upsample.norm.module.bias": [
       192
     ],
-    "decoder.blocks.1.upsample.norm.norm.0.module.running_mean": [
+    "decoder.blocks.1.upsample.norm.module.running_mean": [
       192
     ],
-    "decoder.blocks.1.upsample.norm.norm.0.module.running_var": [
+    "decoder.blocks.1.upsample.norm.module.running_var": [
       192
     ],
-    "decoder.blocks.1.upsample.norm.norm.0.module.num_batches_tracked": [],
-    "decoder.blocks.1.upsample.norm.norm.1.module.weight": [
+    "decoder.blocks.1.upsample.norm.module.num_batches_tracked": [],
+    "decoder.blocks.1.upsample.norm_skip.module.weight": [
       192
     ],
-    "decoder.blocks.1.upsample.norm.norm.1.module.bias": [
+    "decoder.blocks.1.upsample.norm_skip.module.bias": [
       192
     ],
-    "decoder.blocks.1.upsample.norm.norm.1.module.running_mean": [
+    "decoder.blocks.1.upsample.norm_skip.module.running_mean": [
       192
     ],
-    "decoder.blocks.1.upsample.norm.norm.1.module.running_var": [
+    "decoder.blocks.1.upsample.norm_skip.module.running_var": [
       192
     ],
-    "decoder.blocks.1.upsample.norm.norm.1.module.num_batches_tracked": [],
-    "decoder.blocks.1.upsample.norm_skip.norm.0.module.weight": [
-      192
-    ],
-    "decoder.blocks.1.upsample.norm_skip.norm.0.module.bias": [
-      192
-    ],
-    "decoder.blocks.1.upsample.norm_skip.norm.0.module.running_mean": [
-      192
-    ],
-    "decoder.blocks.1.upsample.norm_skip.norm.0.module.running_var": [
-      192
-    ],
-    "decoder.blocks.1.upsample.norm_skip.norm.0.module.num_batches_tracked": [],
-    "decoder.blocks.1.upsample.norm_skip.norm.1.module.weight": [
-      192
-    ],
-    "decoder.blocks.1.upsample.norm_skip.norm.1.module.bias": [
-      192
-    ],
-    "decoder.blocks.1.upsample.norm_skip.norm.1.module.running_mean": [
-      192
-    ],
-    "decoder.blocks.1.upsample.norm_skip.norm.1.module.running_var": [
-      192
-    ],
-    "decoder.blocks.1.upsample.norm_skip.norm.1.module.num_batches_tracked": [],
+    "decoder.blocks.1.upsample.norm_skip.module.num_batches_tracked": [],
     "decoder.blocks.1.blocks.0.cpe_conv.weight": [
       192,
       3,
@@ -2016,40 +1521,22 @@
     "decoder.blocks.1.blocks.0.cpe_proj.bias": [
       192
     ],
-    "decoder.blocks.1.blocks.0.cpe_norm.norm.0.weight": [
+    "decoder.blocks.1.blocks.0.cpe_norm.weight": [
       192
     ],
-    "decoder.blocks.1.blocks.0.cpe_norm.norm.0.bias": [
+    "decoder.blocks.1.blocks.0.cpe_norm.bias": [
       192
     ],
-    "decoder.blocks.1.blocks.0.cpe_norm.norm.1.weight": [
+    "decoder.blocks.1.blocks.0.norm1.weight": [
       192
     ],
-    "decoder.blocks.1.blocks.0.cpe_norm.norm.1.bias": [
+    "decoder.blocks.1.blocks.0.norm1.bias": [
       192
     ],
-    "decoder.blocks.1.blocks.0.norm1.norm.0.weight": [
+    "decoder.blocks.1.blocks.0.norm2.weight": [
       192
     ],
-    "decoder.blocks.1.blocks.0.norm1.norm.0.bias": [
-      192
-    ],
-    "decoder.blocks.1.blocks.0.norm1.norm.1.weight": [
-      192
-    ],
-    "decoder.blocks.1.blocks.0.norm1.norm.1.bias": [
-      192
-    ],
-    "decoder.blocks.1.blocks.0.norm2.norm.0.weight": [
-      192
-    ],
-    "decoder.blocks.1.blocks.0.norm2.norm.0.bias": [
-      192
-    ],
-    "decoder.blocks.1.blocks.0.norm2.norm.1.weight": [
-      192
-    ],
-    "decoder.blocks.1.blocks.0.norm2.norm.1.bias": [
+    "decoder.blocks.1.blocks.0.norm2.bias": [
       192
     ],
     "decoder.blocks.1.blocks.0.attn.qkv.weight": [
@@ -2097,40 +1584,22 @@
     "decoder.blocks.1.blocks.1.cpe_proj.bias": [
       192
     ],
-    "decoder.blocks.1.blocks.1.cpe_norm.norm.0.weight": [
+    "decoder.blocks.1.blocks.1.cpe_norm.weight": [
       192
     ],
-    "decoder.blocks.1.blocks.1.cpe_norm.norm.0.bias": [
+    "decoder.blocks.1.blocks.1.cpe_norm.bias": [
       192
     ],
-    "decoder.blocks.1.blocks.1.cpe_norm.norm.1.weight": [
+    "decoder.blocks.1.blocks.1.norm1.weight": [
       192
     ],
-    "decoder.blocks.1.blocks.1.cpe_norm.norm.1.bias": [
+    "decoder.blocks.1.blocks.1.norm1.bias": [
       192
     ],
-    "decoder.blocks.1.blocks.1.norm1.norm.0.weight": [
+    "decoder.blocks.1.blocks.1.norm2.weight": [
       192
     ],
-    "decoder.blocks.1.blocks.1.norm1.norm.0.bias": [
-      192
-    ],
-    "decoder.blocks.1.blocks.1.norm1.norm.1.weight": [
-      192
-    ],
-    "decoder.blocks.1.blocks.1.norm1.norm.1.bias": [
-      192
-    ],
-    "decoder.blocks.1.blocks.1.norm2.norm.0.weight": [
-      192
-    ],
-    "decoder.blocks.1.blocks.1.norm2.norm.0.bias": [
-      192
-    ],
-    "decoder.blocks.1.blocks.1.norm2.norm.1.weight": [
-      192
-    ],
-    "decoder.blocks.1.blocks.1.norm2.norm.1.bias": [
+    "decoder.blocks.1.blocks.1.norm2.bias": [
       192
     ],
     "decoder.blocks.1.blocks.1.attn.qkv.weight": [
@@ -2178,40 +1647,22 @@
     "decoder.blocks.1.blocks.2.cpe_proj.bias": [
       192
     ],
-    "decoder.blocks.1.blocks.2.cpe_norm.norm.0.weight": [
+    "decoder.blocks.1.blocks.2.cpe_norm.weight": [
       192
     ],
-    "decoder.blocks.1.blocks.2.cpe_norm.norm.0.bias": [
+    "decoder.blocks.1.blocks.2.cpe_norm.bias": [
       192
     ],
-    "decoder.blocks.1.blocks.2.cpe_norm.norm.1.weight": [
+    "decoder.blocks.1.blocks.2.norm1.weight": [
       192
     ],
-    "decoder.blocks.1.blocks.2.cpe_norm.norm.1.bias": [
+    "decoder.blocks.1.blocks.2.norm1.bias": [
       192
     ],
-    "decoder.blocks.1.blocks.2.norm1.norm.0.weight": [
+    "decoder.blocks.1.blocks.2.norm2.weight": [
       192
     ],
-    "decoder.blocks.1.blocks.2.norm1.norm.0.bias": [
-      192
-    ],
-    "decoder.blocks.1.blocks.2.norm1.norm.1.weight": [
-      192
-    ],
-    "decoder.blocks.1.blocks.2.norm1.norm.1.bias": [
-      192
-    ],
-    "decoder.blocks.1.blocks.2.norm2.norm.0.weight": [
-      192
-    ],
-    "decoder.blocks.1.blocks.2.norm2.norm.0.bias": [
-      192
-    ],
-    "decoder.blocks.1.blocks.2.norm2.norm.1.weight": [
-      192
-    ],
-    "decoder.blocks.1.blocks.2.norm2.norm.1.bias": [
+    "decoder.blocks.1.blocks.2.norm2.bias": [
       192
     ],
     "decoder.blocks.1.blocks.2.attn.qkv.weight": [
@@ -2256,58 +1707,32 @@
     "decoder.blocks.2.upsample.proj_skip.bias": [
       96
     ],
-    "decoder.blocks.2.upsample.norm.norm.0.module.weight": [
+    "decoder.blocks.2.upsample.norm.module.weight": [
       96
     ],
-    "decoder.blocks.2.upsample.norm.norm.0.module.bias": [
+    "decoder.blocks.2.upsample.norm.module.bias": [
       96
     ],
-    "decoder.blocks.2.upsample.norm.norm.0.module.running_mean": [
+    "decoder.blocks.2.upsample.norm.module.running_mean": [
       96
     ],
-    "decoder.blocks.2.upsample.norm.norm.0.module.running_var": [
+    "decoder.blocks.2.upsample.norm.module.running_var": [
       96
     ],
-    "decoder.blocks.2.upsample.norm.norm.0.module.num_batches_tracked": [],
-    "decoder.blocks.2.upsample.norm.norm.1.module.weight": [
+    "decoder.blocks.2.upsample.norm.module.num_batches_tracked": [],
+    "decoder.blocks.2.upsample.norm_skip.module.weight": [
       96
     ],
-    "decoder.blocks.2.upsample.norm.norm.1.module.bias": [
+    "decoder.blocks.2.upsample.norm_skip.module.bias": [
       96
     ],
-    "decoder.blocks.2.upsample.norm.norm.1.module.running_mean": [
+    "decoder.blocks.2.upsample.norm_skip.module.running_mean": [
       96
     ],
-    "decoder.blocks.2.upsample.norm.norm.1.module.running_var": [
+    "decoder.blocks.2.upsample.norm_skip.module.running_var": [
       96
     ],
-    "decoder.blocks.2.upsample.norm.norm.1.module.num_batches_tracked": [],
-    "decoder.blocks.2.upsample.norm_skip.norm.0.module.weight": [
-      96
-    ],
-    "decoder.blocks.2.upsample.norm_skip.norm.0.module.bias": [
-      96
-    ],
-    "decoder.blocks.2.upsample.norm_skip.norm.0.module.running_mean": [
-      96
-    ],
-    "decoder.blocks.2.upsample.norm_skip.norm.0.module.running_var": [
-      96
-    ],
-    "decoder.blocks.2.upsample.norm_skip.norm.0.module.num_batches_tracked": [],
-    "decoder.blocks.2.upsample.norm_skip.norm.1.module.weight": [
-      96
-    ],
-    "decoder.blocks.2.upsample.norm_skip.norm.1.module.bias": [
-      96
-    ],
-    "decoder.blocks.2.upsample.norm_skip.norm.1.module.running_mean": [
-      96
-    ],
-    "decoder.blocks.2.upsample.norm_skip.norm.1.module.running_var": [
-      96
-    ],
-    "decoder.blocks.2.upsample.norm_skip.norm.1.module.num_batches_tracked": [],
+    "decoder.blocks.2.upsample.norm_skip.module.num_batches_tracked": [],
     "decoder.blocks.2.blocks.0.cpe_conv.weight": [
       96,
       3,
@@ -2325,40 +1750,22 @@
     "decoder.blocks.2.blocks.0.cpe_proj.bias": [
       96
     ],
-    "decoder.blocks.2.blocks.0.cpe_norm.norm.0.weight": [
+    "decoder.blocks.2.blocks.0.cpe_norm.weight": [
       96
     ],
-    "decoder.blocks.2.blocks.0.cpe_norm.norm.0.bias": [
+    "decoder.blocks.2.blocks.0.cpe_norm.bias": [
       96
     ],
-    "decoder.blocks.2.blocks.0.cpe_norm.norm.1.weight": [
+    "decoder.blocks.2.blocks.0.norm1.weight": [
       96
     ],
-    "decoder.blocks.2.blocks.0.cpe_norm.norm.1.bias": [
+    "decoder.blocks.2.blocks.0.norm1.bias": [
       96
     ],
-    "decoder.blocks.2.blocks.0.norm1.norm.0.weight": [
+    "decoder.blocks.2.blocks.0.norm2.weight": [
       96
     ],
-    "decoder.blocks.2.blocks.0.norm1.norm.0.bias": [
-      96
-    ],
-    "decoder.blocks.2.blocks.0.norm1.norm.1.weight": [
-      96
-    ],
-    "decoder.blocks.2.blocks.0.norm1.norm.1.bias": [
-      96
-    ],
-    "decoder.blocks.2.blocks.0.norm2.norm.0.weight": [
-      96
-    ],
-    "decoder.blocks.2.blocks.0.norm2.norm.0.bias": [
-      96
-    ],
-    "decoder.blocks.2.blocks.0.norm2.norm.1.weight": [
-      96
-    ],
-    "decoder.blocks.2.blocks.0.norm2.norm.1.bias": [
+    "decoder.blocks.2.blocks.0.norm2.bias": [
       96
     ],
     "decoder.blocks.2.blocks.0.attn.qkv.weight": [
@@ -2406,40 +1813,22 @@
     "decoder.blocks.2.blocks.1.cpe_proj.bias": [
       96
     ],
-    "decoder.blocks.2.blocks.1.cpe_norm.norm.0.weight": [
+    "decoder.blocks.2.blocks.1.cpe_norm.weight": [
       96
     ],
-    "decoder.blocks.2.blocks.1.cpe_norm.norm.0.bias": [
+    "decoder.blocks.2.blocks.1.cpe_norm.bias": [
       96
     ],
-    "decoder.blocks.2.blocks.1.cpe_norm.norm.1.weight": [
+    "decoder.blocks.2.blocks.1.norm1.weight": [
       96
     ],
-    "decoder.blocks.2.blocks.1.cpe_norm.norm.1.bias": [
+    "decoder.blocks.2.blocks.1.norm1.bias": [
       96
     ],
-    "decoder.blocks.2.blocks.1.norm1.norm.0.weight": [
+    "decoder.blocks.2.blocks.1.norm2.weight": [
       96
     ],
-    "decoder.blocks.2.blocks.1.norm1.norm.0.bias": [
-      96
-    ],
-    "decoder.blocks.2.blocks.1.norm1.norm.1.weight": [
-      96
-    ],
-    "decoder.blocks.2.blocks.1.norm1.norm.1.bias": [
-      96
-    ],
-    "decoder.blocks.2.blocks.1.norm2.norm.0.weight": [
-      96
-    ],
-    "decoder.blocks.2.blocks.1.norm2.norm.0.bias": [
-      96
-    ],
-    "decoder.blocks.2.blocks.1.norm2.norm.1.weight": [
-      96
-    ],
-    "decoder.blocks.2.blocks.1.norm2.norm.1.bias": [
+    "decoder.blocks.2.blocks.1.norm2.bias": [
       96
     ],
     "decoder.blocks.2.blocks.1.attn.qkv.weight": [
@@ -2487,40 +1876,22 @@
     "decoder.blocks.2.blocks.2.cpe_proj.bias": [
       96
     ],
-    "decoder.blocks.2.blocks.2.cpe_norm.norm.0.weight": [
+    "decoder.blocks.2.blocks.2.cpe_norm.weight": [
       96
     ],
-    "decoder.blocks.2.blocks.2.cpe_norm.norm.0.bias": [
+    "decoder.blocks.2.blocks.2.cpe_norm.bias": [
       96
     ],
-    "decoder.blocks.2.blocks.2.cpe_norm.norm.1.weight": [
+    "decoder.blocks.2.blocks.2.norm1.weight": [
       96
     ],
-    "decoder.blocks.2.blocks.2.cpe_norm.norm.1.bias": [
+    "decoder.blocks.2.blocks.2.norm1.bias": [
       96
     ],
-    "decoder.blocks.2.blocks.2.norm1.norm.0.weight": [
+    "decoder.blocks.2.blocks.2.norm2.weight": [
       96
     ],
-    "decoder.blocks.2.blocks.2.norm1.norm.0.bias": [
-      96
-    ],
-    "decoder.blocks.2.blocks.2.norm1.norm.1.weight": [
-      96
-    ],
-    "decoder.blocks.2.blocks.2.norm1.norm.1.bias": [
-      96
-    ],
-    "decoder.blocks.2.blocks.2.norm2.norm.0.weight": [
-      96
-    ],
-    "decoder.blocks.2.blocks.2.norm2.norm.0.bias": [
-      96
-    ],
-    "decoder.blocks.2.blocks.2.norm2.norm.1.weight": [
-      96
-    ],
-    "decoder.blocks.2.blocks.2.norm2.norm.1.bias": [
+    "decoder.blocks.2.blocks.2.norm2.bias": [
       96
     ],
     "decoder.blocks.2.blocks.2.attn.qkv.weight": [
@@ -2565,58 +1936,32 @@
     "decoder.blocks.3.upsample.proj_skip.bias": [
       64
     ],
-    "decoder.blocks.3.upsample.norm.norm.0.module.weight": [
+    "decoder.blocks.3.upsample.norm.module.weight": [
       64
     ],
-    "decoder.blocks.3.upsample.norm.norm.0.module.bias": [
+    "decoder.blocks.3.upsample.norm.module.bias": [
       64
     ],
-    "decoder.blocks.3.upsample.norm.norm.0.module.running_mean": [
+    "decoder.blocks.3.upsample.norm.module.running_mean": [
       64
     ],
-    "decoder.blocks.3.upsample.norm.norm.0.module.running_var": [
+    "decoder.blocks.3.upsample.norm.module.running_var": [
       64
     ],
-    "decoder.blocks.3.upsample.norm.norm.0.module.num_batches_tracked": [],
-    "decoder.blocks.3.upsample.norm.norm.1.module.weight": [
+    "decoder.blocks.3.upsample.norm.module.num_batches_tracked": [],
+    "decoder.blocks.3.upsample.norm_skip.module.weight": [
       64
     ],
-    "decoder.blocks.3.upsample.norm.norm.1.module.bias": [
+    "decoder.blocks.3.upsample.norm_skip.module.bias": [
       64
     ],
-    "decoder.blocks.3.upsample.norm.norm.1.module.running_mean": [
+    "decoder.blocks.3.upsample.norm_skip.module.running_mean": [
       64
     ],
-    "decoder.blocks.3.upsample.norm.norm.1.module.running_var": [
+    "decoder.blocks.3.upsample.norm_skip.module.running_var": [
       64
     ],
-    "decoder.blocks.3.upsample.norm.norm.1.module.num_batches_tracked": [],
-    "decoder.blocks.3.upsample.norm_skip.norm.0.module.weight": [
-      64
-    ],
-    "decoder.blocks.3.upsample.norm_skip.norm.0.module.bias": [
-      64
-    ],
-    "decoder.blocks.3.upsample.norm_skip.norm.0.module.running_mean": [
-      64
-    ],
-    "decoder.blocks.3.upsample.norm_skip.norm.0.module.running_var": [
-      64
-    ],
-    "decoder.blocks.3.upsample.norm_skip.norm.0.module.num_batches_tracked": [],
-    "decoder.blocks.3.upsample.norm_skip.norm.1.module.weight": [
-      64
-    ],
-    "decoder.blocks.3.upsample.norm_skip.norm.1.module.bias": [
-      64
-    ],
-    "decoder.blocks.3.upsample.norm_skip.norm.1.module.running_mean": [
-      64
-    ],
-    "decoder.blocks.3.upsample.norm_skip.norm.1.module.running_var": [
-      64
-    ],
-    "decoder.blocks.3.upsample.norm_skip.norm.1.module.num_batches_tracked": [],
+    "decoder.blocks.3.upsample.norm_skip.module.num_batches_tracked": [],
     "decoder.blocks.3.blocks.0.cpe_conv.weight": [
       64,
       3,
@@ -2634,40 +1979,22 @@
     "decoder.blocks.3.blocks.0.cpe_proj.bias": [
       64
     ],
-    "decoder.blocks.3.blocks.0.cpe_norm.norm.0.weight": [
+    "decoder.blocks.3.blocks.0.cpe_norm.weight": [
       64
     ],
-    "decoder.blocks.3.blocks.0.cpe_norm.norm.0.bias": [
+    "decoder.blocks.3.blocks.0.cpe_norm.bias": [
       64
     ],
-    "decoder.blocks.3.blocks.0.cpe_norm.norm.1.weight": [
+    "decoder.blocks.3.blocks.0.norm1.weight": [
       64
     ],
-    "decoder.blocks.3.blocks.0.cpe_norm.norm.1.bias": [
+    "decoder.blocks.3.blocks.0.norm1.bias": [
       64
     ],
-    "decoder.blocks.3.blocks.0.norm1.norm.0.weight": [
+    "decoder.blocks.3.blocks.0.norm2.weight": [
       64
     ],
-    "decoder.blocks.3.blocks.0.norm1.norm.0.bias": [
-      64
-    ],
-    "decoder.blocks.3.blocks.0.norm1.norm.1.weight": [
-      64
-    ],
-    "decoder.blocks.3.blocks.0.norm1.norm.1.bias": [
-      64
-    ],
-    "decoder.blocks.3.blocks.0.norm2.norm.0.weight": [
-      64
-    ],
-    "decoder.blocks.3.blocks.0.norm2.norm.0.bias": [
-      64
-    ],
-    "decoder.blocks.3.blocks.0.norm2.norm.1.weight": [
-      64
-    ],
-    "decoder.blocks.3.blocks.0.norm2.norm.1.bias": [
+    "decoder.blocks.3.blocks.0.norm2.bias": [
       64
     ],
     "decoder.blocks.3.blocks.0.attn.qkv.weight": [
@@ -2715,40 +2042,22 @@
     "decoder.blocks.3.blocks.1.cpe_proj.bias": [
       64
     ],
-    "decoder.blocks.3.blocks.1.cpe_norm.norm.0.weight": [
+    "decoder.blocks.3.blocks.1.cpe_norm.weight": [
       64
     ],
-    "decoder.blocks.3.blocks.1.cpe_norm.norm.0.bias": [
+    "decoder.blocks.3.blocks.1.cpe_norm.bias": [
       64
     ],
-    "decoder.blocks.3.blocks.1.cpe_norm.norm.1.weight": [
+    "decoder.blocks.3.blocks.1.norm1.weight": [
       64
     ],
-    "decoder.blocks.3.blocks.1.cpe_norm.norm.1.bias": [
+    "decoder.blocks.3.blocks.1.norm1.bias": [
       64
     ],
-    "decoder.blocks.3.blocks.1.norm1.norm.0.weight": [
+    "decoder.blocks.3.blocks.1.norm2.weight": [
       64
     ],
-    "decoder.blocks.3.blocks.1.norm1.norm.0.bias": [
-      64
-    ],
-    "decoder.blocks.3.blocks.1.norm1.norm.1.weight": [
-      64
-    ],
-    "decoder.blocks.3.blocks.1.norm1.norm.1.bias": [
-      64
-    ],
-    "decoder.blocks.3.blocks.1.norm2.norm.0.weight": [
-      64
-    ],
-    "decoder.blocks.3.blocks.1.norm2.norm.0.bias": [
-      64
-    ],
-    "decoder.blocks.3.blocks.1.norm2.norm.1.weight": [
-      64
-    ],
-    "decoder.blocks.3.blocks.1.norm2.norm.1.bias": [
+    "decoder.blocks.3.blocks.1.norm2.bias": [
       64
     ],
     "decoder.blocks.3.blocks.1.attn.qkv.weight": [
@@ -2796,40 +2105,22 @@
     "decoder.blocks.3.blocks.2.cpe_proj.bias": [
       64
     ],
-    "decoder.blocks.3.blocks.2.cpe_norm.norm.0.weight": [
+    "decoder.blocks.3.blocks.2.cpe_norm.weight": [
       64
     ],
-    "decoder.blocks.3.blocks.2.cpe_norm.norm.0.bias": [
+    "decoder.blocks.3.blocks.2.cpe_norm.bias": [
       64
     ],
-    "decoder.blocks.3.blocks.2.cpe_norm.norm.1.weight": [
+    "decoder.blocks.3.blocks.2.norm1.weight": [
       64
     ],
-    "decoder.blocks.3.blocks.2.cpe_norm.norm.1.bias": [
+    "decoder.blocks.3.blocks.2.norm1.bias": [
       64
     ],
-    "decoder.blocks.3.blocks.2.norm1.norm.0.weight": [
+    "decoder.blocks.3.blocks.2.norm2.weight": [
       64
     ],
-    "decoder.blocks.3.blocks.2.norm1.norm.0.bias": [
-      64
-    ],
-    "decoder.blocks.3.blocks.2.norm1.norm.1.weight": [
-      64
-    ],
-    "decoder.blocks.3.blocks.2.norm1.norm.1.bias": [
-      64
-    ],
-    "decoder.blocks.3.blocks.2.norm2.norm.0.weight": [
-      64
-    ],
-    "decoder.blocks.3.blocks.2.norm2.norm.0.bias": [
-      64
-    ],
-    "decoder.blocks.3.blocks.2.norm2.norm.1.weight": [
-      64
-    ],
-    "decoder.blocks.3.blocks.2.norm2.norm.1.bias": [
+    "decoder.blocks.3.blocks.2.norm2.bias": [
       64
     ],
     "decoder.blocks.3.blocks.2.attn.qkv.weight": [
@@ -2860,16 +2151,12 @@
     "decoder.blocks.3.blocks.2.mlp.3.bias": [
       64
     ],
-    "head.class_embedding": [
+    "head.weight": [
       10,
-      512
-    ],
-    "head.proj.weight": [
-      512,
       64
     ],
-    "head.proj.bias": [
-      512
+    "head.bias": [
+      10
     ]
   }
 }

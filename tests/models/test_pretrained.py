@@ -157,6 +157,7 @@ PRETRAINED_MODELS: List[Tuple[str, str, str]] = [
     ("ptv3-base.scannet200.pointcept", "semantic-segmentation", "scannet20"),
     ("ptv3-ppt.scannet20.pointcept", "semantic-segmentation", "scannet20"),
     ("ptv3-ppt.scannet20.labelmaker", "semantic-segmentation", "scannet20"),
+    ("ptv3-ppt.scannet200.labelmaker", "semantic-segmentation", "scannet20"),
     ("litept-small.scannet20.prs-eth", "semantic-segmentation", "scannet20"),
     ("litept-small.structured3d.prs-eth", "semantic-segmentation", "scannet20"),
     ("litept-base.structured3d.prs-eth", "semantic-segmentation", "scannet20"),
@@ -309,8 +310,8 @@ def test_pretrained_model(
     models_dir = models_dir_factory("*.safetensors")
 
     # Load the pretrained model. The rounding of spconv depends on the models run before, and the half precision of flash
-    # attention amplifies it past the tolerance on this checkpoint.
-    kwargs = {"use_flash_attn": False} if model_name == "ptv3-ppt.scannet20.labelmaker" else {}
+    # attention amplifies it past the tolerance on these checkpoints.
+    kwargs = {"use_flash_attn": False} if model_name.endswith(".labelmaker") else {}
     model, info = create_model(model_name, task=task, pretrained=True, return_info=True, **kwargs)  # type: ignore[call-overload]
 
     # Seed after `create_model`, whose random init would otherwise shift the draws: some transforms sample points
