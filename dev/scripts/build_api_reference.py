@@ -49,6 +49,7 @@ DISPLAY_TITLES = {
     "spunet": "SpUNet",
     "spformer": "SPFormer",
     "spformer_unet": "SPFormer-UNet",
+    "openscene": "OpenScene",
     "sphereformer": "SphereFormer",
     "oneformer3d": "OneFormer3D",
     "forainet": "ForAINet",

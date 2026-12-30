@@ -31,6 +31,9 @@
         <loc>https://pytorch-pointcloud.org/latest/models/detection/</loc>
       </url>
       <url>
+        <loc>https://pytorch-pointcloud.org/latest/models/open-vocabulary/</loc>
+      </url>
+      <url>
         <loc>https://pytorch-pointcloud.org/latest/models/registration/</loc>
       </url>
       <url>
@@ -512,6 +515,9 @@
       </url>
       <url>
         <loc>https://pytorch-pointcloud.org/latest/api/models/octformer/</loc>
+      </url>
+      <url>
+        <loc>https://pytorch-pointcloud.org/latest/api/models/openscene/</loc>
       </url>
       <url>
         <loc>https://pytorch-pointcloud.org/latest/api/models/parta2/</loc>
