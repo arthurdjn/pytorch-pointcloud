@@ -166,8 +166,9 @@ ARCHITECTURES: Dict[str, Dict[str, str]] = {
     "octformer": {"title": "OctFormer", "summary": "octree-based windowed transformer", "bibkey": "wang2023octformer"},
     "parta2": {
         "title": "Part-A2",
-        "summary": "part-aware and part-aggregation two-stage detector",
+        "summary": "part-aware two-stage voxel detector",
         "bibkey": "shi2020parta2",
+        "tag": "part-a2",
     },
     "point_bert": {"title": "Point-BERT", "summary": "masked point modeling transformer", "bibkey": "yu2022pointbert"},
     "point_m2ae": {
@@ -234,7 +235,7 @@ ARCHITECTURES: Dict[str, Dict[str, str]] = {
     },
     "pv_rcnn": {
         "title": "PV-RCNN",
-        "summary": "point-voxel feature set abstraction detector",
+        "summary": "two-stage detector over voxel features and point keypoints",
         "bibkey": "shi2020pvrcnn",
     },
     "pvcnn": {"title": "PVCNN", "summary": "fused point branch and voxel branch", "bibkey": "liu2019pvcnn"},
