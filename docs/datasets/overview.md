@@ -3,10 +3,10 @@
 :pytorch-pointcloud-mini: `torch-pointcloud` provides loaders for the common point cloud benchmarks. Each sample is one `dict`, the format
 [transforms](../transforms/overview.md) consume.
 
-Datasets with an automatic download take `download=True`; the others must be downloaded manually. S3DIS, ScanNet and
-ScanObjectNN are released under terms of use: read them (each class links its `terms_url`), then pass
+Datasets with an automatic download take `download=True`; the others must be downloaded manually. S3DIS, ScanNet,
+ScanObjectNN and Semantic3D are released under terms of use: read them (each class links its `terms_url`), then pass
 `accept_terms=True` next to `download=True`. The original files are kept in `root/<dataset>/raw`, and the cache built
-from them in `processed`.
+from them next to it, in a directory whose name starts with `processed`.
 
 ```{.python notest}
 from torch_pointcloud.datasets import ModelNet40
@@ -37,6 +37,10 @@ dataloader = PointCloudDataLoader(dataset, batch_size=32)
 -   :material-cube-scan: __[Detection](detection.md)__
 
     SUN RGB-D, KITTI, nuScenes, and batching ragged boxes.
+
+-   :material-vector-combine: __[Registration](registration.md)__
+
+    3DMatch, KITTI odometry and ModelNet40 pairs with their ground-truth transforms.
 
 </div>
 
@@ -86,6 +90,18 @@ dataloader = PointCloudDataLoader(dataset, batch_size=32)
 | Dataset | Samples | Classes |
 | --- | ---: | ---: |
 | [ShapeNetPart](../api/datasets/shapenetpart.md)<br><span class="tp-index__detail">[A Scalable Active Framework for Region Annotation in 3D Shape Collections](https://dl.acm.org/doi/10.1145/2980179.2980238)</span> | ~16k | 16 categories / 50 parts |
+
+</div>
+
+### Registration
+
+<div class="tp-index" markdown>
+
+| Dataset | Pairs | Benchmarks |
+| --- | ---: | ---: |
+| [ThreeDMatch](../api/datasets/threedmatch.md)<br><span class="tp-index__detail">:arxiv: [3DMatch: Learning Local Geometric Descriptors from RGB-D Reconstructions](https://arxiv.org/abs/1603.08182)</span> | 20.6k train / 1.6k + 1.8k test | 3DMatch, 3DLoMatch |
+| [ModelNet40Registration](../api/datasets/modelnet.md)<br><span class="tp-index__detail">:arxiv: [RPM-Net: Robust Point Matching using Learned Features](https://arxiv.org/abs/2003.13479)</span> | 2.1k test | ModelNet40 |
+| [KITTIOdometry](../api/datasets/kittiodometry.md)<br><span class="tp-index__detail">:arxiv: [PREDATOR: Registration of 3D Point Clouds with Low Overlap](https://arxiv.org/abs/2011.13005)</span> | 1.4k train / 555 test | KITTI |
 
 </div>
 
