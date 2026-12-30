@@ -52,7 +52,7 @@ def _gaussian_window_weights(distances: Tensor, sigma_scale: float, eps: float =
 
 
 @torch.no_grad()
-def knn_window_inference(
+def knn_window_segmentation_inference(
     data: Dict[str, Any],
     *,
     predictor: Callable[[Dict[str, Any]], Tensor],
@@ -301,23 +301,23 @@ def knn_window_inference(
     return output
 
 
-class KNNWindowInferer(Inferer):
+class KNNWindowSegmentationInferer(Inferer[Tensor]):
     """Iterative KNN-window inferer for large-scale point cloud segmentation.
 
     Maintains a per-point coverage score and iteratively crops KNN windows around
     the least-covered points until all points are covered. Reuse the same instance
-    across scenes; compose with `TTAInferer` for multi-augmentation averaging.
+    across scenes; compose with `TTASegmentationInferer` for multi-augmentation averaging.
 
-    All parameters are forwarded verbatim to `knn_window_inference`, except `seed`, which is offset by
-    the number of calls the instance has made: repeated calls (e.g. `TTAInferer` votes) draw different random
-    numbers, and a fresh instance replays the same sequence.
+    All parameters are forwarded verbatim to `knn_window_segmentation_inference`, except `seed`, which is offset by the
+    number of calls the instance has made: repeated calls (e.g. `TTASegmentationInferer` votes) draw different
+    random numbers, and a fresh instance replays the same sequence.
 
     Example:
         ```python
         import torch
 
         import torch_pointcloud as tp
-        from torch_pointcloud.inferers import KNNWindowInferer
+        from torch_pointcloud.inferers import KNNWindowSegmentationInferer
 
         model = tp.create_model("pointnet.s3dis-area5").eval()
         data = {
@@ -327,7 +327,7 @@ class KNNWindowInferer(Inferer):
         }
 
         # EMA aggregation: each row is a probability vector scaled by how often the point was predicted.
-        inferer = KNNWindowInferer(roi_num_points=65_536, overlap=0.5, aggregate="ema")
+        inferer = KNNWindowSegmentationInferer(roi_num_points=65_536, overlap=0.5, aggregate="ema")
         scores = inferer(data, predictor=lambda d: model(d["x"], d["pos"], d["batch"]))
         ```
     """
@@ -372,7 +372,7 @@ class KNNWindowInferer(Inferer):
     ) -> Tensor:
         seed = None if self.seed is None else self.seed + self._num_calls
         self._num_calls += 1
-        return knn_window_inference(
+        return knn_window_segmentation_inference(
             data,
             predictor=predictor,
             roi_num_points=self.roi_num_points,
@@ -390,3 +390,27 @@ class KNNWindowInferer(Inferer):
             progress=self.progress,
             seed=seed,
         )
+
+
+class KNNWindowInferer(KNNWindowSegmentationInferer):
+    """Deprecated alias of `KNNWindowSegmentationInferer`."""
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        warnings.warn(
+            "`KNNWindowInferer` is deprecated and will be removed in a future release; use "
+            "`KNNWindowSegmentationInferer` instead.",
+            FutureWarning,
+            stacklevel=2,
+        )
+        super().__init__(*args, **kwargs)
+
+
+def knn_window_inference(*args: Any, **kwargs: Any) -> Tensor:
+    """Deprecated alias of `knn_window_segmentation_inference`."""
+    warnings.warn(
+        "`knn_window_inference` is deprecated and will be removed in a future release; use "
+        "`knn_window_segmentation_inference` instead.",
+        FutureWarning,
+        stacklevel=2,
+    )
+    return knn_window_segmentation_inference(*args, **kwargs)
