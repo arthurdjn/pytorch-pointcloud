@@ -198,12 +198,13 @@ def matrix_nms(
     r"""Matrix non-maximum suppression: decay the score of every mask by its overlap with the higher-scored masks
     of its class.
 
-    The masks are ranked by score, equal scores in the input order. Mask $j$ keeps its score times $\min_i f(\text{IoU}_{ij}) / f(c_i)$ over the
-    masks $i$ of its class ranked above it, where $c_i$ is the largest IoU of mask $i$ with a mask of its class ranked
-    above it, and $f(x) = 1 - x$ (`linear`) or $f(x) = e^{-\sigma x^2}$ (`gaussian`). No mask is removed; a duplicate
-    of a higher-scored mask gets a score near zero. The masks may be soft: the IoU of two masks $m_i, m_j$ over $R$
-    rows is $\sum_r m_{ir} m_{jr} / (\sum_r m_{ir} + \sum_r m_{jr} - \sum_r m_{ir} m_{jr})$, and $0$ between two empty
-    masks. Introduced in
+    The masks are ranked by score, equal scores in the input order. Mask $j$ keeps its score times
+    $\min_i f(\text{IoU}_{ij}) / f(c_i)$ over the masks $i$ of its class ranked above it, where $c_i$ is the largest IoU
+    of mask $i$ with a mask of its class ranked above it, and $f(x) = 1 - x$ (`linear`) or $f(x) = e^{-\sigma x^2}$
+    (`gaussian`). No mask is removed; a duplicate of a higher-scored mask gets a score near zero. The masks may be
+    soft: the IoU of two masks $m_i, m_j$ over $R$ rows is
+    $\sum_r m_{ir} m_{jr} / (\sum_r m_{ir} + \sum_r m_{jr} - \sum_r m_{ir} m_{jr})$, and $0$ between two empty masks.
+    Introduced in
     :arxiv: [SOLOv2: Dynamic and Fast Instance Segmentation](https://arxiv.org/abs/2003.10152).
 
     Args:
