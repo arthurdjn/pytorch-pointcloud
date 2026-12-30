@@ -87,7 +87,7 @@ MODULE_EXTRAS: Dict[str, Tuple[str, ...]] = {
     "second": ("spconv",),
     "softgroup": ("spconv", "pyg-lib"),
     "sonata": ("spconv",),
-    "spformer": ("spconv",),
+    "spformer": ("spconv", "pyg-lib"),
     "spformer_unet": ("spconv", "pyg-lib"),
     "spunet": ("spconv",),
     "spvcnn": ("torchsparse", "pyg-lib"),
