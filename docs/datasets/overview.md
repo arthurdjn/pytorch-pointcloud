@@ -3,10 +3,10 @@
 :pytorch-pointcloud-mini: `torch-pointcloud` provides loaders for the common point cloud benchmarks. Each sample is one `dict`, the format
 [transforms](../transforms/overview.md) consume.
 
-Datasets with an automatic download take `download=True`; the others must be downloaded manually. S3DIS, ScanNet and
-ScanObjectNN are released under terms of use: read them (each class links its `terms_url`), then pass
+Datasets with an automatic download take `download=True`; the others must be downloaded manually. S3DIS, ScanNet,
+ScanObjectNN and Semantic3D are released under terms of use: read them (each class links its `terms_url`), then pass
 `accept_terms=True` next to `download=True`. The original files are kept in `root/<dataset>/raw`, and the cache built
-from them in `processed`.
+from them next to it, in a directory whose name starts with `processed`.
 
 ```{.python notest}
 from torch_pointcloud.datasets import ModelNet40
