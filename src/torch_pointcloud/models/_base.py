@@ -372,11 +372,12 @@ class OpenVocabularySegmentationModel(nn.Module, metaclass=ABCMeta):
     r"""Base class for open-vocabulary point cloud segmentation models, registered under the
     `"open-vocabulary-segmentation"` task.
 
-    These models have no class list. `forward` returns one unit-length embedding per point, $(N, \text{embed\_dim})$,
-    in the space of a pretrained text encoder, so its product with unit text embeddings is a cosine similarity, a
-    point is labelled by the nearest prompt, and the vocabulary is a list of prompts chosen at inference time. The
-    text encoder, its revision and the prompt template of a checkpoint are registered with its weights
-    (`weights["text_model"]`, `weights["text_revision"]`, `weights["prompt_template"]`).
+    `forward` returns one unit-length embedding per point, $(N, \text{embed\_dim})$, in the space of a pretrained text
+    encoder, so its product with unit text embeddings is a cosine similarity and a point is labelled by the nearest
+    prompt. There is no `num_classes`: the classes are the prompts, any number of them, chosen at inference time.
+    Override `embed_dim` instead, to train the projection for a text encoder of another width. The text encoder, its
+    revision and the prompt template of a checkpoint are registered with its weights (`weights["text_model"]`,
+    `weights["text_revision"]`, `weights["prompt_template"]`).
 
     Subclasses implement `forward_features` (encoder, keeping the skip intermediates), `forward_head` (the
     projection into the text space) and `configure_head`, and compose them in `forward`, usually through

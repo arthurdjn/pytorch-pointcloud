@@ -15,6 +15,7 @@ import torch_pointcloud.transforms as T
 from torch_pointcloud.models import (
     ClassificationModel,
     ModelInfoDict,
+    OpenVocabularySegmentationModel,
     SemanticSegmentationModel,
     WeightsDict,
     create_model,
@@ -80,6 +81,30 @@ class DummySemanticSegmentationModel(SemanticSegmentationModel):
 
     def forward_head(self, x: Tensor, pre_logits: bool = False) -> Tensor:
         return x if pre_logits else self.fc(x)
+
+    def forward(self, x: Tensor, pos: Tensor, batch: Tensor) -> Tensor:
+        features = self.forward_features(x, pos, batch)
+        return self.forward_head(features)
+
+
+class DummyOpenVocabularySegmentationModel(OpenVocabularySegmentationModel):
+    def __init__(self, in_channels: int = 3, embed_dim: int = 16) -> None:
+        super().__init__(in_channels=in_channels, embed_dim=embed_dim)
+        self.encoder = nn.Linear(in_channels, self.num_features)
+        self.head = self.configure_head()
+
+    @property
+    def num_features(self) -> int:
+        return 8
+
+    def configure_head(self) -> nn.Module:
+        return nn.Linear(self.num_features, self.embed_dim, bias=False)
+
+    def forward_features(self, x: Tensor, pos: Tensor, batch: Tensor) -> Tensor:
+        return self.encoder(x)
+
+    def forward_head(self, x: Tensor, pre_logits: bool = False) -> Tensor:
+        return x if pre_logits else nn.functional.normalize(self.head(x), dim=1)
 
     def forward(self, x: Tensor, pos: Tensor, batch: Tensor) -> Tensor:
         features = self.forward_features(x, pos, batch)
@@ -588,6 +613,35 @@ def test_create_model_pretrained_in_channels_override_keeps_fresh_stem(_register
     assert torch.equal(model.encoder.bias, state_dict["encoder.bias"])
     assert isinstance(model.fc, nn.Linear)
     assert torch.equal(model.fc.weight, state_dict["fc.weight"])
+
+
+@pytest.mark.filterwarnings("error::UserWarning")
+def test_create_model_pretrained_embed_dim_override_keeps_fresh_projection(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("torch_pointcloud.models._registry.MODELS_DIR", tmp_path)
+    monkeypatch.setitem(_REGISTERED_MODELS, "open-vocabulary-segmentation", {})
+    register_model(
+        "dummy-pretrained.open-vocabulary",
+        task="open-vocabulary-segmentation",
+        hparams=dict(embed_dim=16),
+        weights="hf://torch-pointcloud/dummy-pretrained/resolve/main/model.pt",
+    )(DummyOpenVocabularySegmentationModel)
+    weights_path = tmp_path / "dummy-pretrained" / "main" / "model.pt"
+    weights_path.parent.mkdir(parents=True)
+    state_dict = DummyOpenVocabularySegmentationModel().state_dict()
+    torch.save(state_dict, weights_path)
+
+    model = create_model(
+        "dummy-pretrained.open-vocabulary",
+        task="open-vocabulary-segmentation",
+        pretrained=True,
+        embed_dim=32,
+    )
+    assert model.embed_dim == 32
+    assert model.state_dict()["head.weight"].shape == (32, 8)
+    for key in ("encoder.weight", "encoder.bias"):
+        assert torch.equal(model.state_dict()[key], state_dict[key])
 
 
 @pytest.mark.filterwarnings("error::UserWarning")
