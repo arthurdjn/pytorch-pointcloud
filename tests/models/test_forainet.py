@@ -88,6 +88,14 @@ def test_unet_returns_the_input_voxels_in_order() -> None:
 
 
 @_REQUIRES_SPCONV
+def test_norm_reaches_the_unets_and_the_voxel_heads() -> None:
+    model = ForAINetInstanceSegmentation(4, 1, 3, norm="group_norm", norm_kwargs=dict(num_groups=4))
+    assert not any(isinstance(module, torch.nn.BatchNorm1d) for module in model.modules())
+    for head in (model.semantic_head, model.offset_head, model.embedding_head):
+        assert [m.num_groups for m in head.modules() if isinstance(m, torch.nn.GroupNorm)] == [4]
+
+
+@_REQUIRES_SPCONV
 @_REQUIRES_CUDA
 def test_forward_predicts_every_voxel() -> None:
     model = _model()

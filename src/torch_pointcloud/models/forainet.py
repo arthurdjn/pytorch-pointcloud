@@ -338,8 +338,8 @@ class ForAINetInstanceSegmentation(InstanceSegmentationModel):
         scorer_decoder_channels: Output width of every scorer decoder block, all strided.
         act: U-Net activation passed to `create_act`.
         act_kwargs: Extra keyword arguments for the U-Net activation.
-        norm: U-Net normalization passed to `create_norm`.
-        norm_kwargs: Extra keyword arguments for the U-Net normalization.
+        norm: Normalization of the U-Nets and the three voxel heads, passed to `create_norm`.
+        norm_kwargs: Extra keyword arguments for the normalization.
         head_act: Activation of the hidden layer of the semantic, offset and embedding heads.
         head_act_kwargs: Extra keyword arguments for the head activation.
         cluster_radius: Link radius of the region growing, in the units of `pos`.
@@ -437,14 +437,14 @@ class ForAINetInstanceSegmentation(InstanceSegmentationModel):
             [self.num_features, self.num_features, 3],
             act=head_act,
             act_kwargs=head_act_kwargs,
-            norm="batch_norm",
+            norm=create_norm(self.norm, self.num_features, **(self.norm_kwargs or {})),
             bias=[False, True],
         )
         self.embedding_head = MLP(
             [self.num_features, self.num_features, embedding_channels],
             act=head_act,
             act_kwargs=head_act_kwargs,
-            norm="batch_norm",
+            norm=create_norm(self.norm, self.num_features, **(self.norm_kwargs or {})),
             bias=[False, True],
         )
         self.scorer = ForAINetUNet(
@@ -475,7 +475,7 @@ class ForAINetInstanceSegmentation(InstanceSegmentationModel):
             [self.num_features, self.num_features, self.num_semantic_classes],
             act=self.head_act,
             act_kwargs=self.head_act_kwargs,
-            norm="batch_norm",
+            norm=create_norm(self.norm, self.num_features, **(self.norm_kwargs or {})),
             bias=[False, True],
         )
 
