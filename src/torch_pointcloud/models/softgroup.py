@@ -3,7 +3,6 @@
 {{ paper("2203.01509") }}
 """
 
-import math
 from typing import TYPE_CHECKING, Any, Callable, Dict, Optional, Sequence, Tuple, TypedDict, Union
 
 import torch
@@ -49,37 +48,12 @@ class SoftGroupOutput(TypedDict):
     mask_logits: Tensor
 
 
-def proposal_grid(pos: Tensor, proposal: Tensor, num_proposals: int, size: int, scale: float) -> Tensor:
-    r"""Integer coordinates of the points of every proposal in a grid of `size` cells per side, fitted to the proposal.
+def _proposal_grid(pos: Tensor, proposal: Tensor, num_proposals: int, size: int, scale: float) -> Tensor:
+    r"""Integer coordinates $(P, 3)$ of the points of every proposal in a grid of `size` cells per side fitted to it.
 
-    A proposal is scaled to fill the grid along its longest side, at most by `scale`, and shifted to start at the
-    origin, so every coordinate lies in $[0, \text{size})$. The scale filling the grid is lowered by a margin of
-    $2 \cdot 10^{-4}$ times `scale`, so the grid does not depend on the unit of the positions.
-
-    Args:
-        pos: Position of every (proposal, point) pair, shape $(P, 3)$.
-        proposal: Proposal of every pair, shape $(P,)$, in $[0, C)$; every proposal holds a pair.
-        num_proposals: Number of proposals $C$.
-        size: Number of grid cells per side.
-        scale: Largest scale applied to the positions, in cells per unit.
-
-    Returns:
-        The grid coordinates of every pair, shape $(P, 3)$, long.
-
-    Shape:
-        - pos: $(P, 3)$
-        - proposal: $(P,)$
-        - output: $(P, 3)$
-
-    Example:
-        ```pycon
-        >>> import torch
-        >>> from torch_pointcloud.models.softgroup import proposal_grid
-        >>> pos = torch.tensor([[0.0, 0.0, 0.0], [1.0, 0.5, 0.0], [5.0, 5.0, 5.0], [5.15, 5.0, 5.0]])
-        >>> proposal_grid(pos, torch.tensor([0, 0, 1, 1]), 2, size=4, scale=10.0).tolist()
-        [[0, 0, 0], [3, 1, 0], [0, 0, 0], [1, 0, 0]]
-
-        ```
+    A proposal is scaled to fill the grid along its longest side, at most by `scale` cells per unit, and shifted to
+    start at the origin, so every coordinate lies in $[0, \text{size})$. The scale filling the grid is lowered by a
+    margin of $2 \cdot 10^{-4}$ times `scale`, so the grid does not depend on the unit of the positions.
     """
     lo = scatter(pos, proposal, dim=0, dim_size=num_proposals, reduce="min")
     hi = scatter(pos, proposal, dim=0, dim_size=num_proposals, reduce="max")
@@ -96,16 +70,16 @@ class SoftGroupInstanceSegmentation(InstanceSegmentationModel):
     The SPFormer sparse U-Net (`SPFormerUNetEncoder` and `SPFormerUNetDecoder`) encodes the voxels; the voxel features
     are gathered back to the points, where a semantic head and an offset head (to the center of the point's instance)
     predict. For every semantic class but the `stuff_classes`, the points whose probability of that class exceeds
-    `score_threshold` (a point may join several classes, the soft grouping) are shifted by their offset and grown into
-    regions by `ops.cluster.region_grow` with the link radius `radius`; regions smaller than `cluster_size_ratio`
-    times the class's typical instance size (`class_num_points`) are dropped. Every remaining region is a proposal:
-    its points are voxelized into a grid of `proposal_grid_size` cells per side fitted to it (`proposal_grid`), and a
-    small U-Net predicts the proposal's class, a per-class mask IoU and a per-class mask logit for each of its points.
+    `semantic_threshold` (a point may join several classes, the soft grouping) are shifted by their offset and grown
+    into regions by `ops.cluster.region_grow` with the link radius `cluster_radius`; regions of fewer than
+    `min_cluster_size` points are dropped. Every remaining region is a proposal: its points are voxelized into a grid
+    of `proposal_grid_size` cells per side fitted to it, and a small U-Net predicts the proposal's class, a per-class
+    mask IoU and a per-class mask logit for each of its points.
 
     `forward` takes the voxelized scenes (`x`, `pos_grid` and the voxel `batch`) and three per-point tensors:
-    `origin_pos`, the positions of the points before voxelization in the units of `radius` (meters for the registered
-    checkpoints), `inverse`, the voxel row of every point within its scene, and `batch_inverse`, the scene of every
-    point. Collating with `cat_keys=[DataKeys.INVERSE]` produces `batch_inverse`.
+    `origin_pos`, the positions of the points before voxelization in the units of `cluster_radius` (meters for the
+    registered checkpoints), `inverse`, the voxel row of every point within its scene, and `batch_inverse`, the scene
+    of every point. Collating with `cat_keys=[DataKeys.INVERSE]` produces `batch_inverse`.
 
     Args:
         in_channels: Number of input voxel feature channels.
@@ -121,17 +95,15 @@ class SoftGroupInstanceSegmentation(InstanceSegmentationModel):
         norm_kwargs: Extra keyword arguments for the U-Net and head normalizations (e.g. `eps`, `momentum`).
         refine_channels: Per-level channel widths of the proposal U-Net, `channels[0]` first.
         stuff_classes: Semantic classes never grouped into proposals (e.g. wall and floor).
-        class_num_points: Typical number of points of an instance of every semantic class, $-1$ where unknown.
-        cluster_size_ratio: Smallest region kept, as a fraction of `class_num_points`, or as a number of points for
-            the classes of unknown size.
-        score_threshold: Semantic probability above which a point is grouped for a class.
-        radius: Link radius of the region growing, in the units of `origin_pos`.
-        max_num_neighbors: Number of links of a point, the first points within `radius` in index order.
-        min_points: Smallest number of points of a class in a scene for its regions to be grown there.
+        semantic_threshold: Semantic probability above which a point is grouped for a class.
+        cluster_radius: Link radius of the region growing, in the units of `origin_pos`.
+        cluster_max_neighbors: Number of links of a point in the region growing, the first points within
+            `cluster_radius` in index order.
+        min_cluster_size: Fewest points of a grown region, for every class or one value per semantic class.
         proposal_grid_size: Number of grid cells per side of a proposal's voxelization.
         proposal_scale: Largest scale of a proposal's voxelization, in cells per unit of `origin_pos`.
         class_score_threshold: Class probability above which `decode` keeps a (proposal, class) pair.
-        mask_threshold: Mask logit above which `decode` keeps a point of a proposal's mask.
+        mask_threshold: Mask probability above which `decode` keeps a point of a proposal's mask.
 
     Shape:
         - Input: voxel features $(V, \text{in\_channels})$, voxel grid coordinates $(V, 3)$, voxel batch $(V,)$, point
@@ -155,23 +127,15 @@ class SoftGroupInstanceSegmentation(InstanceSegmentationModel):
         norm_kwargs: Optional[Dict[str, Any]] = None,
         refine_channels: Sequence[int] = (32, 64),
         stuff_classes: Sequence[int] = (),
-        class_num_points: Optional[Sequence[float]] = None,
-        cluster_size_ratio: float = 0.05,
-        score_threshold: float = 0.2,
-        radius: float = 0.04,
-        max_num_neighbors: int = 1000,
-        min_points: int = 100,
+        semantic_threshold: float = 0.2,
+        cluster_radius: float = 0.04,
+        cluster_max_neighbors: int = 1000,
+        min_cluster_size: Union[int, Sequence[int]] = 10,
         proposal_grid_size: int = 20,
         proposal_scale: float = 50.0,
         class_score_threshold: float = 0.001,
-        mask_threshold: float = -0.5,
+        mask_threshold: float = 0.5,
     ) -> None:
-        if class_num_points is not None and len(class_num_points) != num_semantic_classes:
-            raise ValueError(
-                f"`class_num_points` must hold one value per semantic class, got {len(class_num_points)} for "
-                f"{num_semantic_classes} classes."
-            )
-
         super().__init__(in_channels=in_channels, num_classes=num_classes)
         self.num_semantic_classes = num_semantic_classes
         self.channels = ensure_tuple(channels)
@@ -184,12 +148,14 @@ class SoftGroupInstanceSegmentation(InstanceSegmentationModel):
         self.norm_kwargs = norm_kwargs
         self.refine_channels = ensure_tuple(refine_channels)
         self.stuff_classes = ensure_tuple(stuff_classes)
-        self.class_num_points = ensure_tuple(class_num_points or [-1.0] * num_semantic_classes)
-        self.cluster_size_ratio = cluster_size_ratio
-        self.score_threshold = score_threshold
-        self.radius = radius
-        self.max_num_neighbors = max_num_neighbors
-        self.min_points = min_points
+        self.semantic_threshold = semantic_threshold
+        self.cluster_radius = cluster_radius
+        self.cluster_max_neighbors = cluster_max_neighbors
+        self.min_cluster_size = ensure_tuple_size(
+            min_cluster_size,
+            size=num_semantic_classes,
+            extra_msg="`min_cluster_size` takes one value, or one per semantic class.",
+        )
         self.proposal_grid_size = proposal_grid_size
         self.proposal_scale = proposal_scale
         self.class_score_threshold = class_score_threshold
@@ -307,20 +273,16 @@ class SoftGroupInstanceSegmentation(InstanceSegmentationModel):
             if semantic_class in self.stuff_classes:
                 continue
 
-            index = (probs[:, semantic_class] > self.score_threshold).nonzero().view(-1)
-            counts = torch.bincount(batch[index])
-            index = index[counts[batch[index]] >= self.min_points]
+            index = (probs[:, semantic_class] > self.semantic_threshold).nonzero().view(-1)
             if index.numel() == 0:
                 continue
 
-            num_points = self.class_num_points[semantic_class]
-            min_size = self.cluster_size_ratio * num_points if num_points > 0 else self.cluster_size_ratio
             region = region_grow(
                 shifted[index],
-                self.radius,
+                self.cluster_radius,
                 batch[index],
-                max_num_neighbors=self.max_num_neighbors,
-                min_cluster_size=math.ceil(min_size),
+                max_num_neighbors=self.cluster_max_neighbors,
+                min_cluster_size=self.min_cluster_size[semantic_class],
             )
             kept = region >= 0
             proposals.append(region[kept] + num_proposals)
@@ -347,7 +309,7 @@ class SoftGroupInstanceSegmentation(InstanceSegmentationModel):
         """
         proposal, point = proposal_index
         num_proposals = int(proposal.max()) + 1 if proposal.numel() else 0
-        grid = proposal_grid(pos[point], proposal, num_proposals, self.proposal_grid_size, self.proposal_scale)
+        grid = _proposal_grid(pos[point], proposal, num_proposals, self.proposal_grid_size, self.proposal_scale)
         features, voxel_grid, voxel_proposal, voxel = sparse_voxelize(
             x[point],
             grid,
@@ -408,8 +370,8 @@ class SoftGroupInstanceSegmentation(InstanceSegmentationModel):
         r"""Decode the raw output into one instance per (proposal, class) pair of a confident class.
 
         A pair is kept when its class probability exceeds `class_score_threshold`; its score is the class probability
-        times the predicted mask IoU (clamped to $[0, 1]$), and its mask the points of the proposal whose mask logit
-        of the class exceeds `mask_threshold`.
+        times the predicted mask IoU (clamped to $[0, 1]$), and its mask the points of the proposal whose mask
+        probability of the class exceeds `mask_threshold`.
 
         Args:
             output: The `forward` output.
@@ -426,7 +388,7 @@ class SoftGroupInstanceSegmentation(InstanceSegmentationModel):
         instance_of = torch.zeros_like(kept, dtype=torch.long)
         instance_of[kept_proposal, label] = torch.arange(label.numel(), device=label.device)
 
-        in_mask = kept[proposal] & (output["mask_logits"][:, :-1] > self.mask_threshold)
+        in_mask = kept[proposal] & (output["mask_logits"][:, :-1].sigmoid() > self.mask_threshold)
         pair, pair_label = in_mask.nonzero(as_tuple=True)
         instance = instance_of[proposal[pair], pair_label]
         order = torch.argsort(instance, stable=True)
@@ -481,37 +443,15 @@ class SoftGroupInstanceSegmentation(InstanceSegmentationModel):
         depths=2,
         norm_kwargs=dict(eps=1e-4, momentum=0.1),
         stuff_classes=[0, 1],
-        class_num_points=[
-            -1,
-            -1,
-            3917,
-            12056,
-            2303,
-            8331,
-            3948,
-            3166,
-            5629,
-            11719,
-            1003,
-            3317,
-            4912,
-            10221,
-            3889,
-            4136,
-            2120,
-            945,
-            3967,
-            2589,
-        ],
-        cluster_size_ratio=0.05,
-        score_threshold=0.2,
-        radius=0.04,
-        max_num_neighbors=1000,
-        min_points=100,
+        semantic_threshold=0.2,
+        cluster_radius=0.04,
+        cluster_max_neighbors=1000,
+        # 5% of the mean number of points of an instance of each class.
+        min_cluster_size=[1, 1, 196, 603, 116, 417, 198, 159, 282, 586, 51, 166, 246, 512, 195, 207, 106, 48, 199, 130],
         proposal_grid_size=20,
         proposal_scale=50.0,
         class_score_threshold=0.001,
-        mask_threshold=-0.5,
+        mask_threshold=0.3775406687981454,  # a mask logit of -0.5
     ),
 )
 def softgroup_scannet(**hparams: Any) -> SoftGroupInstanceSegmentation:

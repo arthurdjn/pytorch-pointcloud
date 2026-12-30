@@ -1,11 +1,14 @@
-from typing import Any, Dict, List
+from pathlib import Path
+from typing import Any, Dict, List, Set
 
 import pytest
 import torch
+from safetensors.torch import save_file
 from torch import Tensor
 
-from torch_pointcloud.models import model_info
-from torch_pointcloud.models.softgroup import SoftGroupInstanceSegmentation, SoftGroupOutput, proposal_grid
+from torch_pointcloud.models import create_model, model_info
+from torch_pointcloud.models._registry import cache_path
+from torch_pointcloud.models.softgroup import SoftGroupInstanceSegmentation, SoftGroupOutput, _proposal_grid
 from torch_pointcloud.utils.data import DataKeys, collate, select_inputs
 from torch_pointcloud.utils.imports import _CUDA_AVAILABLE, _PYG_LIB_AVAILABLE, _SPCONV_AVAILABLE
 from torch_pointcloud.utils.types import InstanceSegmentation3D
@@ -23,9 +26,8 @@ def _model(**kwargs: Any) -> SoftGroupInstanceSegmentation:
         spatial_padding=8,
         refine_channels=(8, 16),
         stuff_classes=[0],
-        radius=0.5,
-        min_points=2,
-        cluster_size_ratio=2,
+        cluster_radius=0.5,
+        min_cluster_size=2,
     )
     hparams.update(kwargs)
     return SoftGroupInstanceSegmentation(6, 3, 4, **hparams).eval()
@@ -64,7 +66,7 @@ def test_proposal_grid_fits_every_proposal_in_the_grid() -> None:
     pos = torch.cat([torch.rand(50, 3) * 4, torch.rand(30, 3) * 0.1 + 5])
     proposal = torch.cat([torch.zeros(50, dtype=torch.long), torch.ones(30, dtype=torch.long)])
 
-    grid = proposal_grid(pos, proposal, 2, size=20, scale=50.0)
+    grid = _proposal_grid(pos, proposal, 2, size=20, scale=50.0)
 
     assert grid.min() >= 0 and grid.max() < 20
     # The large proposal fills the grid along its longest side; the small one is capped at `scale` cells per unit.
@@ -78,8 +80,8 @@ def test_proposal_grid_does_not_depend_on_the_unit_of_the_positions() -> None:
     pos = torch.rand(500, 3, dtype=torch.float64) * 30
     proposal = torch.zeros(500, dtype=torch.long)
 
-    meters = proposal_grid(pos, proposal, 1, size=20, scale=50.0)
-    centimeters = proposal_grid(pos * 100, proposal, 1, size=20, scale=0.5)
+    meters = _proposal_grid(pos, proposal, 1, size=20, scale=50.0)
+    centimeters = _proposal_grid(pos * 100, proposal, 1, size=20, scale=0.5)
 
     assert meters.max() == 19
     assert torch.equal(meters, centimeters)
@@ -89,7 +91,7 @@ def test_proposal_grid_stays_in_the_grid_far_from_the_origin() -> None:
     """At 10,000 units from the origin the far corner rounds onto cell `size`."""
     pos = torch.tensor([[0.0, 0.0, 0.0], [0.45, 0.45, 0.45]]) + 10_000
 
-    grid = proposal_grid(pos, torch.tensor([0, 0]), 1, size=20, scale=50.0)
+    grid = _proposal_grid(pos, torch.tensor([0, 0]), 1, size=20, scale=50.0)
 
     assert grid.tolist() == [[0, 0, 0], [19, 19, 19]]
 
@@ -114,26 +116,39 @@ def test_group_grows_one_proposal_per_blob_and_class() -> None:
 
 @_REQUIRES_SPCONV
 @_REQUIRES_PYG_LIB
-def test_group_counts_the_points_of_a_class_per_scene() -> None:
-    """Three points of class 1 in each scene: grouped with `min_points=3`, never by adding up the two scenes."""
-    pos = torch.cat([torch.zeros(3, 3), torch.ones(3, 3)])
-    batch = torch.tensor([0] * 3 + [1] * 3)
-    logits = torch.full((6, 4), -10.0)
-    logits[:, 1] = 10.0
+def test_group_drops_the_regions_below_the_cluster_size_of_their_class() -> None:
+    """Three points of class 1 at one place of each scene, and three of class 2 in the second one."""
+    pos = torch.cat([torch.zeros(6, 3), torch.ones(3, 3)])
+    batch = torch.tensor([0] * 3 + [1] * 6)
+    logits = torch.full((9, 4), -10.0)
+    logits[:6, 1] = 10.0
+    logits[6:, 2] = 10.0
 
-    kept = _model(min_points=3).group(logits, torch.zeros(6, 3), pos, batch)
-    dropped = _model(min_points=4).group(logits, torch.zeros(6, 3), pos, batch)
+    proposal_index, proposal_batch = _model(min_cluster_size=3).group(logits, torch.zeros(9, 3), pos, batch)
+    assert proposal_index.tolist() == [[0, 0, 0, 1, 1, 1, 2, 2, 2], [0, 1, 2, 3, 4, 5, 6, 7, 8]]
+    assert proposal_batch.tolist() == [0, 1, 1]
 
-    assert kept[0].tolist() == [[0, 0, 0, 1, 1, 1], [0, 1, 2, 3, 4, 5]]
-    assert kept[1].tolist() == [0, 1]
-    assert dropped[0].shape == (2, 0)
-    assert dropped[1].numel() == 0
+    # The points of the two scenes never add up to one region of class 1.
+    proposal_index, proposal_batch = _model(min_cluster_size=(1, 4, 3, 1)).group(logits, torch.zeros(9, 3), pos, batch)
+    assert proposal_index.tolist() == [[0, 0, 0], [6, 7, 8]]
+    assert proposal_batch.tolist() == [1]
+
+    proposal_index, proposal_batch = _model(min_cluster_size=4).group(logits, torch.zeros(9, 3), pos, batch)
+    assert proposal_index.shape == (2, 0)
+    assert proposal_batch.numel() == 0
+
+
+@_REQUIRES_SPCONV
+def test_min_cluster_size_takes_one_value_per_semantic_class() -> None:
+    assert _model(min_cluster_size=5).min_cluster_size == (5, 5, 5, 5)
+    with pytest.raises(ValueError, match="one per semantic class"):
+        _model(min_cluster_size=(1, 2, 3))
 
 
 @_REQUIRES_SPCONV
 def test_decode_keeps_the_confident_pairs_and_mask_points() -> None:
     """Two proposals over 5 points; proposal 0 is class 1, proposal 1 is class 0 or 2."""
-    model = _model(class_score_threshold=0.2, mask_threshold=0.0)
+    model = _model(class_score_threshold=0.2, mask_threshold=0.5)
     class_logits = torch.tensor([[-10.0, 10.0, -10.0, -10.0], [0.0, -10.0, 0.0, -10.0]])
     mask_logits = torch.full((5, 4), -1.0)
     mask_logits[:2, 1] = 1.0  # proposal 0 keeps its first two points for class 1
@@ -169,6 +184,41 @@ def test_reset_classifier_rebuilds_the_proposal_heads() -> None:
     assert model.head(x).shape == model.iou_head(x).shape == model.mask_head(x).shape == (3, 8)
     with pytest.raises(ValueError, match="at least one class"):
         model.reset_classifier(0)
+
+
+@_REQUIRES_SPCONV
+@pytest.mark.filterwarnings("error::UserWarning")
+@pytest.mark.parametrize(
+    "overrides,fresh",
+    [
+        pytest.param({"num_classes": 3}, {"head", "iou_head", "mask_head.lins.0", "mask_head.lins.1"}, id="instance"),
+        pytest.param(
+            {"num_semantic_classes": 7, "stuff_classes": (0,), "min_cluster_size": (50,) * 7},
+            {"semantic_head.lins.1"},
+            id="semantic",
+        ),
+    ],
+)
+def test_create_model_pretrained_class_overrides_keep_the_other_weights(
+    overrides: Dict[str, Any],
+    fresh: Set[str],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The weights file holds a random initialization of the registered model, so that nothing is downloaded."""
+    monkeypatch.setattr("torch_pointcloud.models._registry.MODELS_DIR", tmp_path)
+    model_name = "softgroup.scannet.thang-vu"
+    registered, info = create_model(model_name, task="instance-segmentation", return_info=True)
+    assert info["weights"] is not None and isinstance(info["weights"]["url"], str)
+    state_dict = registered.state_dict()
+    path = cache_path(info["weights"]["url"])
+    path.parent.mkdir(parents=True)
+    save_file(state_dict, path)
+
+    model = create_model(model_name, task="instance-segmentation", pretrained=True, **overrides)
+    changed = {key for key, value in model.state_dict().items() if not torch.equal(value, state_dict[key])}
+    assert changed == {f"{name}.{param}" for name in fresh for param in ("weight", "bias")}
+    assert {key: getattr(model, key) for key in overrides} == overrides
 
 
 @_REQUIRES_SPCONV

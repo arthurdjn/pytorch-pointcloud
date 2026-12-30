@@ -1200,9 +1200,8 @@ def test_pretrained_softgroup(
         task="instance-segmentation",
         pretrained=True,
         return_info=True,
-        radius=0.2,
-        min_points=10,
-        cluster_size_ratio=0.001,
+        cluster_radius=0.2,
+        min_cluster_size=[1, 1, 4, 13, 3, 9, 4, 4, 6, 12, 2, 4, 5, 11, 4, 5, 3, 1, 4, 3],
     )
     model = model.to(DEVICE).eval()
 
