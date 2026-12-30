@@ -4,22 +4,21 @@
 """
 
 from collections import defaultdict
-from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, TypedDict, Union
+from typing import Any, Dict, List, Sequence, Tuple, TypedDict
 
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
 from torch import Tensor
 from torch_geometric.nn import MLP
-from torch_geometric.utils import mask_to_index, scatter
+from torch_geometric.utils import mask_to_index
 from typing_extensions import NotRequired
 
 import torch_pointcloud.transforms as T
 from torch_pointcloud.layers.geotransformer_blocks import GeometricStructureEmbedding, GeometricTransformerLayer
-from torch_pointcloud.layers.kpconv_blocks import KPConvBlock, KPResidualBlock
 from torch_pointcloud.layers.norms import create_norm
 from torch_pointcloud.layers.optimal_transport import LogOptimalTransport
-from torch_pointcloud.ops.cluster import gather_neighbors, grid_cluster, knn, radius_knn
+from torch_pointcloud.ops.cluster import gather_neighbors, knn
 from torch_pointcloud.ops.registration import (
     local_to_global_registration,
     mutual_topk_correspondences,
@@ -32,6 +31,7 @@ from torch_pointcloud.utils.types import FeaturesDict, OptTensor, Registration3D
 
 from ._base import RegistrationModel
 from ._registry import WeightsDict, register_model
+from .kpconv import KPConvEncoder
 
 
 class GeoTransformerOutput(TypedDict):
@@ -149,173 +149,6 @@ class GeometricTransformer(nn.Module):
                 ref_feats = layer(ref_feats, src_feats)
                 src_feats = layer(src_feats, ref_feats)
         return self.out_proj(src_feats), self.out_proj(ref_feats)
-
-
-class KPConvEncoder(nn.Module):
-    r"""KPConv encoder of the registration models: a stem stage at the input resolution, then grid-subsampled stages.
-
-    The stem stage is a `KPConvBlock` followed by `depths[0]` `KPResidualBlock`s; every further stage replaces the
-    points of a cell of `grid_cluster` by their barycenter, then runs a strided residual block and `depths[i]` residual
-    blocks at the radius of the stage. Neighborhoods are the `max_num_neighbors` nearest points within that radius.
-
-    Args:
-        in_channels: Number of input feature channels.
-        stem_channels: Output width of the stem convolution.
-        encoder_channels: Output width of each stage.
-        depths: Number of non-strided residual blocks of each stage.
-        voxel_sizes: Grid size of each subsampling, one per stage transition.
-        radii: Neighborhood radius of each stage.
-        kp_sigma: Kernel extent of each stage.
-        max_num_neighbors: Neighbor limit of each stage.
-        kernel_size: Number of kernel points of every convolution.
-        norm: Normalization of every layer, resolved by `create_norm`.
-        norm_kwargs: Extra arguments of the normalization.
-        bias: Whether the linear layers and the convolutions add a bias.
-
-    Inputs:
-        x: Point features of shape $(N, \text{in\_channels})$.
-        pos: Point coordinates of shape $(N, 3)$.
-        batch: Index of the cloud every point belongs to, shape $(N,)$, sorted; the neighborhoods stay within it.
-        norm_batch: Index of the group every point is normalized with, shape $(N,)$, such as the pair of its cloud;
-            `batch` when `None`.
-
-    Outputs:
-        One `FeaturesDict` per stage, from the finest, holding `x`, `pos` and `batch`.
-
-    Example:
-        ```python
-        import torch
-        from torch_pointcloud.models.geotransformer import KPConvEncoder
-
-        encoder = KPConvEncoder(
-            1,
-            stem_channels=32,
-            encoder_channels=[64, 128],
-            depths=[1, 2],
-            voxel_sizes=[0.1],
-            radii=[0.125, 0.25],
-            kp_sigma=[0.1, 0.2],
-            max_num_neighbors=[32, 32],
-        )
-        pos, batch = torch.rand(2000, 3), torch.arange(2).repeat_interleave(1000)
-        stages = encoder(torch.ones(2000, 1), pos, batch)
-        print([stage["x"].shape for stage in stages])
-        ```
-    """
-
-    def __init__(
-        self,
-        in_channels: int,
-        *,
-        stem_channels: int,
-        encoder_channels: Sequence[int],
-        depths: Sequence[int],
-        voxel_sizes: Sequence[float],
-        radii: Sequence[float],
-        kp_sigma: Sequence[float],
-        max_num_neighbors: Sequence[int],
-        kernel_size: int = 15,
-        norm: Union[str, Callable, None] = "batch_norm",
-        norm_kwargs: Optional[Dict[str, Any]] = None,
-        bias: bool = False,
-    ) -> None:
-        super().__init__()
-        num_stages = len(encoder_channels)
-        if len(depths) != num_stages or len(voxel_sizes) != num_stages - 1:
-            raise ValueError("Expected one depth per stage and one voxel size per stage transition.")
-        if len(radii) != num_stages or len(kp_sigma) != num_stages or len(max_num_neighbors) != num_stages:
-            raise ValueError("Expected `radii`, `kp_sigma` and `max_num_neighbors` to match `encoder_channels`.")
-
-        self.encoder_channels = tuple(encoder_channels)
-        self.voxel_sizes = tuple(voxel_sizes)
-        self.radii = tuple(radii)
-        self.max_num_neighbors = tuple(max_num_neighbors)
-
-        block_kwargs: Dict[str, Any] = dict(
-            spatial_dim=3,
-            kernel_size=kernel_size,
-            act="leaky_relu",
-            act_kwargs={"negative_slope": 0.1},
-            norm=norm,
-            norm_kwargs=norm_kwargs,
-            bias=bias,
-            normalize_by_positive_neighbors=True,
-        )
-        self.stages = nn.ModuleList()
-        for i in range(num_stages):
-            blocks: List[nn.Module] = []
-            if i == 0:
-                stem = KPConvBlock(
-                    in_channels=in_channels,
-                    out_channels=stem_channels,
-                    kp_radius=radii[0],
-                    kp_sigma=kp_sigma[0],
-                    **block_kwargs,
-                )
-                blocks.append(stem)
-            else:
-                strided = KPResidualBlock(
-                    in_channels=encoder_channels[i - 1],
-                    out_channels=encoder_channels[i - 1],
-                    kp_radius=radii[i - 1],
-                    kp_sigma=kp_sigma[i - 1],
-                    strided=True,
-                    max_num_neighbors=max_num_neighbors[i - 1],
-                    **block_kwargs,
-                )
-                blocks.append(strided)
-
-            stage_channels = stem_channels if i == 0 else encoder_channels[i - 1]
-            for j in range(depths[i]):
-                block = KPResidualBlock(
-                    in_channels=stage_channels if j == 0 else encoder_channels[i],
-                    out_channels=encoder_channels[i],
-                    kp_radius=radii[i],
-                    kp_sigma=kp_sigma[i],
-                    **block_kwargs,
-                )
-                blocks.append(block)
-            self.stages.append(nn.ModuleList(blocks))
-
-    def forward(self, x: Tensor, pos: Tensor, batch: Tensor, norm_batch: OptTensor = None) -> List[FeaturesDict]:
-        norm_batch = batch if norm_batch is None else norm_batch
-        batch_size, norm_batch_size = int(batch.max()) + 1, int(norm_batch.max()) + 1
-        stages: List[FeaturesDict] = []
-        for i, modules in enumerate(self.stages):
-            assert isinstance(modules, nn.ModuleList)
-            blocks = list(modules)
-            if i > 0:
-                fine_pos, fine_batch, fine_norm_batch = pos, batch, norm_batch
-                cluster, index = grid_cluster(pos, self.voxel_sizes[i - 1], batch=batch, batch_size=batch_size)
-                pos = scatter(pos, cluster, dim=0, reduce="mean")
-                batch, norm_batch = batch[index], norm_batch[index]
-                neighbors = radius_knn(
-                    fine_pos,
-                    pos,
-                    self.radii[i - 1],
-                    self.max_num_neighbors[i - 1],
-                    batch_x=fine_batch,
-                    batch_y=batch,
-                    batch_size=batch_size,
-                )
-                edge_index = neighbors.flip(0)
-                strided = blocks.pop(0)
-                x = strided(x, (fine_pos, pos), edge_index, (fine_norm_batch, norm_batch), norm_batch_size)
-
-            neighbors = radius_knn(
-                pos,
-                pos,
-                self.radii[i],
-                self.max_num_neighbors[i],
-                batch_x=batch,
-                batch_y=batch,
-                batch_size=batch_size,
-            )
-            edge_index = neighbors.flip(0)
-            for block in blocks:
-                x = block(x, pos, edge_index, norm_batch, norm_batch_size)
-            stages.append({"x": x, "pos": pos, "batch": batch})
-        return stages
 
 
 class GeoTransformerDecoder(nn.Module):
