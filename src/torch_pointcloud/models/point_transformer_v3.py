@@ -1433,8 +1433,9 @@ class PointTransformerV3Segmentation(SemanticSegmentationModel):
     | `"ScanNet++"`    | 100 classes of the ScanNet++ benchmark, no constant   |
     | `"ALC"`          | 185 classes of ARKit LabelMaker, no constant          |
 
-    Another `num_classes` gives a checkpoint with text embeddings a head of random class vectors, which stay fixed in
-    training. To fine-tune on other classes, replace it with a linear head or with the embeddings of their names:
+    Another `num_classes`, or `reset_classifier`, gives a checkpoint with text embeddings a head of random class vectors,
+    which stay fixed in training. To fine-tune on other classes, replace it with a linear head or with the embeddings of
+    their names:
 
     ```{.python notest}
     import torch.nn as nn
@@ -1442,10 +1443,11 @@ class PointTransformerV3Segmentation(SemanticSegmentationModel):
     from torch_pointcloud.layers import CosineSimilarityHead
     from torch_pointcloud.models import create_model
 
-    model = create_model("ptv3-ppt.scannet20.pointcept", pretrained=True, num_classes=13)
+    model = create_model("ptv3-ppt.scannet20.pointcept", pretrained=True)
+    model.reset_classifier(num_classes)  # one head for all conditions
 
     # Linear head
-    model.head = nn.Linear(model.num_features, 13)
+    model.head = nn.Linear(model.num_features, num_classes)
 
     # Or fixed text embeddings, one row of `class_embedding` per class name
     model.head = CosineSimilarityHead.from_embeddings(model.num_features, class_embedding, scale=model.text_scale)

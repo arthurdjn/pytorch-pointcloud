@@ -433,6 +433,19 @@ def test_pt_v3_segmentation_reset_classifier_builds_linear_heads(
     assert model_seg_per_condition.num_classes == 3
 
 
+@requires_cuda
+@pytest.mark.parametrize("num_classes", [pytest.param(10, id="default-count"), pytest.param(4, id="other-count")])
+def test_pt_v3_segmentation_reset_classifier_to_a_condition_count_allows_a_replaced_head(
+    model_seg_per_condition: PointTransformerV3Segmentation,
+    data: Dict[str, Tensor],
+    num_classes: int,
+) -> None:
+    model_seg_per_condition.reset_classifier(num_classes)
+    model_seg_per_condition.head = nn.Linear(model_seg_per_condition.num_features, num_classes, device=DEVICE)
+    logits = model_seg_per_condition(data["x"], data["pos_grid"], data["batch"])
+    assert logits.shape == (data["x"].shape[0], num_classes)
+
+
 @pytest.mark.parametrize(
     ("pdnorm_conditions", "condition"),
     [
