@@ -98,6 +98,13 @@ $RUN examples/pvcnn/part_segmentation_shapenetpart_benchmark.py --root "$ROOT" -
 $RUN examples/pointnet2/part_segmentation_shapenetpart_benchmark.py --root "$ROOT" --model pointnet2-ssg.shapenetpart.mit-han-lab
 $RUN examples/pointnet2/part_segmentation_shapenetpart_benchmark.py --root "$ROOT" --model pointnet2-msg.shapenetpart.mit-han-lab
 
+# Indoor instance segmentation (ScanNet)
+$RUN examples/spformer/instance_segmentation_scannet_benchmark.py --root "$ROOT" --model spformer.scannet.jiahao-sun
+
+# Forest instance segmentation (FOR-instance)
+$RUN examples/forainet/instance_segmentation_forinstance_benchmark.py --root "$ROOT" --model segment-any-tree.for-instance.nibio
+$RUN examples/forainet/instance_segmentation_forinstance_benchmark.py --root "$ROOT" --model forainet.for-instance.prs-eth
+
 # Indoor detection (SUN RGB-D, ScanNet, S3DIS)
 $RUN examples/votenet/detection_sunrgbd_benchmark.py --root "$ROOT" --model votenet.sunrgbd.fair
 $RUN examples/votenet/detection_scannet_benchmark.py --root "$ROOT" --model votenet.scannet.fair
@@ -265,3 +272,13 @@ $RUN examples/regionplc/open_vocabulary_segmentation_scannet_benchmark.py --root
 $RUN examples/regionplc/open_vocabulary_segmentation_scannet_benchmark.py --root "$ROOT" --model regionplc-sparseunet32-openscene.scannet20.cvmi-lab
 $RUN examples/find3d/open_vocabulary_segmentation_objaverse_benchmark.py --root "$ROOT" --model find3d.objaverse.ziqi-ma
 $RUN examples/find3d/open_vocabulary_segmentation_objaverse_benchmark.py --root "$ROOT" --model find3d.objaverse.ziqi-ma --subset shapenetpart
+
+# Registration (3DMatch, 3DLoMatch)
+$RUN examples/geotransformer/registration_3dmatch_benchmark.py --root "$ROOT" --model geotransformer.3dmatch.zheng-qin --benchmark 3DMatch
+$RUN examples/geotransformer/registration_3dmatch_benchmark.py --root "$ROOT" --model geotransformer.3dmatch.zheng-qin --benchmark 3DLoMatch
+
+# Registration (KITTI odometry)
+$RUN examples/geotransformer/registration_kitti_benchmark.py --root "$ROOT" --model geotransformer.kitti.zheng-qin
+
+# Registration (ModelNet40 pairs)
+$RUN examples/geotransformer/registration_modelnet40_benchmark.py --root "$ROOT" --model geotransformer.modelnet40.zheng-qin

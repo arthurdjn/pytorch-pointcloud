@@ -31,10 +31,11 @@ class OpenSceneOpenVocabularySegmentation(OpenVocabularySegmentationModel):
     before them (the first residual block of a stage changes it), a `SparseUNetDecoder`, and a linear projection of the
     full-resolution decoder features onto the embedding space of a text encoder. `forward` returns unit vectors, so
     their product with unit text embeddings is the cosine similarity that labels a point with the nearest prompt, for
-    any vocabulary. The released weights were distilled from per-pixel OpenSeg or LSeg features and read geometry
-    only: `x=None` feeds a constant feature of `in_channels` ones per voxel. Each registered checkpoint names its text
-    encoder, the revision of that encoder and its prompt template in `weights["text_model"]`,
-    `weights["text_revision"]` and `weights["prompt_template"]`.
+    any vocabulary; with `num_classes` a linear classifier replaces the projection and `forward` returns plain logits.
+    The released weights were distilled from per-pixel OpenSeg or LSeg features and read geometry only: `x=None` feeds a
+    constant feature of `in_channels` ones per voxel. Each registered checkpoint names its text encoder, the revision of
+    that encoder and its prompt template in `weights["text_model"]`, `weights["text_revision"]` and
+    `weights["prompt_template"]`.
 
     Note:
         Run the model in float32 on a GPU: the sparse convolutions use the default algorithm of `spconv`, which is
@@ -42,7 +43,9 @@ class OpenSceneOpenVocabularySegmentation(OpenVocabularySegmentationModel):
 
     Args:
         in_channels: Number of input feature channels. `x=None` feeds ones.
-        embed_dim: Width of the text space the embeddings live in.
+        embed_dim: Width of the text space the embeddings live in; unused once `num_classes` is given.
+        num_classes: Number of output classes of a linear classifier replacing the projection; `0` drops the head,
+            and `None` keeps the projection.
         stem_channels: Number of channels of the stem, also the width of the shallowest skip.
         encoder_channels: Feature width of every encoder stage.
         decoder_channels: Feature width of every decoder stage, deepest first.
@@ -58,7 +61,8 @@ class OpenSceneOpenVocabularySegmentation(OpenVocabularySegmentationModel):
 
     Shape:
         - `x`: $(N, C_\text{in})$ or `None`, `pos_grid`: $(N, 3)$ integer voxel coordinates, `batch`: $(N,)$.
-        - Output: $(N, \text{embed\_dim})$, every row of unit length.
+        - Output: $(N, \text{embed\_dim})$, every row of unit length; $(N, \text{num\_classes})$ logits when
+          `num_classes` is given, $(N, \text{num\_features})$ features when it is `0`.
 
     Example:
         ```python
@@ -69,6 +73,10 @@ class OpenSceneOpenVocabularySegmentation(OpenVocabularySegmentationModel):
         pos_grid = torch.randint(0, 256, (1024, 3)).cuda()
         batch = torch.zeros(1024, dtype=torch.long).cuda()
         embeddings = model(None, pos_grid, batch)  # (1024, 768)
+
+        # Fixed classes: a new linear classifier on the same features
+        model.reset_classifier(13)
+        logits = model.cuda()(None, pos_grid, batch)  # (1024, 13)
         ```
     """
 
@@ -77,6 +85,7 @@ class OpenSceneOpenVocabularySegmentation(OpenVocabularySegmentationModel):
         in_channels: int,
         embed_dim: int,
         *,
+        num_classes: Optional[int] = None,
         stem_channels: int = 32,
         encoder_channels: Sequence[int] = (32, 64, 128, 256),
         decoder_channels: Sequence[int] = (128, 128, 96, 96),
@@ -90,7 +99,7 @@ class OpenSceneOpenVocabularySegmentation(OpenVocabularySegmentationModel):
         norm: Union[str, Callable, None] = "batch_norm",
         norm_kwargs: Optional[Dict[str, Any]] = None,
     ) -> None:
-        super().__init__(in_channels=in_channels, embed_dim=embed_dim)
+        super().__init__(in_channels=in_channels, embed_dim=embed_dim, num_classes=num_classes)
         if len(decoder_channels) != len(encoder_channels):
             raise ValueError(
                 f"`decoder_channels` and `encoder_channels` must have the same length, "
@@ -161,11 +170,19 @@ class OpenSceneOpenVocabularySegmentation(OpenVocabularySegmentationModel):
 
     @property
     def num_features(self) -> int:
-        """Channel count $C$ of the full-resolution decoder features entering the projection."""
+        """Channel count $C$ of the full-resolution decoder features entering the head."""
         return self.decoder_channels[-1]
 
     def configure_head(self) -> nn.Module:
-        return nn.Linear(self.num_features, self.embed_dim, bias=False)
+        if self.num_classes is None:
+            return nn.Linear(self.num_features, self.embed_dim, bias=False)
+        if self.num_classes == 0:
+            return nn.Identity()
+        return nn.Linear(self.num_features, self.num_classes)
+
+    def reset_classifier(self, num_classes: int) -> None:
+        self.num_classes = num_classes
+        self.head = self.configure_head()
 
     @overload
     def forward_features(
@@ -206,9 +223,8 @@ class OpenSceneOpenVocabularySegmentation(OpenVocabularySegmentationModel):
         if pre_logits:
             return x.features
 
-        embeddings = self.head(x.features)
-        embeddings = F.normalize(embeddings, dim=1)
-        return embeddings
+        out = self.head(x.features)
+        return F.normalize(out, dim=1) if self.num_classes is None else out
 
     def forward(self, x: OptTensor, pos_grid: Tensor, batch: Tensor) -> Tensor:
         sparse_x, skips = self.forward_features(x, pos_grid, batch, return_intermediates=True)

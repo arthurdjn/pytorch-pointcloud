@@ -1,4 +1,4 @@
-from typing import Any, Callable, Dict
+from typing import Any, Callable, Dict, Optional, Tuple
 from unittest.mock import Mock
 
 import pytest
@@ -108,6 +108,50 @@ def test_openscene_head_projects_into_the_text_space(model: OpenSceneOpenVocabul
     assert isinstance(model.head, nn.Linear)
     assert model.head.bias is None
     assert (model.head.in_features, model.head.out_features) == (model.num_features, model.embed_dim)
+
+
+@_REQUIRES_SPCONV
+def test_openscene_num_classes_returns_plain_logits(
+    model: OpenSceneOpenVocabularySegmentation, data: Dict[str, Tensor]
+) -> None:
+    model.reset_classifier(5)
+    logits = model(data["x"], data["pos_grid"], data["batch"])
+    assert isinstance(model.head, nn.Linear)
+    assert model.head.bias is not None
+    assert logits.shape == (data["pos_grid"].shape[0], 5)
+    assert not torch.allclose(logits.norm(dim=1), torch.ones(logits.shape[0]), atol=1e-2)
+
+
+@_REQUIRES_SPCONV
+def test_openscene_headless_forward_returns_the_pre_logits(
+    model: OpenSceneOpenVocabularySegmentation, data: Dict[str, Tensor]
+) -> None:
+    sparse_x, skips = model.forward_features(data["x"], data["pos_grid"], data["batch"], return_intermediates=True)
+    sparse_x = model.forward_decoder(sparse_x, skips)
+    pre_logits = model.forward_head(sparse_x, pre_logits=True)
+    model.reset_classifier(0)
+    assert isinstance(model.head, nn.Identity)
+    # One decoder output for both: two multithreaded CPU forwards of spconv differ.
+    assert torch.equal(model.forward_head(sparse_x), pre_logits)
+    features = model(data["x"], data["pos_grid"], data["batch"])
+    assert features.shape == (data["pos_grid"].shape[0], model.num_features)
+
+
+@_REQUIRES_SPCONV
+@pytest.mark.parametrize(
+    "num_classes,head_shape",
+    [
+        pytest.param(None, (32, 96), id="projection"),
+        pytest.param(5, (5, 96), id="classifier"),
+        pytest.param(0, None, id="headless"),
+    ],
+)
+def test_openscene_num_classes_selects_the_head(
+    num_classes: Optional[int], head_shape: Optional[Tuple[int, int]]
+) -> None:
+    model = OpenSceneOpenVocabularySegmentation(in_channels=3, embed_dim=32, num_classes=num_classes)
+    weight = model.state_dict().get("head.weight")
+    assert (None if weight is None else tuple(weight.shape)) == head_shape
 
 
 @pytest.mark.parametrize(

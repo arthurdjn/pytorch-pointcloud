@@ -21,6 +21,7 @@ Per-block pre-processing goes through the `transform` argument.
 
 import itertools
 import math
+import warnings
 from typing import Any, Callable, Dict, List, Literal, Optional, Sequence, Tuple
 
 import torch
@@ -302,7 +303,7 @@ def _predict_packed(
 
 
 @torch.no_grad()
-def sliding_window_inference(
+def sliding_window_segmentation_inference(
     data: Dict[str, Any],
     *,
     predictor: Callable[[Dict[str, Any]], Tensor],
@@ -590,7 +591,7 @@ def sliding_window_inference(
     return output
 
 
-class SlidingWindowInferer(Inferer):
+class SlidingWindowSegmentationInferer(Inferer[Tensor]):
     r"""Sliding-window inferer for large-scale point cloud segmentation.
 
     Places block centers on a regular grid and accumulates per-point predictions
@@ -598,16 +599,16 @@ class SlidingWindowInferer(Inferer):
     At `overlap=0` each point lands in exactly one block and the weight division
     is a no-op.
 
-    All parameters are forwarded verbatim to `sliding_window_inference`, except `seed`, which is offset by
-    the number of calls the instance has made: repeated calls (e.g. `TTAInferer` votes) draw different random
-    numbers, and a fresh instance replays the same sequence.
+    All parameters are forwarded verbatim to `sliding_window_segmentation_inference`, except `seed`, which is
+    offset by the number of calls the instance has made: repeated calls (e.g. `TTASegmentationInferer` votes)
+    draw different random numbers, and a fresh instance replays the same sequence.
 
     Example:
         ```python
         import torch
 
         import torch_pointcloud as tp
-        from torch_pointcloud.inferers import SlidingWindowInferer
+        from torch_pointcloud.inferers import SlidingWindowSegmentationInferer
 
         model = tp.create_model("pointnet.s3dis-area5").eval()
         data = {
@@ -617,10 +618,10 @@ class SlidingWindowInferer(Inferer):
         }
 
         # Non-overlapping partition: one prediction per point.
-        inferer = SlidingWindowInferer(block_size=6.0, overlap=0.0)
+        inferer = SlidingWindowSegmentationInferer(block_size=6.0, overlap=0.0)
 
         # 25 % overlap with Gaussian blending at boundaries:
-        inferer = SlidingWindowInferer(block_size=6.0, overlap=0.25, mode="gaussian")
+        inferer = SlidingWindowSegmentationInferer(block_size=6.0, overlap=0.25, mode="gaussian")
         probs = inferer(data, predictor=lambda d: model(d["x"], d["pos"], d["batch"]))
         ```
     """
@@ -675,7 +676,7 @@ class SlidingWindowInferer(Inferer):
     ) -> Tensor:
         seed = None if self.seed is None else self.seed + self._num_calls
         self._num_calls += 1
-        return sliding_window_inference(
+        return sliding_window_segmentation_inference(
             data,
             predictor=predictor,
             block_size=self.block_size,
@@ -698,3 +699,27 @@ class SlidingWindowInferer(Inferer):
             progress=self.progress,
             seed=seed,
         )
+
+
+class SlidingWindowInferer(SlidingWindowSegmentationInferer):
+    """Deprecated alias of `SlidingWindowSegmentationInferer`."""
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        warnings.warn(
+            "`SlidingWindowInferer` is deprecated and will be removed in a future release; use "
+            "`SlidingWindowSegmentationInferer` instead.",
+            FutureWarning,
+            stacklevel=2,
+        )
+        super().__init__(*args, **kwargs)
+
+
+def sliding_window_inference(*args: Any, **kwargs: Any) -> Tensor:
+    """Deprecated alias of `sliding_window_segmentation_inference`."""
+    warnings.warn(
+        "`sliding_window_inference` is deprecated and will be removed in a future release; use "
+        "`sliding_window_segmentation_inference` instead.",
+        FutureWarning,
+        stacklevel=2,
+    )
+    return sliding_window_segmentation_inference(*args, **kwargs)

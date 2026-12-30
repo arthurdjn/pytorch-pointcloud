@@ -1127,7 +1127,6 @@ class PointTransformerV3Classification(ClassificationModel):
         configurations construct with `use_flash_attn=True`, which requires `flash-attn` and a CUDA
         device; pass `use_flash_attn=False` to run without it. The xCPE sparse convolution still
         needs a `spconv` build matching the device; the standard CUDA wheel cannot run on CPU.
-        In addition, it is recommended to install `ocnn` if you want to use more serialization orders.
 
     Args:
         in_channels: Number of input channels (corresponding to the number of features).
@@ -2019,7 +2018,7 @@ _PTV3_DALES_TRANSFORMS = T.Compose(
         dataset="dales",
         # NOTE: the model card's 69.29 is scored on one random draw of 24 000 grid-sampled points per 50 m block;
         # this is every voxel, predicted in random groups of at most 24 000, scored on every point.
-        metrics={"mIoU": 68.70, "OA": 96.47},
+        metrics={"mIoU": 68.65, "OA": 96.47},
         classes=DALES_CLASSES,
         author="jayakumar-pujar",
         license="MIT",

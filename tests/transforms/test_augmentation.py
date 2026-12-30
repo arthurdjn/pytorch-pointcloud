@@ -1,12 +1,14 @@
 import math
-from typing import Union
+from typing import Any, Union
 from unittest.mock import Mock, patch
 
 import pytest
 import torch
+from scipy.spatial.transform import Rotation
 
 import torch_pointcloud.transforms as T
 import torch_pointcloud.transforms.functional as F
+from torch_pointcloud.ops.geometry import transform_points
 
 
 def test_random_rotate_pos_and_normal_share_rotation() -> None:
@@ -25,6 +27,35 @@ def test_random_rotate_p_zero_is_noop() -> None:
     pos = torch.tensor([[1.0, 0.0, 0.0]])
     out = T.RandomRotate(keys="pos", p=0.0)({"pos": pos.clone()})
     assert torch.equal(out["pos"], pos)
+
+
+def test_random_linear_jitter_applies_one_matrix_to_every_key() -> None:
+    pos = torch.randn(50, 3)
+    out = T.RandomLinearJitter(keys=("pos", "pos_copy"), sigma=0.1, seed=0)({"pos": pos, "pos_copy": pos.clone()})
+    matrix = torch.linalg.lstsq(pos, out["pos"]).solution
+    torch.testing.assert_close(out["pos"], out["pos_copy"])
+    torch.testing.assert_close(pos @ matrix, out["pos"])
+    assert not torch.allclose(matrix, torch.eye(3))
+    assert (matrix - torch.eye(3)).abs().max() < 0.6
+
+
+def test_random_linear_jitter_perturbs_the_identity_by_sigma() -> None:
+    r"""The matrix is $I + \sigma E$ with $E$ the standard normal draw that follows the probability draw."""
+    transform = T.RandomLinearJitter(keys="pos", sigma=0.5, seed=0)
+    assert transform.R is not None
+    generator = torch.Generator()
+    generator.set_state(transform.R.get_state())
+    pos = torch.randn(50, 3)
+    out = transform({"pos": pos})
+    torch.rand(1, generator=generator)
+    matrix = torch.eye(3) + 0.5 * torch.randn(3, 3, generator=generator)
+    torch.testing.assert_close(out["pos"], pos @ matrix)
+
+
+def test_random_linear_jitter_zero_sigma_and_probability_keep_the_input() -> None:
+    pos = torch.randn(10, 3)
+    torch.testing.assert_close(T.RandomLinearJitter(keys="pos", sigma=0.0)({"pos": pos})["pos"], pos)
+    assert T.RandomLinearJitter(keys="pos", sigma=0.1, p=0.0)({"pos": pos})["pos"] is pos
 
 
 def test_random_scale_same_factor_across_keys() -> None:
@@ -185,6 +216,20 @@ def test_random_color_shift_int_dtype_preserved() -> None:
         seed=0,
     )({"color": color})
     assert out["color"].dtype == torch.uint8
+
+
+def test_random_color_shift_normal_offsets() -> None:
+    """With `sigma`, every point of a channel moves by one offset drawn from a centered normal distribution."""
+    transform = T.RandomColorShift(keys="color", sigma=0.01, seed=0)
+    color = torch.full((4, 3), 0.5)
+    shifts = []
+    for _ in range(500):
+        out = transform({"color": color})["color"] - color
+        assert torch.equal(out, out[:1].expand_as(out))
+        shifts.append(out[0])
+    shifts_tensor = torch.stack(shifts)
+    assert abs(float(shifts_tensor.mean())) < 1e-3
+    assert float(shifts_tensor.std()) == pytest.approx(0.01, rel=0.1)
 
 
 def test_random_color_shift_same_shift_across_keys() -> None:
@@ -444,6 +489,114 @@ def test_box_augmentations_carry_the_velocity_columns() -> None:
     assert torch.allclose(shifted[0, 7:9], boxes[0, 7:9])
 
 
+def test_random_jitter_uniform_is_bounded_by_sigma() -> None:
+    pos = torch.zeros(1000, 3)
+    out = T.RandomJitter(keys="pos", sigma=0.1, clip=None, distribution="uniform", seed=0)({"pos": pos})
+    assert out["pos"].abs().max().item() <= 0.1
+    assert out["pos"].abs().max().item() > 0.09
+
+
+def test_random_jitter_rejects_unknown_distribution() -> None:
+    with pytest.raises(ValueError, match="distribution"):
+        T.RandomJitter(keys="pos", distribution="laplace")  # type: ignore[arg-type]
+
+
+def test_random_jitter_keeps_its_positional_parameters() -> None:
+    jitter = T.RandomJitter("pos", 0.02, 0.05, 0.5)
+    assert (jitter.sigma, jitter.clip, jitter.p, jitter.distribution) == (0.02, 0.05, 0.5, "normal")
+
+
+def _pair_rotate(**kwargs: Any) -> T.RandomPairRotate:
+    return T.RandomPairRotate(src_keys=["pos", "normal"], ref_keys=["ref_pos"], transform_key="transform", **kwargs)
+
+
+def test_random_pair_rotate_angles_are_degrees() -> None:
+    pos, ref_pos = torch.rand(10, 3), torch.rand(10, 3)
+    data = {"pos": pos, "ref_pos": ref_pos, "transform": torch.eye(4)}
+    out = _pair_rotate(angle_range=(360.0, 360.0), seed=0, allow_missing_keys=True)(data)
+    assert torch.allclose(out["pos"], pos, atol=1e-5)
+    assert torch.allclose(out["ref_pos"], ref_pos, atol=1e-5)
+    assert torch.allclose(out["transform"], torch.eye(4), atol=1e-5)
+
+
+@pytest.mark.parametrize(
+    "seed",
+    [
+        pytest.param(0, id="seed-0"),
+        pytest.param(1, id="seed-1"),
+        pytest.param(2, id="seed-2"),
+    ],
+)
+def test_random_pair_rotate_keeps_the_pair_and_its_normals_aligned(seed: int) -> None:
+    """Whichever cloud is rotated, the transform still moves the source positions and normals onto the reference."""
+    pos = torch.rand(20, 3)
+    normal = torch.nn.functional.normalize(torch.randn(20, 3), dim=1)
+    transform = torch.eye(4)
+    transform[:3, 3] = torch.tensor([1.0, 2.0, 3.0])
+    data = {
+        "pos": pos,
+        "normal": normal,
+        "ref_pos": transform_points(pos, transform),
+        "ref_normal": normal,
+        "transform": transform,
+    }
+    rotate = T.RandomPairRotate(
+        src_keys=["pos", "normal"], ref_keys=["ref_pos", "ref_normal"], transform_key="transform", seed=seed
+    )
+    out = rotate(data)
+    assert not torch.allclose(out["pos"], pos) or not torch.allclose(out["ref_pos"], data["ref_pos"])
+    assert torch.allclose(transform_points(out["pos"], out["transform"]), out["ref_pos"], atol=1e-5)
+    assert torch.allclose(out["normal"] @ out["transform"][:3, :3].T, out["ref_normal"], atol=1e-5)
+
+
+@pytest.mark.parametrize(
+    "rotate_ref",
+    [
+        pytest.param(False, id="source"),
+        pytest.param(True, id="reference"),
+    ],
+)
+def test_rotate_pair_transform_follows_the_rotated_cloud(rotate_ref: bool) -> None:
+    pos = torch.rand(20, 3)
+    transform = torch.eye(4)
+    transform[:3, :3] = F.rotation_matrix(0.3, axis=0)
+    transform[:3, 3] = torch.tensor([1.0, 2.0, 3.0])
+    ref_pos = transform_points(pos, transform)
+    rotation = F.rotation_matrix(math.pi / 3, axis=2)
+
+    out = F.rotate_pair_transform(transform, rotation, rotate_ref=rotate_ref)
+    if rotate_ref:
+        ref_pos = F.rotate_vectors(ref_pos, rotation)
+    else:
+        pos = F.rotate_vectors(pos, rotation)
+    assert not torch.allclose(out, transform)
+    assert torch.allclose(transform_points(pos, out), ref_pos, atol=1e-5)
+
+
+def test_random_pair_rotate_requires_the_transform() -> None:
+    data = {"pos": torch.rand(5, 3), "normal": torch.rand(5, 3), "ref_pos": torch.rand(5, 3)}
+    with pytest.raises(KeyError, match="transform"):
+        _pair_rotate(seed=0)(data)
+    with pytest.raises(KeyError, match="transform"):
+        _pair_rotate(seed=0, allow_missing_keys=True)(data)
+
+
+def test_random_pair_rotate_missing_field() -> None:
+    data = {"pos": torch.rand(5, 3), "ref_pos": torch.rand(5, 3), "transform": torch.eye(4)}
+    with pytest.raises(KeyError, match="normal"):
+        _pair_rotate(seed=0)(data)
+    assert "normal" not in _pair_rotate(seed=0, allow_missing_keys=True)(data)
+
+
+def test_random_pair_rotate_uses_extrinsic_zyx_euler_angles() -> None:
+    pos = torch.eye(3)
+    data = {"pos": pos, "ref_pos": torch.rand(3, 3), "transform": torch.eye(4)}
+    out = _pair_rotate(angle_range=(30.0, 30.0), seed=0, allow_missing_keys=True)(data)
+    expected = torch.from_numpy(Rotation.from_euler("zyx", [30.0, 30.0, 30.0], degrees=True).as_matrix()).float()
+    rotation = out["transform"][:3, :3] if torch.equal(out["pos"], pos) else out["transform"][:3, :3].T
+    assert torch.allclose(rotation, expected, atol=1e-5)
+
+
 def test_random_rotate_empty_cloud() -> None:
     out = T.RandomRotate(keys="pos", seed=0)({"pos": torch.zeros(0, 3)})
     assert out["pos"].shape == (0, 3)
@@ -464,10 +617,11 @@ def test_color_grayscale_ignores_int_color() -> None:
         pytest.param(T.RandomScale(keys="pos", scale_range=(0.5, 0.6), axes=(0, 1), seed=0), id="scale-axes"),
         pytest.param(T.RandomTranslate(keys="pos", translation_range=(0.6, 0.9), seed=0), id="translate"),
         pytest.param(T.RandomRotate(keys="pos", seed=0), id="rotate"),
+        pytest.param(T.RandomLinearJitter(keys="pos", sigma=0.1, seed=0), id="linear-jitter"),
     ],
 )
 def test_random_geometric_transform_on_integer_input_matches_float_input(
-    transform: Union[T.RandomScale, T.RandomTranslate, T.RandomRotate],
+    transform: Union[T.RandomScale, T.RandomTranslate, T.RandomRotate, T.RandomLinearJitter],
 ) -> None:
     pos = torch.tensor([[10, 0, 0], [0, 10, 0], [0, 0, 10], [3, 4, 5]])
     transform.set_random_state(seed=0)

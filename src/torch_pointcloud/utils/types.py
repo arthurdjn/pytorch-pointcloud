@@ -69,6 +69,54 @@ class Detection3D(Boxes3D):
     level: NotRequired[Tensor]
 
 
+class InstanceSegmentation3D(TypedDict):
+    r"""Packed instance masks with class, score and scene indices (a model's `decode` output).
+
+    The masks are sparse: `mask_index` lists the (instance, row) pairs they cover, like the `edge_index` of a graph,
+    so their memory grows with the covered rows rather than with $K \times N$. The rows are the ones the model
+    predicts: the points of the batch, or its voxels for voxel models fed no point map. Masks may overlap, and a
+    merged prediction is the case where no row appears twice. `torch.zeros(K, N, dtype=torch.bool)` with
+    `index_put_(tuple(mask_index), torch.tensor(True))` gives the dense masks.
+
+    Attributes:
+        mask_index: Instance and row index of every covered row, shape $(2, M)$, each pair once; each instance
+            covers rows of its own scene only.
+        labels: Per-instance class, shape $(K,)$.
+        scores: Per-instance confidence score, shape $(K,)$.
+        batch: Per-instance scene index, shape $(K,)$.
+        ignore_mask: Per-instance ignore mask, shape $(K,)$: `instance_matches` leaves these instances out.
+        semantic_logits: Per-row semantic logits, shape $(N, C)$, for models that also classify every row.
+    """
+
+    mask_index: Tensor
+    labels: Tensor
+    scores: Tensor
+    batch: Tensor
+    ignore_mask: NotRequired[Tensor]
+    semantic_logits: NotRequired[Tensor]
+
+
+class Registration3D(TypedDict):
+    r"""Packed rigid registration results of a batch of point cloud pairs (a registration model's `decode` output).
+
+    The correspondence fields are set by the models that match points; a model that regresses the transform
+    returns `transform` alone.
+
+    Attributes:
+        transform: Estimated transform of each source onto its reference, shape $(B, 4, 4)$.
+        src_points: Source point of each correspondence, shape $(K, 3)$.
+        ref_points: Reference point of each correspondence, shape $(K, 3)$.
+        scores: Confidence of each correspondence, shape $(K,)$.
+        batch: Per-correspondence pair index, shape $(K,)$.
+    """
+
+    transform: Tensor
+    src_points: NotRequired[Tensor]
+    ref_points: NotRequired[Tensor]
+    scores: NotRequired[Tensor]
+    batch: NotRequired[Tensor]
+
+
 class FeaturesDict(TypedDict):
     r"""Features of one encoder stage on a packed point cloud, as returned in the `return_intermediates` list.
 

@@ -3,9 +3,11 @@
 from ._base import (
     ClassificationModel,
     DetectionModel,
+    InstanceSegmentationModel,
     OpenVocabularySegmentationModel,
     PartSegmentationModel,
     PretrainingModel,
+    RegistrationModel,
     SemanticSegmentationModel,
 )
 from ._registry import (
@@ -28,6 +30,8 @@ from .cylinder3d import Cylinder3DSegmentation
 from .dgcnn import DGCNNClassification, DGCNNPartSegmentation, DGCNNSegmentation
 from .fcaf3d import FCAF3DDetection
 from .find3d import Find3DOpenVocabularySegmentation
+from .forainet import ForAINetInstanceSegmentation
+from .geotransformer import GeoTransformerRegistration
 from .groupfree3d import GroupFree3DDetection
 from .kpconv import KPFCNNClassification, KPFCNNSegmentation
 from .lion import LIONDetection
@@ -63,6 +67,7 @@ from .recon import ReConClassification, ReConPartSegmentation, ReConPretraining
 from .regionplc import RegionPLCOpenVocabularySegmentation
 from .second import SECONDDetection, SECONDIoUDetection, SECONDMultiHeadDetection
 from .sonata import SonataSegmentation
+from .spformer import SPFormerInstanceSegmentation
 from .spformer_unet import SPFormerUNetSegmentation
 from .sphereformer import SphereFormerSegmentation
 from .spunet import SparseUNetSegmentation
@@ -80,10 +85,12 @@ from .voxelnext import VoxelNeXtDetection
 __all__ = [
     "ClassificationModel",
     "DetectionModel",
+    "InstanceSegmentationModel",
     "PartA2Detection",
     "OpenVocabularySegmentationModel",
     "PartSegmentationModel",
     "PretrainingModel",
+    "RegistrationModel",
     "SemanticSegmentationModel",
     "DeprecatedModelDict",
     "ModelDict",
@@ -106,6 +113,8 @@ __all__ = [
     "DGCNNSegmentation",
     "FCAF3DDetection",
     "Find3DOpenVocabularySegmentation",
+    "ForAINetInstanceSegmentation",
+    "GeoTransformerRegistration",
     "GroupFree3DDetection",
     "KPFCNNClassification",
     "KPFCNNSegmentation",
@@ -176,6 +185,7 @@ __all__ = [
     "SECONDIoUDetection",
     "SECONDMultiHeadDetection",
     "SonataSegmentation",
+    "SPFormerInstanceSegmentation",
     "SPFormerUNetSegmentation",
     "SphereFormerSegmentation",
     "SparseUNetSegmentation",

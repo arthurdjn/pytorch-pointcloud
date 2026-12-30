@@ -24,10 +24,12 @@ from torch import Tensor
 from torch.utils.data import DataLoader, Dataset
 
 from torch_pointcloud.models import create_model, model_info
+from torch_pointcloud.models.forainet import ForAINetInstanceSegmentation
 from torch_pointcloud.models.parta2 import PartA2Detection
 from torch_pointcloud.models.pv_rcnn import PVRCNNDetection
 from torch_pointcloud.models.second import SECONDIoUDetection
 from torch_pointcloud.models.voxel_rcnn import VoxelRCNNDetection
+from torch_pointcloud.ops.mask import instance_to_mask
 from torch_pointcloud.ops.voxelization import dynamic_voxelize, hard_voxelize
 from torch_pointcloud.utils.data import DataKeys, collate, select_inputs
 from torch_pointcloud.utils.imports import (
@@ -1032,6 +1034,35 @@ def test_pretrained_voxel_rcnn(
 
 
 @pytest.mark.pretrained
+def test_pretrained_geotransformer_3dmatch(
+    dataset_factory: Callable[..., Dataset],
+    force_regen: bool,
+    models_dir_factory: Callable[..., Path],
+) -> None:
+    """GeoTransformer returns a dict of matching tensors and `decode` a transform, so it needs its own snapshot test.
+
+    The snapshot is the superpoint features of the reference cloud and the decoded transform of the first fixture
+    pair; the superpoint correspondences themselves come from a top-k selection and are left out.
+    """
+    if not _PYG_LIB_AVAILABLE:
+        pytest.skip("pyg-lib is not installed")
+
+    models_dir = models_dir_factory("*.safetensors")
+    model_name = "geotransformer.3dmatch.zheng-qin"
+    model = create_model(model_name, task="registration", pretrained=True).to(DEVICE).eval()
+
+    dataset = dataset_factory("threedmatch")
+    data = collate([dataset[0]], cat_keys=["ref_pos"], stack_keys=["transform"])
+    data = {k: v.to(DEVICE) if hasattr(v, "to") else v for k, v in data.items()}
+    with torch.no_grad():
+        out = model(None, data["pos"], data["batch"], None, data["ref_pos"], data["batch_ref_pos"])
+        registration = model.decode(out)
+
+    reduced = torch.cat([out["ref_feats_c"].reshape(-1), registration["transform"].reshape(-1)])
+    _check_output(reduced, model_name, force_regen, models_dir)
+
+
+@pytest.mark.pretrained
 def test_pretrained_second_iou(
     force_regen: bool,
     models_dir_factory: Callable[..., Path],
@@ -1089,6 +1120,111 @@ def test_pretrained_parta2(
 
     parts = [out["cls"].reshape(-1)[::97], out["box"].reshape(-1)[::97], rcnn_cls.reshape(-1), rcnn_reg.reshape(-1)]
     _check_output(torch.cat(parts), model_name, force_regen, models_dir)
+
+
+@pytest.mark.pretrained
+def test_pretrained_spformer(
+    dataset_factory: Callable[..., Dataset],
+    force_regen: bool,
+    models_dir_factory: Callable[..., Path],
+) -> None:
+    """SPFormer reads per-point superpoints and the point-to-voxel `inverse` map, so the two scenes are collated with
+    `cat_keys=[DataKeys.INVERSE]` for the point batch. The snapshot is the last layer's class logits, scores and mask
+    logits.
+    """
+    if not _SPCONV_AVAILABLE:
+        pytest.skip("spconv is not installed")
+
+    models_dir = models_dir_factory("*.safetensors")
+    model_name = "spformer.scannet.jiahao-sun"
+    model, info = create_model(model_name, task="instance-segmentation", pretrained=True, return_info=True)
+    model = model.to(DEVICE).eval()
+
+    dataset = dataset_factory("scannet20_superpoint", transform=info["transform"])
+    data = collate([dataset[0], dataset[1]], cat_keys=[DataKeys.INVERSE])
+    data = {k: v.to(DEVICE) if hasattr(v, "to") else v for k, v in data.items()}
+    with torch.no_grad():
+        output = model(*select_inputs(data, info["input_keys"]))
+
+    snapshot = torch.cat(
+        [output["class_logits"].flatten(), output["scores"].flatten(), output["mask_logits"].flatten()]
+    )
+    _check_output(snapshot, model_name, force_regen, models_dir)
+
+
+@pytest.mark.pretrained
+@pytest.mark.parametrize(
+    "model_name, scale, num_points",
+    [
+        pytest.param("geotransformer.kitti.zheng-qin", 60.0, 6000, id="kitti"),
+        pytest.param("geotransformer.modelnet40.zheng-qin", 1.0, 700, id="modelnet40"),
+    ],
+)
+def test_pretrained_geotransformer_synthetic(
+    model_name: str,
+    scale: float,
+    num_points: int,
+    force_regen: bool,
+    models_dir_factory: Callable[..., Path],
+) -> None:
+    """The KITTI and ModelNet checkpoints run on a seeded synthetic pair at the scale of their training data."""
+    if not _PYG_LIB_AVAILABLE:
+        pytest.skip("pyg-lib is not installed")
+
+    models_dir = models_dir_factory("*.safetensors")
+    model = create_model(model_name, task="registration", pretrained=True).to(DEVICE).eval()
+
+    # Seed after `create_model`: building a pretrained model random-inits its parameters before loading weights. The
+    # pair is a flat patch, like a LiDAR ground sweep or an object surface, so the superpoint count stays moderate.
+    torch.manual_seed(0)
+    ref_pos = torch.rand(num_points, 3) * torch.tensor([scale, scale, scale / 50])
+    ref_pos = ref_pos.to(DEVICE)
+    pos = (ref_pos + torch.tensor([0.1, -0.2, 0.01], device=DEVICE) * scale)[: num_points - num_points // 10]
+    zeros = torch.zeros(ref_pos.size(0), dtype=torch.long, device=DEVICE)
+    with torch.no_grad():
+        out = model(None, pos, zeros[: pos.size(0)], None, ref_pos, zeros)
+        registration = model.decode(out)
+
+    reduced = torch.cat([out["ref_feats_c"].reshape(-1), registration["transform"].reshape(-1)])
+    _check_output(reduced, model_name, force_regen, models_dir)
+
+
+@pytest.mark.pretrained
+@pytest.mark.parametrize(
+    "model_name",
+    [
+        pytest.param("forainet.for-instance.prs-eth", id="forainet"),
+        pytest.param("segment-any-tree.for-instance.nibio", id="segment-any-tree"),
+    ],
+)
+def test_pretrained_forainet(
+    model_name: str,
+    dataset_factory: Callable[..., Dataset],
+    force_regen: bool,
+    models_dir_factory: Callable[..., Path],
+) -> None:
+    """The registered transform keeps one random point per voxel, so the generator is seeded before the plot is read.
+    The snapshot is every tenth voxel's semantic logits, offset and embedding, then the scores of the annotated trees.
+    """
+    if not _SPCONV_AVAILABLE:
+        pytest.skip("spconv is not installed")
+
+    models_dir = models_dir_factory("*.safetensors")
+    model, info = create_model(model_name, task="instance-segmentation", pretrained=True, return_info=True)
+    model = model.to(DEVICE).eval()
+    assert isinstance(model, ForAINetInstanceSegmentation)
+
+    torch.manual_seed(0)
+    dataset = dataset_factory("forinstance", transform=info["transform"])
+    data = collate([dataset[0]], batch_from=DataKeys.POS)
+    data = {k: v.to(DEVICE) if hasattr(v, "to") else v for k, v in data.items()}
+    mask_index, trees = instance_to_mask(data[DataKeys.INSTANCE])
+    with torch.no_grad():
+        output = model(*select_inputs(data, info["input_keys"]))
+        scores = model.score(output["features"], output["pos_grid"], mask_index, len(trees))
+
+    snapshot = torch.cat([output["semantic_logits"], output["offset"], output["embedding"]], dim=1)[::10]
+    _check_output(torch.cat([snapshot.flatten(), scores.flatten()]), model_name, force_regen, models_dir)
 
 
 @pytest.mark.pretrained

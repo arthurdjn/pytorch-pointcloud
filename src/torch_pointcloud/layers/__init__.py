@@ -42,13 +42,16 @@ from .dropouts import (
 )
 from .fps import FPS
 from .geometric_affine import GeometricAffineConv, NormalizeType
+from .geotransformer_blocks import GeometricAttention, GeometricStructureEmbedding, GeometricTransformerLayer
 from .grid_pool import GridPool
 from .grouped_vector_attention import GroupedVectorAttention
 from .kpconv_blocks import KPConv, KPConvBlock, KPResidualBlock, create_kernel_points
 from .linear_blocks import LinearBlock
-from .norms import create_norm
+from .masked_query_decoder_layer import MaskedQueryDecoderLayer
+from .norms import GroupNorm, create_norm
 from .octree_attention import OctreeAttention, OctreeRelativePositionEncoding, OctreeT
 from .octree_blocks import OctreeConvBlock, OctreeDeconvBlock
+from .optimal_transport import LogOptimalTransport
 from .part_segmentation_decoder import PartSegmentationDecoder
 from .pct_blocks import OffsetAttention, PCTNeighborEmbedding
 from .pdnorm import PDNorm
@@ -115,6 +118,7 @@ from .spconv_blocks import (
     SparseModule,
     SparseResidualBlock,
     StridedSparseConv3d,
+    StridedSparseConvTranspose3d,
     SubMConv3dBlock,
     SubMConv3dResidualBlock,
 )
@@ -185,6 +189,9 @@ __all__ = [
     "FPS",
     "GeometricAffineConv",
     "NormalizeType",
+    "GeometricAttention",
+    "GeometricStructureEmbedding",
+    "GeometricTransformerLayer",
     "GridPool",
     "GroupedVectorAttention",
     "KPConv",
@@ -192,12 +199,15 @@ __all__ = [
     "KPResidualBlock",
     "create_kernel_points",
     "LinearBlock",
+    "GroupNorm",
+    "MaskedQueryDecoderLayer",
     "create_norm",
     "OctreeAttention",
     "OctreeRelativePositionEncoding",
     "OctreeT",
     "OctreeConvBlock",
     "OctreeDeconvBlock",
+    "LogOptimalTransport",
     "PartSegmentationDecoder",
     "OffsetAttention",
     "PCTNeighborEmbedding",
@@ -256,6 +266,7 @@ __all__ = [
     "SparseModule",
     "SparseResidualBlock",
     "StridedSparseConv3d",
+    "StridedSparseConvTranspose3d",
     "SubMConv3dBlock",
     "SubMConv3dResidualBlock",
     "DynamicTNet",
