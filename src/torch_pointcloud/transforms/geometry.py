@@ -616,9 +616,8 @@ def rotate_vectors(x: Tensor, rotation: Tensor) -> Tensor:
 class Rotate(DictTransform):
     r"""Rotate vector fields by a fixed angle around an axis-aligned axis, through the origin.
 
-    The deterministic counterpart of `RandomRotate`. Two rotations change the up axis of a frame: after
-    `Rotate(keys="pos", angle=90.0, axis=0)`, which maps $(x, y, z)$ to $(x, -z, y)$, `Rotate(keys="pos",
-    angle=180.0, axis=2)` gives $(-x, z, y)$, a Y-up object standing on Z.
+    The deterministic counterpart of `RandomRotate`, for instance to change the up axis of a frame:
+    `Rotate(keys="pos", angle=90.0, axis=0)` maps $(x, y, z)$ to $(x, -z, y)$, so a Y-up object stands on Z.
 
     Args:
         keys: Keys to rotate. Each must be a $(\ldots, 3)$ or $(N, 3G)$ vector field (see `rotate_vectors`).
