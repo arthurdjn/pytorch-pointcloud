@@ -70,17 +70,17 @@ Licenses of the datasets the checkpoints were trained on.
 
 | dataset                                         | terms                                                     | checkpoints |
 | ----------------------------------------------- | --------------------------------------------------------- | ----------- |
-| S3DIS (Stanford 2D-3D-S)                        | academic research agreement                               | 43          |
-| ScanNet                                         | terms of use, non-commercial research and educational use | 37          |
-| ScanObjectNN                                    | terms of use, research only                               | 24          |
-| ModelNet40                                      | academic research only                                    | 26          |
-| SemanticKITTI                                   | CC BY-NC-SA 4.0                                           | 23          |
-| ShapeNet, ShapeNetPart                          | non-commercial research and educational use               | 14          |
+| S3DIS (Stanford 2D-3D-S)                        | academic research agreement                               | 53          |
+| ScanNet                                         | terms of use, non-commercial research and educational use | 45          |
+| ScanObjectNN                                    | terms of use, research only                               | 35          |
+| ModelNet40                                      | academic research only                                    | 34          |
+| SemanticKITTI                                   | CC BY-NC-SA 4.0                                           | 22          |
+| ShapeNet, ShapeNetPart                          | non-commercial research and educational use               | 30          |
 | nuScenes                                        | CC BY-NC-SA 4.0                                           | 16          |
 | Structured3D                                    | terms of use, non-commercial research and educational use | 7           |
 | ScanNet++, ARKitScenes (joint training)         | non-commercial                                            | 6           |
-| KITTI                                           | CC BY-NC-SA 3.0                                           | 5           |
-| SUN RGB-D                                       | research use                                              | 3           |
+| KITTI                                           | CC BY-NC-SA 3.0                                           | 16          |
+| SUN RGB-D                                       | research use                                              | 7           |
 | DALES                                           | CC BY 3.0, non-commercial                                 | 1           |
 | FRACTAL (IGN LiDAR HD)                          | Licence Ouverte 2.0 (Etalab-2.0)                          | 1           |
 | 3DMatch (PREDATOR release)                      | non-commercial and CC BY-NC-SA 4.0, by source scene       | 3           |
@@ -88,7 +88,7 @@ Licenses of the datasets the checkpoints were trained on.
 | Objaverse (Find3D data engine labels)           | ODC-By 1.0, per-object Creative Commons licenses          | 1           |
 | FOR-instance                                    | CC BY 4.0                                                 | 2           |
 | NIBIO_MLS                                       | AGPL-3.0-or-later                                         | 1           |
-| HM3D, ArkitScenes (self-supervised pretraining) | non-commercial                                            | 6           |
+| HM3D, ArkitScenes (self-supervised pretraining) | non-commercial                                            | 12          |
 
 ## Source code
 
