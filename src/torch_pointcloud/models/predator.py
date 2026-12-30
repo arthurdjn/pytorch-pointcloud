@@ -22,7 +22,7 @@ from torch_pointcloud.utils.types import FeaturesDict, OptTensor, Registration3D
 
 from ._base import RegistrationModel
 from ._registry import WeightsDict, register_model
-from .geotransformer import KPConvEncoder
+from .kpconv import KPConvEncoder
 
 
 class PredatorOutput(TypedDict):
