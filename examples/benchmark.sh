@@ -101,6 +101,10 @@ $RUN examples/pointnet2/part_segmentation_shapenetpart_benchmark.py --root "$ROO
 # Indoor instance segmentation (ScanNet)
 $RUN examples/spformer/instance_segmentation_scannet_benchmark.py --root "$ROOT" --model spformer.scannet.jiahao-sun
 
+# Forest instance segmentation (FOR-instance)
+$RUN examples/forainet/instance_segmentation_forinstance_benchmark.py --root "$ROOT" --model segment-any-tree.for-instance.nibio
+$RUN examples/forainet/instance_segmentation_forinstance_benchmark.py --root "$ROOT" --model forainet.for-instance.prs-eth
+
 # Indoor detection (SUN RGB-D, ScanNet, S3DIS)
 $RUN examples/votenet/detection_sunrgbd_benchmark.py --root "$ROOT" --model votenet.sunrgbd.fair
 $RUN examples/votenet/detection_scannet_benchmark.py --root "$ROOT" --model votenet.scannet.fair
@@ -261,6 +265,11 @@ $RUN examples/volt/segmentation_scannet_benchmark.py --root "$ROOT" --model volt
 $RUN examples/volt/segmentation_scannet_benchmark.py --root "$ROOT" --model volt-s-joint.scannet200.kadir-yilmaz --sw-batch-size 4
 $RUN examples/volt/segmentation_scannet_benchmark.py --root "$ROOT" --model volt-b-joint.scannet20.kadir-yilmaz --sw-batch-size 2
 $RUN examples/volt/segmentation_scannet_benchmark.py --root "$ROOT" --model volt-b-joint.scannet200.kadir-yilmaz --sw-batch-size 2
+
+# Open-vocabulary segmentation (ScanNet, nuScenes, zero-shot)
+$RUN examples/openscene/open_vocabulary_segmentation_scannet_benchmark.py --root "$ROOT" --model openscene-openseg.scannet20.songyou-peng
+$RUN examples/openscene/open_vocabulary_segmentation_scannet_benchmark.py --root "$ROOT" --model openscene-lseg.scannet20.songyou-peng
+$RUN examples/openscene/open_vocabulary_segmentation_nuscenes_benchmark.py --root "$ROOT" --model openscene-openseg.nuscenes.songyou-peng
 
 # Registration (3DMatch, 3DLoMatch)
 $RUN examples/geotransformer/registration_3dmatch_benchmark.py --root "$ROOT" --model geotransformer.3dmatch.zheng-qin --benchmark 3DMatch

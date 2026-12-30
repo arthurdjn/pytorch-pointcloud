@@ -171,7 +171,7 @@ ptv3-base.scannet200.pointcept,point_transformer_v3,semantic-segmentation,scanne
 ptv3-ppt.s3dis-area5.pointcept,point_transformer_v3,semantic-segmentation,s3dis-area5,true,MIT,36.94,mIoU,75.4,74.02,mIoU 74.02 · OA 92.31 · simple/mIoU 72.71 · simple/OA 91.74
 ptv3-ppt.scannet20.labelmaker,point_transformer_v3,semantic-segmentation,scannet20,true,MIT,97.32,mIoU,79.1,79.09,mIoU 79.09 · OA 92.69 · simple/mIoU 77.35 · simple/OA 92.03
 ptv3-ppt.scannet20.pointcept,point_transformer_v3,semantic-segmentation,scannet20,true,MIT,97.32,mIoU,78.5,78.47,mIoU 78.47 · OA 92.43 · simple/mIoU 77.24 · simple/OA 91.91
-ptv3-ppt.scannet200.labelmaker,point_transformer_v3,semantic-segmentation,scannet200,true,MIT,97.33,mIoU,37.5,37.44,mIoU 37.44 · OA 84.71
+ptv3-ppt.scannet200.labelmaker,point_transformer_v3,semantic-segmentation,scannet200,true,MIT,97.33,mIoU,37.5,37.44,mIoU 37.44 · OA 84.71 · simple/mIoU 35.49 · simple/OA 83.75
 ptv3.dales.jayakumar-pujar,point_transformer_v3,semantic-segmentation,dales,true,MIT,103.77,mIoU,69.29,68.65,mIoU 68.65 · OA 96.47
 ptv3.gridnet-hd.heig-vd-geo,point_transformer_v3,semantic-segmentation,gridnet-hd,true,MIT,46.15,mIoU,,71.61,mIoU 71.61 · OA 90.78
 pvcnn-c0p125.s3dis-area5.mit-han-lab,pvcnn,semantic-segmentation,s3dis-area5,true,MIT,0.04,mIoU,48.75,49.25,mIoU 49.25 · OA 83.04 · simple/mIoU 46.36 · simple/OA 80.74
@@ -224,7 +224,12 @@ pvcnn-c0p5.shapenetpart.mit-han-lab,pvcnn,part-segmentation,shapenetpart,true,MI
 pvcnn-dml.shapenetpart.mit-han-lab,pvcnn,part-segmentation,shapenetpart,true,MIT,4.20,mIoU,86.1,86.01,ins_mIoU 86.01 · cls_mIoU 84.44
 pvcnn.shapenetpart.mit-han-lab,pvcnn,part-segmentation,shapenetpart,true,MIT,4.20,mIoU,85.8,85.88,ins_mIoU 85.88 · cls_mIoU 84.14
 recon.shapenetpart.zekun-qi,recon,part-segmentation,shapenetpart,true,MIT,48.54,mIoU,86.41,86.15,ins_mIoU 86.15 · cls_mIoU 84.40
+forainet.for-instance.prs-eth,forainet,instance-segmentation,for-instance,true,BSD-3-Clause,11.35,F1,85.1,82.64,F1 82.64 · precision 85.95 · recall 79.57 · MUCov 77.64 · mIoU 74.52
+segment-any-tree.for-instance.nibio,forainet,instance-segmentation,for-instance,true,MIT,11.35,F1,,78.51,F1 78.51 · precision 75.79 · recall 81.42 · MUCov 78.54 · mIoU 99.44
 spformer.scannet.jiahao-sun,spformer,instance-segmentation,scannet,true,MIT,17.60,mAP,56.3,56.47,mAP 56.47 · mAP@0.5 73.93 · mAP@0.25 82.55
+openscene-lseg.scannet20.songyou-peng,openscene,open-vocabulary-segmentation,scannet20,true,Apache-2.0,15.54,mIoU,52.9,52.97,mIoU 52.97 · mAcc 63.43 · OA 80.90 · simple/mIoU 52.04 · simple/mAcc 62.83 · simple/OA 80.10
+openscene-openseg.nuscenes.songyou-peng,openscene,open-vocabulary-segmentation,nuscenes,true,Apache-2.0,15.56,mIoU,,42.97,mIoU 42.97 · mAcc 56.99 · OA 77.60 · simple/mIoU 41.84 · simple/mAcc 56.05 · simple/OA 77.28
+openscene-openseg.scannet20.songyou-peng,openscene,open-vocabulary-segmentation,scannet20,true,Apache-2.0,15.56,mIoU,46.0,46.11,mIoU 46.11 · mAcc 66.64 · OA 69.76 · simple/mIoU 45.33 · simple/mAcc 66.07 · simple/OA 69.09
 3detr-m.scannet.fair,threedetr,detection,scannet,true,Apache-2.0,7.44,mAP,65.0,65.46,mAP@0.25 65.46 · mAP@0.5 47.26
 3detr-m.sunrgbd.fair,threedetr,detection,sunrgbd,true,Apache-2.0,7.44,mAP,59.1,59.13,mAP@0.25 59.13 · mAP@0.5 32.26
 3detr.scannet.fair,threedetr,detection,scannet,true,Apache-2.0,7.31,mAP,62.1,61.37,mAP@0.25 61.37 · mAP@0.5 38.43

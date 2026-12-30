@@ -2,7 +2,7 @@ import subprocess
 import sys
 from email.message import Message
 from pathlib import Path
-from typing import Any, Dict, Iterator
+from typing import Any, Dict, Iterator, Optional, Tuple
 from unittest.mock import Mock
 from urllib.error import HTTPError
 
@@ -16,6 +16,7 @@ from torch_pointcloud.models import (
     ClassificationModel,
     InstanceSegmentationModel,
     ModelInfoDict,
+    OpenVocabularySegmentationModel,
     SemanticSegmentationModel,
     WeightsDict,
     create_model,
@@ -113,6 +114,40 @@ class DummyInstanceSegmentationModel(InstanceSegmentationModel):
 
     def decode(self, output: Tensor) -> Tensor:
         return output
+
+
+class DummyOpenVocabularySegmentationModel(OpenVocabularySegmentationModel):
+    def __init__(self, in_channels: int = 3, embed_dim: int = 16, num_classes: Optional[int] = None) -> None:
+        super().__init__(in_channels=in_channels, embed_dim=embed_dim, num_classes=num_classes)
+        self.encoder = nn.Linear(in_channels, self.num_features)
+        self.head = self.configure_head()
+
+    @property
+    def num_features(self) -> int:
+        return 8
+
+    def configure_head(self) -> nn.Module:
+        if self.num_classes is None:
+            return nn.Linear(self.num_features, self.embed_dim, bias=False)
+        return nn.Linear(self.num_features, self.num_classes) if self.num_classes > 0 else nn.Identity()
+
+    def reset_classifier(self, num_classes: int) -> None:
+        self.num_classes = num_classes
+        self.head = self.configure_head()
+
+    def forward_features(self, x: Tensor, pos: Tensor, batch: Tensor) -> Tensor:
+        return self.encoder(x)
+
+    def forward_head(self, x: Tensor, pre_logits: bool = False) -> Tensor:
+        if pre_logits:
+            return x
+
+        out = self.head(x)
+        return nn.functional.normalize(out, dim=1) if self.num_classes is None else out
+
+    def forward(self, x: Tensor, pos: Tensor, batch: Tensor) -> Tensor:
+        features = self.forward_features(x, pos, batch)
+        return self.forward_head(features)
 
 
 def _dummy_classification(**kwargs: Any) -> DummyClassificationModel:
@@ -639,6 +674,56 @@ def test_create_model_pretrained_in_channels_override_keeps_fresh_stem(_register
     assert torch.equal(model.encoder.bias, state_dict["encoder.bias"])
     assert isinstance(model.fc, nn.Linear)
     assert torch.equal(model.fc.weight, state_dict["fc.weight"])
+
+
+@pytest.fixture
+def _register_pretrained_open_vocabulary_dummy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Dict[str, Tensor]:
+    monkeypatch.setattr("torch_pointcloud.models._registry.MODELS_DIR", tmp_path)
+    monkeypatch.setitem(_REGISTERED_MODELS, "open-vocabulary-segmentation", {})
+    url = "hf://torch-pointcloud/dummy-pretrained/resolve/main/model.pt"
+    path = cache_path(url)
+    path.parent.mkdir(parents=True)
+    state_dict = DummyOpenVocabularySegmentationModel().state_dict()
+    torch.save(state_dict, path)
+    register_model(
+        "dummy-pretrained.open-vocabulary",
+        task="open-vocabulary-segmentation",
+        hparams=dict(embed_dim=16),
+        weights=WeightsDict(url=url),
+    )(DummyOpenVocabularySegmentationModel)
+    return state_dict
+
+
+@pytest.mark.filterwarnings("error::UserWarning")
+@pytest.mark.parametrize(
+    "kwargs,head_shapes",
+    [
+        pytest.param(dict(embed_dim=32), {"head.weight": (32, 8)}, id="embed_dim"),
+        pytest.param(dict(num_classes=5), {"head.weight": (5, 8), "head.bias": (5,)}, id="num_classes"),
+        pytest.param(dict(num_classes=0), {}, id="headless"),
+    ],
+)
+def test_create_model_pretrained_open_vocabulary_override_rebuilds_the_head_only(
+    _register_pretrained_open_vocabulary_dummy: Dict[str, Tensor],
+    kwargs: Dict[str, Any],
+    head_shapes: Dict[str, Tuple[int, ...]],
+) -> None:
+    model = create_model(
+        "dummy-pretrained.open-vocabulary", task="open-vocabulary-segmentation", pretrained=True, **kwargs
+    )
+    state_dict = model.state_dict()
+    assert {key: tuple(value.shape) for key, value in state_dict.items() if key.startswith("head.")} == head_shapes
+    for key in ("encoder.weight", "encoder.bias"):
+        assert torch.equal(state_dict[key], _register_pretrained_open_vocabulary_dummy[key])
+
+
+@pytest.mark.filterwarnings("error::UserWarning")
+def test_create_model_pretrained_open_vocabulary_keeps_the_projection_by_default(
+    _register_pretrained_open_vocabulary_dummy: Dict[str, Tensor],
+) -> None:
+    model = create_model("dummy-pretrained.open-vocabulary", task="open-vocabulary-segmentation", pretrained=True)
+    assert model.num_classes is None
+    assert torch.equal(model.state_dict()["head.weight"], _register_pretrained_open_vocabulary_dummy["head.weight"])
 
 
 @pytest.mark.filterwarnings("error::UserWarning")
