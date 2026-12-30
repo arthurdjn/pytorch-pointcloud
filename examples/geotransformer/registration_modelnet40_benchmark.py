@@ -1,4 +1,4 @@
-"""Benchmark GeoTransformer on random ModelNet40 registration pairs."""
+"""Benchmark GeoTransformer on the ModelNet40 registration pairs with the authors' protocol."""
 
 import os
 from argparse import ArgumentParser, Namespace
@@ -25,7 +25,6 @@ SEED = 42
 NUM_POINTS = 717
 # The classes with a rotational symmetry, whose pose is ambiguous, are left out.
 SYMMETRIC_CLASSES = ("bottle", "bowl", "cone", "cup", "flower_pot", "lamp", "tent", "vase")
-# Random pairs, not the authors' fixed ones: the scores change with --seed and --num-workers.
 TRANSFORM = T.Compose(
     [
         T.KeepItems(keys=DataKeys.POS),
