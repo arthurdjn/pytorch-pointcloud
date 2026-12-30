@@ -6,6 +6,7 @@ from typing import Any, Callable, Dict, Iterator, List, Set
 
 import build_model_cards
 import pytest
+import torch.nn as nn
 from build_model_cards import (
     ARCHITECTURES,
     CHECKPOINT_PAPERS,
@@ -23,12 +24,16 @@ from build_model_cards import (
     metric_type,
     render,
     sample_keys,
+    usage,
 )
 from hub_common import registered_checkpoints
+from torch import Tensor
 
 from torch_pointcloud.models import create_model
+from torch_pointcloud.models._registry import Task
 from torch_pointcloud.transforms import Compose, DictTransform, Voxelize
 from torch_pointcloud.utils.imports import _LazyImportProxy
+from torch_pointcloud.utils.types import OptTensor
 
 PAPERS = {"dummy-paper": {"title": "A Dummy Paper", "url": "https://example.org/dummy"}}
 BIBTEX = {"dummy2026": "@misc{dummy2026, title={Dummy}}", "dummyset2026": "@misc{dummyset2026, title={DummySet}}"}
@@ -128,10 +133,15 @@ def test_install_names_the_optional_packages(monkeypatch: pytest.MonkeyPatch) ->
     )
     assert install("dummy", "nowhere", {}) == "```bash\npip install torch-pointcloud\n```"
 
+    monkeypatch.setitem(build_model_cards.MODULE_EXTRAS, "conftest", ("spconv", "transformers"))
+    text = install("dummy", "conftest", {})
+    assert "pip install torch-pointcloud transformers\n" in text
+    assert "This checkpoint also needs `spconv`, which needs a build" in text
+
 
 def test_module_extras_name_every_optional_package() -> None:
     missing: Dict[str, Set[str]] = {}
-    for name, (_, entry) in registered_checkpoints().items():
+    for name, (task, entry) in registered_checkpoints().items():
         module = entry["fn"].__module__.rsplit(".", 1)[-1]
         transform = entry["transform"]
         steps = transform.transforms if isinstance(transform, Compose) else [transform] if transform else []
@@ -140,10 +150,26 @@ def test_module_extras_name_every_optional_package() -> None:
         # `voxel_grid` needs `pyg-lib` too, but only one method of `Voxelize` calls it.
         if any(isinstance(step, Voxelize) and step.method == "grid" for step in steps):
             needed.add("pyg-lib")
+        if task == "open-vocabulary-segmentation":  # the card embeds its prompts with it
+            needed.add("transformers")
         if not needed <= set(extras(name, module, entry["hparams"])):
             missing[name] = needed - set(extras(name, module, entry["hparams"]))
 
     assert not missing
+
+
+@pytest.mark.parametrize("task", ["semantic-segmentation", "open-vocabulary-segmentation"])
+def test_usage_imports_exist(task: Task) -> None:
+    class DummyModel(nn.Module):
+        def forward(self, x: OptTensor, pos: Tensor, batch: Tensor) -> Tensor:
+            return pos
+
+    code = usage("dummy", task, "conftest", DummyModel(), None, None)
+    imports = [line for line in code.splitlines() if line.startswith(("import ", "from "))]
+
+    assert len(imports) >= 3
+    for line in imports:
+        exec(line, {})
 
 
 def test_sample_keys_drop_produced_and_feature_keys(dummy_checkpoint: str) -> None:

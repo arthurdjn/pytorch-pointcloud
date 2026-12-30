@@ -58,7 +58,7 @@ MODULE_EXTRAS: Dict[str, Tuple[str, ...]] = {
     "litept": ("spconv",),
     "minkunet": ("spconv", "pyg-lib"),
     "octformer": ("ocnn", "dwconv"),
-    "openscene": ("spconv", "transformers"),
+    "openscene": ("spconv", "pyg-lib", "transformers"),
     "parta2": ("spconv",),
     "pcp_mae": ("pyg-lib",),
     "pct": ("pyg-lib",),
@@ -530,6 +530,8 @@ KEY_ORDER = (
 FORWARD_KEYS: Dict[str, str] = {"voxels": "voxel", "batch_voxel": "batch_pos_voxel", "ref_batch": "batch_ref_pos"}
 # Features are optional inputs read with `data.get`, never sample keys.
 FEATURE_KEYS = ("x", "ref_x")
+# Extras that install from PyPI, whatever the torch and CUDA build.
+PYPI_EXTRAS = {"transformers"}
 CUDA_ONLY_MODULES = {
     "centerpoint",
     "concerto",
@@ -759,8 +761,10 @@ def extras(name: str, module: str, hparams: Dict[str, Any]) -> List[str]:
 
 def install(name: str, module: str, hparams: Dict[str, Any]) -> str:
     """Build the install section: the package, and the optional builds this checkpoint additionally needs."""
-    block = "```bash\npip install torch-pointcloud\n```"
     packages = extras(name, module, hparams)
+    from_pypi = [package for package in packages if package in PYPI_EXTRAS]
+    packages = [package for package in packages if package not in PYPI_EXTRAS]
+    block = f"```bash\npip install {' '.join(['torch-pointcloud', *from_pypi])}\n```"
     if not packages:
         return block
     names = ", ".join(f"`{package}`" for package in packages[:-1])
@@ -854,11 +858,15 @@ def sample_lines(task: Task, model: Any, transform: Optional[Any], dataset: Opti
 def usage(name: str, task: Task, module: str, model: Any, transform: Optional[Any], dataset: Optional[str]) -> str:
     """Build the inference snippet of a card: create the model, build a sample, collate it, run the forward."""
     cuda = module in CUDA_ONLY_MODULES
-    lines = ["```python", "import torch", "import torch_pointcloud as tp"]
-    if task == "open-vocabulary-segmentation":
-        lines.append("from torch_pointcloud.layers import CLIPTextEncoder")
-    lines += [
+    lines = [
+        "```python",
+        "import torch",
+        "import torch_pointcloud as tp",
         "from torch_pointcloud.utils.data import collate",
+    ]
+    if task == "open-vocabulary-segmentation":
+        lines.append("from transformers import AutoTokenizer, CLIPTextModelWithProjection")
+    lines += [
         "",
         "model, info = tp.create_model(",
         f'    "{name}",',
@@ -888,11 +896,13 @@ def usage(name: str, task: Task, module: str, model: Any, transform: Optional[An
             "",
             "# label every point with the nearest prompt of a vocabulary of your choice",
             'weights = info["weights"]',
-            'text_encoder = CLIPTextEncoder(weights["text_model"], revision=weights["text_revision"])'
-            f"{'.cuda()' if cuda else ''}",
+            'text_model, revision = weights["text_model"], weights["text_revision"]',
+            "tokenizer = AutoTokenizer.from_pretrained(text_model, revision=revision)",
+            "text_encoder = CLIPTextModelWithProjection.from_pretrained(text_model, revision=revision)",
             'prompts = [weights["prompt_template"].format(name) for name in ("chair", "table", "wall")]',
             "with torch.no_grad():",
-            "    text = text_encoder(prompts)",
+            '    text = text_encoder(**tokenizer(prompts, padding=True, return_tensors="pt")).text_embeds',
+            f"text = torch.nn.functional.normalize(text, dim=1){'.cuda()' if cuda else ''}",
             "similarity = embeddings @ text.t()  # (N, 3) cosine similarities of unit vectors",
             "labels = similarity.argmax(dim=1)",
         ]

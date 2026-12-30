@@ -30,7 +30,7 @@ No `pipeline_tag`: the Hub has none for point clouds. Pretraining checkpoints ge
 | Metrics | `weights["metrics"]` (`name value`, `:g` formatting); omitted when the checkpoint registers no metrics (the pretraining weights) |
 | Paper | `{{ paper("<key>") }}` in the module header -> `docs/data/papers.json[key]["title"]`, URL from the same entry or `https://arxiv.org/abs/<key>` |
 | Converted from | `weight_source(module, author)`: `FAIR_SOURCES` for `author == "fair"`, `POINTCEPT_SOURCES` for concerto/utonia, `PVCNN_SOURCE`, otherwise `WEIGHT_SOURCES[author]` |
-| Install | `pip install torch-pointcloud`, plus the `MODULE_EXTRAS` packages of the checkpoint or its module and `flash-attn` when `hparams["use_flash_attn"]`, linking `INSTALL_URL` |
+| Install | `pip install torch-pointcloud`, with the `PYPI_EXTRAS` it needs, plus the other `MODULE_EXTRAS` packages of the checkpoint or its module and `flash-attn` when `hparams["use_flash_attn"]`, linking `INSTALL_URL` |
 | Usage | see below |
 | Feature extraction | classification / segmentation: `forward_features(...)` then `reset_classifier(num_classes=0)` + `forward` with the `(B, F)` / `(N, F)` shape comment; detection: `forward_features` only with the channel count; pretraining: no section |
 | Citation | one `bibtex` fence: `ARCHITECTURES[module]["bibkey"]`, then `DATASETS[dataset]["bibkey"]`, then `PACKAGE_BIBTEX` (the `@software` entry with the concept DOI, no version), all entries read from `references/refs.bib` |
