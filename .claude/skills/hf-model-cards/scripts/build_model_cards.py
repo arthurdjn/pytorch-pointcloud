@@ -40,36 +40,62 @@ PAPERS_PATH = ROOT_DIR / "docs" / "data" / "papers.json"
 REFS_PATH = Path(__file__).resolve().parents[1] / "references" / "refs.bib"
 REPO_URL = "https://github.com/arthurdjn/pytorch-pointcloud"
 INSTALL_URL = "https://pytorch-pointcloud.org/latest/installation/"
-# Optional packages a checkpoint cannot run without, beyond a bare `pip install torch-pointcloud`.
+# Optional packages a checkpoint cannot run without, beyond a bare `pip install torch-pointcloud`, keyed by module or,
+# when the checkpoints of a module differ, by checkpoint.
 MODULE_EXTRAS: Dict[str, Tuple[str, ...]] = {
+    "act": ("pyg-lib",),
     "centerpoint": ("spconv",),
     "concerto": ("spconv",),
     "curvenet": ("pyg-lib",),
     "cylinder3d": ("spconv",),
     "dgcnn": ("pyg-lib",),
-    "fcaf3d": ("spconv",),
+    "fcaf3d": ("spconv", "pyg-lib"),
     "forainet": ("spconv",),
+    "geotransformer": ("pyg-lib",),
+    "groupfree3d": ("pyg-lib",),
+    "kpconv": ("pyg-lib",),
     "lion": ("spconv", "mamba-ssm"),
-    "litept": ("spconv",),
-    "minkunet": ("spconv",),
+    "litept": ("spconv", "pyg-lib"),
+    "minkunet": ("spconv", "pyg-lib"),
     "octformer": ("ocnn", "dwconv"),
     "openscene": ("spconv", "transformers"),
+    "parta2": ("spconv",),
+    "pcp_mae": ("pyg-lib",),
     "pct": ("pyg-lib",),
-    "point_mamba": ("mamba-ssm",),
-    "point_transformer_v3": ("spconv",),
+    "point_bert": ("pyg-lib",),
+    "point_m2ae": ("pyg-lib",),
+    "point_mae": ("pyg-lib",),
+    "point_mamba": ("mamba-ssm", "pyg-lib"),
+    "point_transformer": ("pyg-lib",),
+    "point_transformer_v3": ("spconv", "pyg-lib"),
+    "pointconv": ("pyg-lib",),
+    "pointgpt": ("pyg-lib",),
+    "pointmlp": ("pyg-lib",),
+    "pointnet.scanobjectnn-hardest.openpoints": ("pyg-lib",),
+    "pointnet2": ("pyg-lib",),
+    "pointnext": ("pyg-lib",),
+    "pointpillars": ("spconv",),
+    "pointrcnn": ("pyg-lib",),
     "predator": ("pyg-lib",),
+    "pv_rcnn": ("spconv", "pyg-lib"),
+    "pvcnn2": ("pyg-lib",),
+    "randlanet": ("pyg-lib",),
+    "recon": ("pyg-lib",),
     "regionplc": ("spconv", "transformers"),
     "regtr": ("pyg-lib",),
     "second": ("spconv",),
     "softgroup": ("spconv", "pyg-lib"),
     "sonata": ("spconv",),
     "spformer": ("spconv",),
-    "spformer_unet": ("spconv",),
-    "spunet": ("spconv",),
-    "spvcnn": ("torchsparse",),
-    "tr3d": ("spconv",),
+    "spformer_unet": ("spconv", "pyg-lib"),
+    "spunet": ("spconv", "pyg-lib"),
+    "spvcnn": ("torchsparse", "pyg-lib"),
+    "threedetr": ("pyg-lib",),
+    "tr3d": ("spconv", "pyg-lib"),
     "transfusion": ("spconv",),
     "utonia": ("spconv",),
+    "volt": ("pyg-lib",),
+    "votenet": ("pyg-lib",),
     "voxel_rcnn": ("spconv", "pyg-lib"),
     "voxelnext": ("spconv",),
 }
@@ -513,8 +539,10 @@ CUDA_ONLY_MODULES = {
     "litept",
     "minkunet",
     "octformer",
+    "parta2",
     "point_mamba",
     "point_transformer_v3",
+    "pv_rcnn",
     "regionplc",
     "second",
     "softgroup",
@@ -539,6 +567,11 @@ CHECKPOINT_PAPERS: Dict[str, Dict[str, str]] = {
 }
 # Facts a checkpoint's registry entry cannot carry: extra training data, or a protocol the scores do not follow.
 CHECKPOINT_NOTES: Dict[str, str] = {
+    "groupfree3d-l6-o256.sunrgbd.ze-liu": (
+        "Trained and scored with the authors' SUN RGB-D protocol, which sizes each ground-truth box by the "
+        "axis-aligned extent of the oriented box and keeps its heading. These scores do not compare with detectors "
+        "scored against the oriented boxes themselves."
+    ),
     "volt-s-joint.scannet20.kadir-yilmaz": "Trained jointly on ScanNet, ScanNet200, ScanNet++ and ARKitScenes, with one classifier per label set; this checkpoint keeps the ScanNet (20 classes) classifier. ScanNet++ and ARKitScenes come with their own non-commercial terms.",
     "volt-s-joint.scannet200.kadir-yilmaz": "Trained jointly on ScanNet, ScanNet200, ScanNet++ and ARKitScenes, with one classifier per label set; this checkpoint keeps the ScanNet200 classifier. ScanNet++ and ARKitScenes come with their own non-commercial terms.",
     "volt-b-joint.scannet20.kadir-yilmaz": "Trained jointly on ScanNet, ScanNet200, ScanNet++ and ARKitScenes, with one classifier per label set; this checkpoint keeps the ScanNet (20 classes) classifier. ScanNet++ and ARKitScenes come with their own non-commercial terms.",
@@ -715,18 +748,18 @@ def metric_type(metric: str) -> str:
     return "accuracy"
 
 
-def extras(module: str, hparams: Dict[str, Any]) -> List[str]:
+def extras(name: str, module: str, hparams: Dict[str, Any]) -> List[str]:
     """List the optional packages a checkpoint needs, adding `flash-attn` when it is registered with it."""
-    packages = list(MODULE_EXTRAS.get(module, ()))
+    packages = list(MODULE_EXTRAS.get(name, MODULE_EXTRAS.get(module, ())))
     if hparams.get("use_flash_attn"):
         packages.append("flash-attn")
     return packages
 
 
-def install(module: str, hparams: Dict[str, Any]) -> str:
+def install(name: str, module: str, hparams: Dict[str, Any]) -> str:
     """Build the install section: the package, and the optional builds this checkpoint additionally needs."""
     block = "```bash\npip install torch-pointcloud\n```"
-    packages = extras(module, hparams)
+    packages = extras(name, module, hparams)
     if not packages:
         return block
     names = ", ".join(f"`{package}`" for package in packages[:-1])
@@ -999,7 +1032,7 @@ def render(name: str, task: Task, papers: Dict[str, Dict[str, str]], bibtex: Dic
     ]
     if name in CHECKPOINT_NOTES:
         sections.append(CHECKPOINT_NOTES[name])
-    sections += ["## Install", install(module, entry["hparams"])]
+    sections += ["## Install", install(name, module, entry["hparams"])]
     sections += ["## Usage", usage(name, task, module, model, entry["transform"], dataset)]
     extraction = features(task, module, model)
     if extraction:

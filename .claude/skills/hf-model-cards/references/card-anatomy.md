@@ -30,7 +30,7 @@ No `pipeline_tag`: the Hub has none for point clouds. Pretraining checkpoints ge
 | Metrics | `weights["metrics"]` (`name value`, `:g` formatting); omitted when the checkpoint registers no metrics (the pretraining weights) |
 | Paper | `{{ paper("<key>") }}` in the module header -> `docs/data/papers.json[key]["title"]`, URL from the same entry or `https://arxiv.org/abs/<key>` |
 | Converted from | `weight_source(module, author)`: `FAIR_SOURCES` for `author == "fair"`, `POINTCEPT_SOURCES` for concerto/utonia, `PVCNN_SOURCE`, otherwise `WEIGHT_SOURCES[author]` |
-| Install | `pip install torch-pointcloud`, plus the `MODULE_EXTRAS[module]` packages and `flash-attn` when `hparams["use_flash_attn"]`, linking `INSTALL_URL` |
+| Install | `pip install torch-pointcloud`, plus the `MODULE_EXTRAS` packages of the checkpoint or its module and `flash-attn` when `hparams["use_flash_attn"]`, linking `INSTALL_URL` |
 | Usage | see below |
 | Feature extraction | classification / segmentation: `forward_features(...)` then `reset_classifier(num_classes=0)` + `forward` with the `(B, F)` / `(N, F)` shape comment; detection: `forward_features` only with the channel count; pretraining: no section |
 | Citation | one `bibtex` fence: `ARCHITECTURES[module]["bibkey"]`, then `DATASETS[dataset]["bibkey"]`, then `PACKAGE_BIBTEX` (the `@software` entry with the concept DOI, no version), all entries read from `references/refs.bib` |
@@ -67,7 +67,7 @@ changes cards. That is intended: the diff step of the refresh workflow is where 
 | `FAIR_SOURCES`, `POINTCEPT_SOURCES`, `PVCNN_SOURCE` | module | an author tag shared by several upstreams |
 | `DATASETS` | `weights["dataset"]` | a new dataset tag (`title`, Hub `tag`, `bibkey`); every S3DIS area and ScanObjectNN variant is its own key |
 | `BASE_MODELS` | name prefix (before the first `.`) | a new fine-tune family with a registered pretrain |
-| `MODULE_EXTRAS` | module | a family that does not build in a bare `pip install torch-pointcloud` (measured in a clean venv: 96/134 build bare) |
+| `MODULE_EXTRAS` | module, or checkpoint when a module's checkpoints differ | a family whose model or registered transform does not run on a bare `pip install torch-pointcloud`; `test_module_extras_name_every_optional_package` reads the packages from the code and fails when a row misses one |
 | `CUDA_ONLY_MODULES` | module | a family whose kernels have no CPU path |
 | `SAMPLE_VALUES` | sample key | a transform reads a key the table lacks |
 | `FORWARD_KEYS`, `FEATURE_KEYS` | forward parameter | a parameter's sample key is named differently (`voxels` -> `voxel`, `ref_batch` -> `batch_ref_pos`), or is an optional feature read with `data.get` (`x`, `ref_x`) |

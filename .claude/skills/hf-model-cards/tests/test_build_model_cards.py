@@ -1,6 +1,8 @@
+import inspect
 import re
 from pathlib import Path
-from typing import Any, Callable, Dict
+from types import CodeType, FunctionType, ModuleType
+from typing import Any, Callable, Dict, Iterator, List, Set
 
 import build_model_cards
 import pytest
@@ -26,7 +28,10 @@ from hub_common import registered_checkpoints
 
 from torch_pointcloud.models import create_model
 from torch_pointcloud.transforms import Compose, DictTransform
+from torch_pointcloud.utils.imports import _LazyImportProxy
 
+# Where torch-geometric defines the wrappers of the compiled kernels: `fps`, `knn`, `radius`, ... and `voxel_grid`.
+KERNEL_MODULES = ("torch_geometric.nn.pool", "torch_geometric.nn.pool.voxel_grid")
 PAPERS = {"dummy-paper": {"title": "A Dummy Paper", "url": "https://example.org/dummy"}}
 BIBTEX = {"dummy2026": "@misc{dummy2026, title={Dummy}}", "dummyset2026": "@misc{dummyset2026, title={DummySet}}"}
 
@@ -48,6 +53,55 @@ class DummyReadingTransform(DictTransform):
         return dict(data)
 
 
+def code_names(code: CodeType) -> Iterator[str]:
+    """The global and attribute names a function's code uses, its nested functions included."""
+    yield from code.co_names
+    for constant in code.co_consts:
+        if isinstance(constant, CodeType):
+            yield from code_names(constant)
+
+
+def package_functions(value: Any) -> List[FunctionType]:
+    """The functions to read for a function or class: itself, or the methods of the class and its bases."""
+    if not isinstance(value, type):
+        return [value]
+    bases = [base for base in value.__mro__ if base.__module__.startswith("torch_pointcloud.")]
+    members = [member for base in bases for member in vars(base).values()]
+    members = [getattr(member, "fget", None) or getattr(member, "__func__", member) for member in members]
+    return [inspect.unwrap(member) for member in members if callable(member) and hasattr(member, "__globals__")]
+
+
+def optional_packages(*roots: Any) -> Set[str]:
+    """The optional packages used by the code reachable from functions and classes of the package: what
+    `optional_import` stands in for, and `pyg-lib` behind the neighbor and voxel kernels of torch-geometric."""
+    packages: Set[str] = set()
+    seen: Set[int] = set()
+    stack = list(roots)
+    while stack:
+        root = stack.pop()
+        if id(root) in seen:
+            continue
+        seen.add(id(root))
+        for function in package_functions(root):
+            names = set(code_names(function.__code__))
+            values = [function.__globals__[name] for name in names if name in function.__globals__]
+            modules = [value for value in values if isinstance(value, ModuleType)]
+            values += [vars(module)[name] for module in modules for name in names if name in vars(module)]
+            for value in values:
+                if isinstance(value, _LazyImportProxy) or getattr(value, "__name__", "") == "ModuleNotFoundProxy":
+                    match = re.search(r"'(\w+)", repr(value))
+                    assert match is not None
+                    packages.add(match[1].replace("_", "-"))
+                    continue
+                value = inspect.unwrap(value) if hasattr(value, "__wrapped__") else value
+                module = getattr(value, "__module__", None) or ""
+                if module in KERNEL_MODULES:
+                    packages.add("pyg-lib")
+                elif isinstance(value, (type, FunctionType)) and module.startswith("torch_pointcloud."):
+                    stack.append(value)
+    return packages
+
+
 @pytest.mark.parametrize(
     ("metric", "expected"),
     [
@@ -66,13 +120,29 @@ def test_metric_type(metric: str, expected: str) -> None:
 
 def test_install_names_the_optional_packages(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setitem(build_model_cards.MODULE_EXTRAS, "conftest", ("spconv",))
+    monkeypatch.setitem(build_model_cards.MODULE_EXTRAS, "dummy-cls", ("ocnn",))
 
-    assert extras("conftest", {"use_flash_attn": True}) == ["spconv", "flash-attn"]
-    assert install("conftest", {"use_flash_attn": True}).endswith(
+    assert extras("dummy", "conftest", {"use_flash_attn": True}) == ["spconv", "flash-attn"]
+    assert extras("dummy-cls", "conftest", {}) == ["ocnn"]
+    assert install("dummy", "conftest", {"use_flash_attn": True}).endswith(
         "This checkpoint also needs `spconv` and `flash-attn`, which need a build matching your torch and CUDA: "
         f"see the [installation guide]({build_model_cards.INSTALL_URL})."
     )
-    assert install("nowhere", {}) == "```bash\npip install torch-pointcloud\n```"
+    assert install("dummy", "nowhere", {}) == "```bash\npip install torch-pointcloud\n```"
+
+
+def test_module_extras_name_every_optional_package() -> None:
+    missing: Dict[str, Set[str]] = {}
+    for name, (_, entry) in registered_checkpoints().items():
+        module = entry["fn"].__module__.rsplit(".", 1)[-1]
+        transform = entry["transform"]
+        steps = transform.transforms if isinstance(transform, Compose) else [transform] if transform else []
+        # Without `flash-attn` the attention layers run the dense kernel: `extras` names it from the hparams.
+        needed = optional_packages(entry["fn"], *map(type, steps)) - {"flash-attn"}
+        if not needed <= set(extras(name, module, entry["hparams"])):
+            missing[name] = needed - set(extras(name, module, entry["hparams"]))
+
+    assert not missing
 
 
 def test_sample_keys_drop_produced_and_feature_keys(dummy_checkpoint: str) -> None:
