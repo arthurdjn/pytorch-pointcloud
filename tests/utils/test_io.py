@@ -87,6 +87,17 @@ def test_load_obj_parses_vertices_and_triangulates_quads(tmp_path: Path) -> None
     np.testing.assert_array_equal(faces, expected_faces)
 
 
+def test_load_obj_tab_separated_records(tmp_path: Path) -> None:
+    file_path = tmp_path / "mesh.obj"
+    file_path.write_text(OBJ_CONTENT)
+    tab_path = tmp_path / "tabs.obj"
+    tab_path.write_text(OBJ_CONTENT.replace(" ", "\t"))
+    nodes, faces = load_obj(file_path)
+    tab_nodes, tab_faces = load_obj(tab_path)
+    np.testing.assert_array_equal(tab_nodes, nodes)
+    np.testing.assert_array_equal(tab_faces, faces)
+
+
 def test_load_obj_without_faces(tmp_path: Path) -> None:
     file_path = tmp_path / "points.obj"
     file_path.write_text("v 0.0 1.0 2.0\nv 3.0 4.0 5.0\n")

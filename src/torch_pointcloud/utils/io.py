@@ -177,10 +177,11 @@ def load_obj(file_path: PathLike) -> Tuple[np.ndarray, np.ndarray]:
     faces: List[List[int]] = []
     with open(file_path, "r") as f:
         for line in f:
-            if line.startswith("v "):
-                vertices.append(line.split()[1:4])
-            elif line.startswith("f "):
-                corners = [int(token.split("/")[0]) for token in line.split()[1:]]
+            tokens = line.split()
+            if tokens[:1] == ["v"]:
+                vertices.append(tokens[1:4])
+            elif tokens[:1] == ["f"]:
+                corners = [int(token.split("/")[0]) for token in tokens[1:]]
                 corners = [index if index > 0 else len(vertices) + index + 1 for index in corners]
                 for i in range(1, len(corners) - 1):
                     faces.append([corners[0], corners[i], corners[i + 1]])
