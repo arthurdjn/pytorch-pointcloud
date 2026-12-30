@@ -1,5 +1,5 @@
-"""Tensor operations on packed point clouds: neighbor search, voxelization, geometry, boxes, RoIs, superpoints and
-serialization."""
+"""Tensor operations on packed point clouds: neighbor search, voxelization, geometry, boxes, RoIs, superpoints,
+registration and serialization."""
 
 from . import (
     anchors,
@@ -12,6 +12,7 @@ from . import (
     masking,
     math,
     octree,
+    registration,
     roi,
     serialization,
     superpoint,
@@ -29,6 +30,7 @@ __all__ = [
     "masking",
     "math",
     "octree",
+    "registration",
     "roi",
     "serialization",
     "superpoint",

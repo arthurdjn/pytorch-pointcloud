@@ -26,9 +26,10 @@
 ??? faq "Which models run on CPU?"
 
     The point-based families: PointNet, PointNet++, DGCNN, PointNeXt, PointMLP, KPConv, RandLA-Net, PointConv,
-    Point Transformer V1 and V2, the masked point modeling backbones, and Volt with `use_flash_attn=False`. The
+    Point Transformer V1 and V2, the masked point modeling backbones, VoteNet, Group-Free 3D, 3DETR and PointRCNN.
+    OctFormer, PointPillars, the pillar CenterPoint, and Volt with `use_flash_attn=False` run on CPU too. The other
     sparse-voxel and flash-attention families need a CUDA device: Point Transformer V3, Sonata, Concerto, Utonia,
-    LitePT, SpUNet, MinkUNet, SPFormer-UNet, SPFormer, SPVCNN, OctFormer, SphereFormer, Cylinder3D, PointMamba and the
+    LitePT, SpUNet, MinkUNet, SPFormer-UNet, SPFormer, SPVCNN, SphereFormer, Cylinder3D, PointMamba and the other
     voxel-based detectors.
 
 ## Pretrained weights
@@ -104,9 +105,10 @@
 
 ??? faq "How do I run a model on a scene that does not fit in memory?"
 
-    With an [inferer](inferers/overview.md). `SlidingWindowInferer` and `KNNWindowInferer` predict blocks,
-    `VoxelPartitionInferer` one point per voxel per pass, and `PotentialSphereInferer` spheres until every point is
-    covered. Each returns one prediction per input point.
+    With an [inferer](inferers/overview.md). `SlidingWindowSegmentationInferer` and
+    `KNNWindowSegmentationInferer` predict blocks, `VoxelPartitionSegmentationInferer` one point per voxel per pass, and
+    `PotentialSphereSegmentationInferer` spheres until every point is covered. Each returns one prediction per input
+    point.
 
 ## Data
 
@@ -117,14 +119,12 @@
 
 ??? faq "Which value marks unlabeled points?"
 
-    It depends on the checkpoint. The registered transform of a ScanNet or S3DIS model relabels everything outside
-    its class list to $-1$; the SemanticKITTI and nuScenes models and the DGCNN ScanNet model use $255$. Pass the
-    same value as `ignore_index` to the loss and to `confusion_matrix`. See [ignore index](data-format.md#ignore-index).
+    It depends on the checkpoint: $-1$, $255$ or $0$. The [ignore index](data-format.md#ignore-index) table lists them.
 
-??? faq "S3DIS, ScanNet or ScanObjectNN will not download"
+??? faq "`... is released under a terms-of-use agreement`"
 
-    They are released under terms of use. Read them (each class links its `terms_url`), then pass `accept_terms=True`
-    next to `download=True`.
+    Read the terms, then pass `accept_terms=True` next to `download=True`. The
+    [datasets](datasets/overview.md) page names the datasets concerned.
 
 ??? faq "How do I make a run reproducible?"
 

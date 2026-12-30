@@ -1,4 +1,4 @@
-"""Data loading: standard sample keys, packed-batch collation and row offsets, worker seeding, and the data loader."""
+"""Data loading: sample keys, packed-batch collation and its inverse, row offsets, worker seeding, the data loader."""
 
 import functools
 from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional, Sequence, Set
@@ -59,6 +59,14 @@ class DataKeys(StrEnum):
     BOX = "box"
     BATCH_BOX = "batch_box"
     BOX_INDEX = "box_index"
+    REF_X = "ref_x"
+    REF_POS = "ref_pos"
+    REF_NORMAL = "ref_normal"
+    REF_FRAME = "ref_frame"
+    BATCH_REF_POS = "batch_ref_pos"
+    TRANSFORM = "transform"
+    INFORMATION = "information"
+    OVERLAP = "overlap"
     VELOCITY = "velocity"
     NUM_POINTS = "num_points"
     NUM_RADAR_POINTS = "num_radar_points"
@@ -205,6 +213,71 @@ def collate(
     return out
 
 
+def decollate(
+    data: Dict[str, Any],
+    batch_key: str = DataKeys.BATCH,
+    stack_keys: Optional[KeyCollection] = None,
+) -> List[Dict[str, Any]]:
+    r"""Split a batched dict into one sample dict per scene, the inverse of `collate`.
+
+    Sample $b$ gets:
+
+    - the rows of every per-point tensor (as many rows as `data[batch_key]`) whose `batch_key` index is $b$;
+    - the rows of every entry with a `batch_<key>` scene index (the `cat_keys` of `collate`) whose index is $b$;
+    - row $b$ of every `stack_keys` entry, and element $b$ of every list of length $B$.
+
+    The scene indices are dropped, and so is every other entry (e.g. a tensor of another leading size). A scene
+    without points gives a sample with empty per-point tensors.
+
+    Args:
+        data: Batched dict, e.g. from `collate` or `PointCloudDataLoader`.
+        batch_key: Key of the per-point scene index.
+        stack_keys: Keys with a leading scene dimension, as passed to `collate`. Missing keys are skipped. They
+            give the scene count $B$; without them, $B$ is one more than the largest scene index.
+
+    Returns:
+        One sample dict per scene, in scene order.
+
+    Example:
+        ```pycon
+        >>> import torch
+        >>> samples = [
+        ...     {"pos": torch.rand(5, 3), "calib": torch.rand(3, 4), "box": torch.rand(2, 7)},
+        ...     {"pos": torch.rand(3, 3), "calib": torch.rand(3, 4), "box": torch.rand(1, 7)},
+        ... ]
+        >>> batch = collate(samples, stack_keys=["calib"], cat_keys=["box"])
+        >>> scenes = decollate(batch, stack_keys=["calib"])
+        >>> [(scene["pos"].shape[0], scene["box"].shape[0]) for scene in scenes]
+        [(5, 2), (3, 1)]
+        >>> torch.equal(scenes[1]["calib"], samples[1]["calib"])
+        True
+
+        ```
+    """
+    batch = data[batch_key]
+    stacked = [key for key in ensure_tuple(stack_keys) if key in data]
+    indices = {key: data[f"batch_{key}"] for key in data if f"batch_{key}" in data}
+    dropped = {batch_key, *(f"batch_{key}" for key in indices)}
+    counts = [int(index.max()) + 1 for index in (batch, *indices.values()) if len(index) > 0]
+    num_scenes = max([len(data[key]) for key in stacked] + counts, default=0)
+
+    samples: List[Dict[str, Any]] = []
+    for scene in range(num_scenes):
+        sample: Dict[str, Any] = {}
+        for key, value in data.items():
+            if key in dropped:
+                continue
+
+            if key in stacked or (isinstance(value, list) and len(value) == num_scenes):
+                sample[key] = value[scene]
+            elif key in indices:
+                sample[key] = value[indices[key] == scene]
+            elif isinstance(value, Tensor) and value.ndim > 0 and len(value) == len(batch):
+                sample[key] = value[batch == scene]
+        samples.append(sample)
+    return samples
+
+
 def mix_pairs(
     data_list: List[Dict[str, Any]],
     mix: Callable[[Dict[str, Any], Dict[str, Any]], Dict[str, Any]],
@@ -249,8 +322,8 @@ def mix_pairs(
 def select_inputs(data: Dict[str, Any], keys: Sequence[str]) -> List[Any]:
     """Gather the positional inputs of a model's `forward` from a batch dict, in `keys` order.
 
-    A dotted key reads an attribute of a batch value (e.g. `octree.depth`). A missing `x` resolves to `None`, since
-    models accept `x=None` and build their features from the positions; any other missing key raises.
+    A dotted key reads an attribute of a batch value (e.g. `octree.depth`). A missing `x` or `ref_x` resolves to
+    `None`, since models accept `x=None` and build their features from the positions; any other missing key raises.
 
     Args:
         data: Collated batch dict, e.g. from `collate` or `PointCloudDataLoader`.
@@ -261,8 +334,8 @@ def select_inputs(data: Dict[str, Any], keys: Sequence[str]) -> List[Any]:
         The values to unpack into the model's `forward`.
 
     Raises:
-        KeyError: If a key other than `x` is missing from `data`; a missing `batch_<key>` whose `<key>` is in `data`
-            names the `cat_keys` that emits it.
+        KeyError: If a key other than `x` or `ref_x` is missing from `data`; a missing `batch_<key>` whose `<key>` is
+            in `data` names the `cat_keys` that emits it.
 
     Example:
         ```python
@@ -281,7 +354,7 @@ def select_inputs(data: Dict[str, Any], keys: Sequence[str]) -> List[Any]:
     for key in keys:
         value = deep_getattr(data, key, default=_MISSING)
         if value is _MISSING:
-            if key != DataKeys.X:
+            if key not in (DataKeys.X, DataKeys.REF_X):
                 message = f"Input key {key!r} not found in the batch (available keys: {sorted(data)})."
                 source = key.removeprefix("batch_")
                 if source != key and source in data:

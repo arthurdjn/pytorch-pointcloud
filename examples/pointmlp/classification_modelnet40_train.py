@@ -129,7 +129,8 @@ def configure_dataloaders(args: Namespace) -> tuple[DataLoader, DataLoader]:
 
 
 def configure_model(args: Namespace) -> nn.Module:
-    return create_model(args.model, task="classification", pretrained=False).to(args.device)
+    # The released weights normalize over the whole batch, which their authors later fixed to one shape at a time.
+    return create_model(args.model, task="classification", pretrained=False, std_mode="graph").to(args.device)
 
 
 def configure_optimizers(args: Namespace, model: nn.Module) -> tuple[Optimizer, LRScheduler]:

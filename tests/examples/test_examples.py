@@ -14,6 +14,7 @@ import pytest
 import torch
 from torch import Tensor, nn
 
+from torch_pointcloud.datasets import ModelNet40Hdf5
 from torch_pointcloud.utils.data import DataKeys, collate
 from torch_pointcloud.utils.imports import (
     _CUDA_AVAILABLE,
@@ -114,10 +115,22 @@ BENCHMARKS = [
         id="pointnet2/modelnet40",
     ),
     pytest.param(
+        "pointnet2/classification_modelnet40_benchmark.py",
+        ("--model", "pointnet2.modelnet40.openpoints", "--limit", "4"),
+        marks=_CLUSTER,
+        id="pointnet2/modelnet40-openpoints",
+    ),
+    pytest.param(
         "pointnet2/classification_scanobjectnn_benchmark.py",
         ("--model", "pointnet2.scanobjectnn-hardest.openpoints", "--limit", "8"),
         marks=_CLUSTER,
         id="pointnet2/scanobjectnn",
+    ),
+    pytest.param(
+        "pointmlp/classification_modelnet40_benchmark.py",
+        ("--model", "pointmlp-elite.modelnet40.xu-ma", "--limit", "4"),
+        marks=_CLUSTER,
+        id="pointmlp/modelnet40",
     ),
     pytest.param("pvcnn/segmentation_s3dis_benchmark.py", ("--limit", "1"), marks=_CLUSTER, id="pvcnn/s3dis"),
     pytest.param(
@@ -268,6 +281,30 @@ BENCHMARKS = [
         id="cylinder3d/nuscenes",
     ),
     pytest.param("dgcnn/segmentation_scannet_benchmark.py", ("--limit", "1"), marks=_CLUSTER, id="dgcnn/scannet"),
+    pytest.param(
+        "geotransformer/registration_3dmatch_benchmark.py",
+        ("--limit", "2"),
+        marks=_CLUSTER,
+        id="geotransformer/3dmatch",
+    ),
+    pytest.param(
+        "geotransformer/registration_3dmatch_benchmark.py",
+        ("--benchmark", "3DLoMatch", "--limit", "2"),
+        marks=_CLUSTER,
+        id="geotransformer/3dlomatch",
+    ),
+    pytest.param(
+        "geotransformer/registration_modelnet40_benchmark.py",
+        ("--batch-size", "2"),
+        marks=_CLUSTER,
+        id="geotransformer/modelnet40",
+    ),
+    pytest.param(
+        "geotransformer/registration_kitti_benchmark.py",
+        ("--limit", "2"),
+        marks=_CLUSTER,
+        id="geotransformer/kitti",
+    ),
     pytest.param(
         "dgcnn/segmentation_s3dis_benchmark.py",
         ("--model", "dgcnn.s3dis-area5.an-tao", "--limit", "4"),
@@ -657,6 +694,9 @@ TRAININGS = [
         (*_SMOKE_RECIPE, "--batch-size", "2", "--val-batch-size", "2"),
         marks=_CLUSTER,
         id="dgcnn/shapenetpart",
+    ),
+    pytest.param(
+        "geotransformer/registration_3dmatch_train.py", _SMOKE_RECIPE, marks=_CLUSTER, id="geotransformer/3dmatch"
     ),
     pytest.param(
         "pct/classification_modelnet40_train.py",
@@ -1281,7 +1321,6 @@ def test_every_script_has_a_row() -> None:
         "point_transformer_v3/segmentation_scannet200_benchmark.py",
         "point2vec/classification_modelnet40_benchmark.py",
         "pointgpt/classification_modelnet40_benchmark.py",
-        "pointmlp/classification_modelnet40_benchmark.py",
         "pointnext/classification_modelnet40_benchmark.py",
         "sphereformer/segmentation_semantickitti_benchmark.py",
     }
@@ -1640,3 +1679,16 @@ def test_s3dis_benchmark_defaults_to_the_held_out_area_of_the_checkpoint(
     module = _import(script)
     monkeypatch.setattr(sys, "argv", [script, "--model", model])
     assert module.parse_args().areas == expected
+
+
+def test_pointnet2_modelnet40_benchmark_scores_the_openpoints_checkpoint_on_the_first_points_of_the_hdf5_shapes(
+    examples_datasets_dir: Path,
+) -> None:
+    module = _import("pointnet2/classification_modelnet40_benchmark.py")
+    args = Namespace(model="pointnet2.modelnet40.openpoints", root=examples_datasets_dir, limit=None, download=False)
+    dataset = module.configure_dataset(args)
+    shapes = ModelNet40Hdf5(root=examples_datasets_dir, train=False)
+
+    assert isinstance(dataset, ModelNet40Hdf5)
+    assert shapes[0][DataKeys.POS].shape[0] == 2048
+    assert torch.equal(dataset[0][DataKeys.POS], shapes[0][DataKeys.POS][:1024])
