@@ -149,13 +149,15 @@ def serialize(
         batch: Per-point batch index of shape $(N,)$.
         orders: The $L$ space-filling curves to encode along, one code row per order.
         shuffle: Whether to permute `orders` before encoding, so consecutive blocks pick different curves.
-        depth: Depth of the serialization cube. `None` uses `serialization_depth(pos_grid)`.
+        depth: Depth of the serialization cube, which holds the coordinates in $[0, 2^{\text{depth}})$. `None` uses
+            `serialization_depth(pos_grid)`.
 
     Returns:
         The serialization codes, the permutation sorting the points by code, and its inverse.
 
     Raises:
-        ValueError: If `pos_grid` holds a negative coordinate, which would silently wrap around to a valid code.
+        ValueError: If `pos_grid` holds a negative coordinate, or a coordinate outside the cube of the given `depth`,
+            either of which would silently wrap around to a valid code.
 
     Shape:
         - pos_grid: $(N, 3)$
@@ -178,10 +180,16 @@ def serialize(
         perm = torch.randperm(len(orders))
         orders = [orders[i] for i in perm]
 
-    check_non_negative_grid(pos_grid, "pos_grid")
-
     if depth is None:
+        check_non_negative_grid(pos_grid, "pos_grid")
         depth = serialization_depth(pos_grid)
+    elif pos_grid.numel():
+        lowest, highest = torch.stack(pos_grid.aminmax()).tolist()
+        if lowest < 0 or highest >= 1 << depth:
+            raise ValueError(
+                f"`pos_grid` must be non-negative and below 2**{depth} for a serialization depth of {depth}, "
+                f"got coordinates from {lowest} to {highest}."
+            )
 
     serialized_code = torch.stack([serialize_pos(pos_grid, batch, depth=depth, order=order) for order in orders])
     serialized_order = torch.argsort(serialized_code, dim=1)
