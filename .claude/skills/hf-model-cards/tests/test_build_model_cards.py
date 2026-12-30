@@ -18,6 +18,7 @@ from build_model_cards import (
     citation,
     collate_arguments,
     extras,
+    features,
     forward_call,
     frontmatter,
     install,
@@ -171,6 +172,25 @@ def test_usage_imports_exist(task: Task) -> None:
     assert len(imports) >= 3
     for line in imports:
         exec(line, {})
+
+
+@pytest.mark.parametrize("task", ["semantic-segmentation", "open-vocabulary-segmentation"])
+def test_features_drop_the_head(task: Task) -> None:
+    class DummyModel(nn.Module):
+        num_features = 16
+
+        def forward(self, x: OptTensor, pos: Tensor, batch: Tensor) -> Tensor:
+            return pos
+
+        def forward_features(self, x: OptTensor, pos: Tensor, batch: Tensor) -> Tensor:
+            return pos
+
+    code = features(task, "conftest", DummyModel())
+
+    assert code is not None
+    before, after = code.split("model.reset_classifier(num_classes=0)")
+    assert "forward_features" in before and "16" not in before
+    assert 'features = model(data.get("x"), data["pos"], data["batch"])  # (N, 16)' in after
 
 
 def test_prompts_cover_every_open_vocabulary_dataset() -> None:

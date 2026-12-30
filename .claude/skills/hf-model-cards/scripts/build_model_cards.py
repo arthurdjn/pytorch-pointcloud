@@ -932,7 +932,12 @@ def usage(name: str, task: Task, module: str, model: Any, transform: Optional[An
 
 def features(task: Task, module: str, model: Any) -> Optional[str]:
     """Build the feature-extraction snippet, or `None` when the checkpoint has no head to drop."""
-    shape = {"classification": "(B, {})", "semantic-segmentation": "(N, {})", "part-segmentation": "(N, {})"}
+    shape = {
+        "classification": "(B, {})",
+        "semantic-segmentation": "(N, {})",
+        "part-segmentation": "(N, {})",
+        "open-vocabulary-segmentation": "(N, {})",
+    }
     output = "embeddings" if task == "classification" else "features"
     if task == "instance-segmentation" and "superpoint" in forward_parameters(model.forward):
         backbone = forward_call(model, task, "forward_features", "features, superpoint, superpoint_batch")
@@ -943,7 +948,7 @@ def features(task: Task, module: str, model: Any) -> Optional[str]:
         per_point = "inverse" in forward_parameters(model.forward_features)
         comment = f"# (N, {model.num_features}) per point" if per_point else f"# (V, {model.num_features}) per voxel"
         return "\n".join(["```python", "with torch.no_grad():", f"{backbone}  {comment}", "```"])
-    if task in ("detection", "open-vocabulary-segmentation"):
+    if task == "detection":
         backbone = forward_call(model, task, "forward_features", output)
         return "\n".join(["```python", "with torch.no_grad():", f"{backbone}  # {model.num_features} channels", "```"])
     if task not in shape:
