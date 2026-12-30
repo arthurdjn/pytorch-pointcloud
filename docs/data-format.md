@@ -35,8 +35,9 @@ Per-point tensors have one row per point.
 | `superpoint` | $(N,)$  | int64            | Superpoint id within the cloud, from `ScanNet(return_superpoint=True)`       |
 
 Per-sample values have no point axis: `label` (int64 scalar, the class of the cloud), `category` (int64 scalar, the
-object category in part segmentation) and `name` (str). Identifiers are strings: `scene`, `sequence` and `frame` (the
-scan or fragment id within its sequence or scene).
+object category in part segmentation), `name` (str), and, for open-vocabulary parts, `category_name` (str) and
+`part_name` (list of str). Identifiers are strings: `scene`, `sequence` and `frame` (the scan or fragment id within
+its sequence or scene).
 
 Detection samples carry $K$ boxes per scene:
 

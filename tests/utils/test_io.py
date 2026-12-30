@@ -2,7 +2,7 @@ import io
 import os
 import pickle
 from pathlib import Path
-from typing import Any, Tuple
+from typing import Any, Callable, Tuple
 
 import numpy as np
 import pytest
@@ -13,6 +13,7 @@ from torch_pointcloud.utils.io import (
     ArrayUnpickler,
     load_json,
     load_off,
+    load_pcd,
     load_pickle,
     load_ply,
     load_safetensors,
@@ -236,3 +237,123 @@ def test_array_unpickler_refuses_persistent_ids() -> None:
     PersistentPickler(buffer).dump(["external"])
     with pytest.raises(pickle.UnpicklingError, match="persistent ids"):
         ArrayUnpickler(io.BytesIO(buffer.getvalue())).load()
+
+
+def _pcd_header(fields: str, size: str, kind: str, count: str, points: int, data: str) -> bytes:
+    lines = [
+        "# .PCD v0.7 - Point Cloud Data file format",
+        "VERSION 0.7",
+        f"FIELDS {fields}",
+        f"SIZE {size}",
+        f"TYPE {kind}",
+        f"COUNT {count}",
+        f"WIDTH {points}",
+        "HEIGHT 1",
+        "VIEWPOINT 0 0 0 1 0 0 0",
+        f"POINTS {points}",
+        f"DATA {data}",
+    ]
+    return ("\n".join(lines) + "\n").encode("ascii")
+
+
+def test_load_pcd_binary_with_packed_rgb(tmp_path: Path) -> None:
+    xyz = np.random.default_rng(0).standard_normal((5, 3)).astype(np.float32)
+    rgb = np.array([0x0000FF, 0x00FF00, 0xFF0000, 0x102030, 0], dtype=np.uint32)
+    body = np.concatenate([xyz, rgb.view(np.float32)[:, None]], axis=1).astype("<f4").tobytes()
+    path = tmp_path / "cloud.pcd"
+    path.write_bytes(_pcd_header("x y z rgb", "4 4 4 4", "F F F F", "1 1 1 1", 5, "binary") + body)
+    points = load_pcd(path)
+    assert points.dtype.names == ("x", "y", "z", "rgb")
+    assert np.array_equal(np.stack([points["x"], points["y"], points["z"]], axis=1), xyz)
+    packed = points["rgb"].view(np.uint32)
+    assert np.array_equal(packed, rgb)
+    assert np.array_equal((packed >> 16) & 255, [0, 0, 255, 16, 0])
+
+
+def test_load_pcd_ascii_with_mixed_types_and_counts(tmp_path: Path) -> None:
+    header = _pcd_header("x y z label feature", "4 4 4 4 8", "F F F U F", "1 1 1 1 2", 2, "ascii")
+    path = tmp_path / "cloud.pcd"
+    path.write_bytes(header + b"0.5 1.0 -2.0 7 0.25 0.75\n1.5 2.0 3.0 1 -1.0 2.0\n")
+    points = load_pcd(path)
+    assert points["label"].dtype == np.uint32 and points["feature"].dtype == np.float64
+    assert np.array_equal(points["label"], [7, 1])
+    assert np.array_equal(points["feature"], [[0.25, 0.75], [-1.0, 2.0]])
+    assert np.allclose(points["z"], [-2.0, 3.0])
+
+
+def test_load_pcd_ascii_keeps_64_bit_integers(tmp_path: Path) -> None:
+    path = tmp_path / "cloud.pcd"
+    path.write_bytes(_pcd_header("x id", "4 8", "F U", "1 1", 2, "ascii") + b"0.5 9007199254740993\nnan 7\n")
+    points = load_pcd(path)
+    assert points["id"].tolist() == [9007199254740993, 7]
+    assert np.isnan(points["x"][1])
+
+
+@pytest.mark.filterwarnings("error")
+def test_load_pcd_ascii_checks_the_declared_number_of_points(tmp_path: Path) -> None:
+    path = tmp_path / "cloud.pcd"
+    path.write_bytes(_pcd_header("x y", "4 4", "F F", "1 1", 0, "ascii"))
+    assert load_pcd(path).shape == (0,)
+    path.write_bytes(_pcd_header("x y", "4 4", "F F", "1 1", 3, "ascii") + b"0 1\n2 3\n")
+    with pytest.raises(ValueError, match="declares 3 points, the file holds 2"):
+        load_pcd(path)
+
+
+def test_load_pcd_skips_the_padding_fields_of_a_binary_layout(tmp_path: Path) -> None:
+    """PCL names every padding run of a point layout `_`; the fields between them keep their offsets."""
+    layout = np.dtype(
+        [("x", "<f4"), ("y", "<f4"), ("z", "<f4"), ("a", "u1", (4,)), ("intensity", "<f4"), ("b", "u1", (12,))]
+    )
+    rows = np.zeros(3, dtype=layout)
+    rows["x"], rows["z"], rows["intensity"] = [1.0, 2.0, 3.0], [-1.0, -2.0, -3.0], [0.5, 0.25, 0.125]
+    rows["a"], rows["b"] = 255, 7
+    path = tmp_path / "cloud.pcd"
+    path.write_bytes(
+        _pcd_header("x y z _ intensity _", "4 4 4 1 4 1", "F F F U F U", "1 1 1 4 1 12", 3, "binary") + rows.tobytes()
+    )
+    points = load_pcd(path)
+    assert points.dtype.names == ("x", "y", "z", "intensity")
+    assert points.dtype.itemsize == 16
+    assert np.array_equal(points["x"], rows["x"]) and np.array_equal(points["z"], rows["z"])
+    assert np.array_equal(points["intensity"], rows["intensity"])
+
+
+def test_load_pcd_binary_compressed_raises(tmp_path: Path) -> None:
+    path = tmp_path / "cloud.pcd"
+    path.write_bytes(_pcd_header("x y z", "4 4 4", "F F F", "1 1 1", 1, "binary_compressed") + b"\x00" * 12)
+    with pytest.raises(ValueError, match="Unsupported PCD encoding"):
+        load_pcd(path)
+
+
+def test_load_pcd_truncated_raises(tmp_path: Path) -> None:
+    path = tmp_path / "cloud.pcd"
+    path.write_bytes(_pcd_header("x y z", "4 4 4", "F F F", "1 1 1", 4, "binary") + b"\x00" * 12)
+    with pytest.raises(ValueError, match="Truncated PCD file"):
+        load_pcd(path)
+    path.write_bytes(b"VERSION 0.7\nFIELDS x\n")
+    with pytest.raises(ValueError, match="no 'DATA' line"):
+        load_pcd(path)
+
+
+@pytest.mark.parametrize("field", ["rgb", "rgba"])
+@pytest.mark.parametrize(
+    "kind,token",
+    [
+        pytest.param("F", lambda bits: str(int(bits)), id="float-as-integer"),
+        pytest.param("F", lambda bits: repr(float(bits.view(np.float32))), id="float-as-exponent"),
+        pytest.param("F", lambda bits: f"{bits.view(np.float32):.60f}", id="float-as-decimal"),
+        pytest.param("U", lambda bits: str(int(bits)), id="unsigned"),
+    ],
+)
+def test_load_pcd_ascii_with_packed_rgb(
+    tmp_path: Path, field: str, kind: str, token: Callable[[np.uint32], str]
+) -> None:
+    """Every spelling of a packed color gives its bits; an opaque one is a large negative float."""
+    rgb = np.array([0xFF0000, 0x00FF00, 0x0000FF, 0x102030, 0xFF102030, 0], dtype=np.uint32)
+    rows = "".join(f"0.0 0.5 -1.0 {token(bits)}\n" for bits in rgb)
+    path = tmp_path / "cloud.pcd"
+    header = _pcd_header(f"x y z {field}", "4 4 4 4", f"F F F {kind}", "1 1 1 1", len(rgb), "ascii")
+    path.write_bytes(header + rows.encode())
+    points = load_pcd(path)
+    assert points[field].dtype == (np.float32 if kind == "F" else np.uint32)
+    assert np.array_equal(points[field].view(np.uint32), rgb)
