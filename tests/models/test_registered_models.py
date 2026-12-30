@@ -345,6 +345,9 @@ DETECTION_MODELS = [
     "voxel-rcnn.kitti-car.openpcdet",
     "voxelnext.nuscenes.openpcdet",
 ]
+INSTANCE_SEGMENTATION_MODELS = [
+    "spformer.scannet.jiahao-sun",
+]
 REGISTRATION_MODELS = [
     "geotransformer.3dmatch.zheng-qin",
     "geotransformer.kitti.zheng-qin",
@@ -533,6 +536,7 @@ def _check_architecture_or_regen(
         ("classification", CLASSIFICATION_MODELS),
         ("semantic-segmentation", SEMANTIC_SEGMENTATION_MODELS),
         ("part-segmentation", PART_SEGMENTATION_MODELS),
+        ("instance-segmentation", INSTANCE_SEGMENTATION_MODELS),
         ("open-vocabulary-segmentation", OPEN_VOCABULARY_SEGMENTATION_MODELS),
         ("detection", DETECTION_MODELS),
         ("registration", REGISTRATION_MODELS),
@@ -677,6 +681,30 @@ def test_part_segmentation_architecture(model_name: str, force_regen: bool, mode
     )
 
 
+@pytest.mark.parametrize("model_name", INSTANCE_SEGMENTATION_MODELS)
+def test_instance_segmentation_architecture(model_name: str, force_regen: bool, models_dir_factory: Any) -> None:
+    """Test that the state-dict structure of all registered instance segmentation models is unchanged.
+
+    To regenerate the expected architecture as JSON files, run
+
+    ```bash
+    uv run --no-sync pytest tests/models/test_registered_models.py -k test_instance_segmentation_architecture --force-regen
+    ```
+    """
+    _skip_if_model_deps_missing(model_name)
+    models_dir = models_dir_factory("*.json")
+
+    model = create_model(model_name, task="instance-segmentation")
+    assert isinstance(model.num_features, int)
+    _check_architecture_or_regen(
+        model,
+        model_name,
+        task="instance-segmentation",
+        models_dir=models_dir,
+        force_regen=force_regen,
+    )
+
+
 @pytest.mark.parametrize("model_name", OPEN_VOCABULARY_SEGMENTATION_MODELS)
 def test_open_vocabulary_segmentation_architecture(model_name: str, force_regen: bool, models_dir_factory: Any) -> None:
     """Test that the architecture of all registered open-vocabulary segmentation models is correct.
@@ -800,8 +828,9 @@ def _make_voxel_inputs(lengths: torch.Tensor, grid_size: int = 16) -> Dict[str, 
     """Synthetic sparse-voxel inputs for spconv / superpoint models.
 
     `pos_grid` holds unique integer voxel coords per scene (no duplicates, so submanifold
-    convs are well defined); each point is its own voxel (`inverse`) and superpoint, re-based
-    per scene so ids are globally disjoint. Point-based models ignore these keys.
+    convs are well defined); each point is its own voxel (`inverse`, per scene, with its scene index
+    `batch_inverse`) and superpoint, re-based per scene so ids are globally disjoint. Point-based models
+    ignore these keys.
     """
     gen = torch.Generator().manual_seed(42)
     grid_parts: List[torch.Tensor] = []
@@ -815,7 +844,8 @@ def _make_voxel_inputs(lengths: torch.Tensor, grid_size: int = 16) -> Dict[str, 
     return {
         "pos_grid": torch.cat(grid_parts).long(),
         "superpoint": torch.cat(superpoint_parts).long(),
-        "inverse": torch.arange(int(lengths.sum())),
+        "inverse": torch.cat([torch.arange(length) for length in lengths.tolist()]),
+        "batch_inverse": torch.repeat_interleave(torch.arange(len(lengths)), lengths),
     }
 
 
@@ -1432,6 +1462,37 @@ def test_registered_transform_runs_without_labels(model_name: str) -> None:
 
     assert "segment" not in out
     assert out["x"].shape == (out["pos_grid"].size(0), 9)
+
+
+@pytest.mark.skipif(not _SPCONV_AVAILABLE, reason="spconv is not installed")
+@pytest.mark.parametrize(
+    "model_name",
+    [
+        pytest.param("centerpoint-pillar02.nuscenes.mmdet3d", id="centerpoint-pillar02"),
+        pytest.param("pointpillars-multihead.nuscenes.openpcdet", id="pointpillars-multihead"),
+        pytest.param("second-multihead.nuscenes.openpcdet", id="second-multihead"),
+    ],
+)
+def test_registered_transform_fills_a_voxel_from_several_sweeps(model_name: str) -> None:
+    """A voxel over its point cap keeps a random draw of its points: the first ones all belong to the keyframe."""
+    transform = model_info(model_name, task="detection")["transform"]
+    assert transform is not None
+    torch.manual_seed(0)
+    num_sweeps, points_per_sweep = 10, 40
+    time_lag = 0.05 * torch.arange(num_sweeps).repeat_interleave(points_per_sweep).float()
+    data = {
+        "pos": 0.02 + 0.05 * torch.rand(num_sweeps * points_per_sweep, 3),
+        "intensity": torch.rand(num_sweeps * points_per_sweep, 1),
+        "timestamp": time_lag.unsqueeze(1),
+        "segment": torch.arange(num_sweeps * points_per_sweep),
+    }
+
+    out = transform(data)
+
+    assert out["voxel"].shape[0] == 1
+    assert out["voxel"][0, :, 4].unique().numel() > 1
+    assert torch.equal(out["pos"], data["pos"][out["segment"]])
+    assert torch.equal(out["index"], out["segment"])
 
 
 @pytest.mark.parametrize(

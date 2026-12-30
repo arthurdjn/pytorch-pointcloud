@@ -109,10 +109,6 @@ def configure_datasets(args: Namespace) -> tuple[Dataset, Dataset]:
         train_dataset = Subset(
             train_dataset, range(min(args.limit_train_batches * args.batch_size, len(train_dataset)))
         )
-    # The standard deviation is taken over the batch and the test file is sorted by class: a fixed shuffle scores
-    # the same mixed batches at every validation.
-    order = torch.randperm(len(val_dataset), generator=torch.Generator().manual_seed(args.seed))
-    val_dataset = Subset(val_dataset, order.tolist())
     if args.limit_val_batches is not None:
         val_dataset = Subset(val_dataset, range(min(args.limit_val_batches * args.batch_size, len(val_dataset))))
 
@@ -137,7 +133,8 @@ def configure_dataloaders(args: Namespace) -> tuple[DataLoader, DataLoader]:
 
 
 def configure_model(args: Namespace) -> nn.Module:
-    return create_model(args.model, task="classification", pretrained=False).to(args.device)
+    # The released weights normalize over the whole batch, which their authors later fixed to one shape at a time.
+    return create_model(args.model, task="classification", pretrained=False, std_mode="graph").to(args.device)
 
 
 def configure_optimizers(args: Namespace, model: nn.Module) -> tuple[Optimizer, LRScheduler]:

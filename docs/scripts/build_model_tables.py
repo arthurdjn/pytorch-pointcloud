@@ -40,10 +40,11 @@ TASK_ORDER: Dict[Task, int] = {
     "classification": 0,
     "semantic-segmentation": 1,
     "part-segmentation": 2,
-    "open-vocabulary-segmentation": 3,
-    "detection": 4,
-    "registration": 5,
-    "pretraining": 6,
+    "instance-segmentation": 3,
+    "open-vocabulary-segmentation": 4,
+    "detection": 5,
+    "registration": 6,
+    "pretraining": 7,
 }
 
 
@@ -51,6 +52,7 @@ DEFAULT_METRIC: Dict[Task, str] = {
     "classification": "OA",
     "semantic-segmentation": "mIoU",
     "part-segmentation": "mIoU",
+    "instance-segmentation": "mAP",
     "open-vocabulary-segmentation": "mIoU",
     "detection": "mAP",
     "registration": "RR",
