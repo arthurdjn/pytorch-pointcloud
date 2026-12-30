@@ -21,9 +21,10 @@ class Inferer(Generic[OutputT], metaclass=ABCMeta):
 
     How partial outputs merge depends on the task, so an inferer is named after
     the task it serves: a `*SegmentationInferer` merges per-point scores of shape
-    $(N, C_\text{out})$ (`Inferer[Tensor]`), a `*DetectionInferer` merges sets of
-    boxes (`Inferer[Detection3D]`). `SimpleInferer` merges nothing and serves every
-    task.
+    $(N, C_\text{out})$ (`Inferer[Tensor]`), an `*InstanceSegmentationInferer` merges
+    sets of instances (`Inferer[InstanceSegmentation3D]`), a `*DetectionInferer` merges
+    sets of boxes (`Inferer[Detection3D]`). `SimpleInferer` merges nothing and serves
+    every task.
 
     Subclasses implement `forward`; `__call__` delegates to it, mirroring
     `torch.nn.Module`. To use an inferer, call the instance directly:
