@@ -126,14 +126,15 @@ def test_openscene_num_classes_returns_plain_logits(
 def test_openscene_headless_forward_returns_the_pre_logits(
     model: OpenSceneOpenVocabularySegmentation, data: Dict[str, Tensor]
 ) -> None:
-    model.eval()
     sparse_x, skips = model.forward_features(data["x"], data["pos_grid"], data["batch"], return_intermediates=True)
-    pre_logits = model.forward_head(model.forward_decoder(sparse_x, skips), pre_logits=True)
+    sparse_x = model.forward_decoder(sparse_x, skips)
+    pre_logits = model.forward_head(sparse_x, pre_logits=True)
     model.reset_classifier(0)
-    features = model(data["x"], data["pos_grid"], data["batch"])
     assert isinstance(model.head, nn.Identity)
+    # One decoder output for both: two multithreaded CPU forwards of spconv differ.
+    assert torch.equal(model.forward_head(sparse_x), pre_logits)
+    features = model(data["x"], data["pos_grid"], data["batch"])
     assert features.shape == (data["pos_grid"].shape[0], model.num_features)
-    assert torch.equal(features, pre_logits)
 
 
 @_REQUIRES_SPCONV
