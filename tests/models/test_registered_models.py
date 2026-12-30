@@ -1293,3 +1293,4 @@ def test_registered_transform_fills_a_voxel_from_several_sweeps(model_name: str)
     assert out["voxel"].shape[0] == 1
     assert out["voxel"][0, :, 4].unique().numel() > 1
     assert torch.equal(out["pos"], data["pos"][out["segment"]])
+    assert torch.equal(out["index"], out["segment"])

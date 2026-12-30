@@ -823,6 +823,7 @@ def pointpillars_mmdet3d_kitti_car(**hparams: Any) -> PointPillarsDetection:
             # Random order: a voxel over its point cap keeps points of any sweep, not only of the most recent ones.
             T.ShufflePoint(
                 keys=[DataKeys.POS, DataKeys.INTENSITY, DataKeys.TIMESTAMP, DataKeys.SEGMENT],
+                dst_index_key=DataKeys.INDEX,
                 allow_missing_keys=True,
             ),
             T.Cat(keys=[DataKeys.INTENSITY, DataKeys.TIMESTAMP], dst_key=DataKeys.X, dim=1),

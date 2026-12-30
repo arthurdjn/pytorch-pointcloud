@@ -456,9 +456,11 @@ def centerpoint_voxel0075_mmdet3d_nuscenes(**hparams: Any) -> CenterPointDetecti
     ),
     transform=T.Compose(
         [
-            # Random order: a voxel over its point cap keeps points of any sweep, not only of the most recent ones.
+            # Random order: a voxel over its point cap keeps points of any sweep, not only of the most recent ones. The
+            # reference shuffles for training only: its test order puts the keyframe first.
             T.ShufflePoint(
                 keys=[DataKeys.POS, DataKeys.INTENSITY, DataKeys.TIMESTAMP, DataKeys.SEGMENT],
+                dst_index_key=DataKeys.INDEX,
                 allow_missing_keys=True,
             ),
             T.Cat(keys=[DataKeys.INTENSITY, DataKeys.TIMESTAMP], dst_key=DataKeys.X, dim=1),
