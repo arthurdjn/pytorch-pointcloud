@@ -54,6 +54,8 @@ DISPLAY_TITLES = {
     "spformer": "SPFormer",
     "spformer_unet": "SPFormer-UNet",
     "openscene": "OpenScene",
+    "find3d": "Find3D",
+    "regionplc": "RegionPLC",
     "sphereformer": "SphereFormer",
     "oneformer3d": "OneFormer3D",
     "forainet": "ForAINet",
