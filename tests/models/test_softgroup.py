@@ -72,6 +72,19 @@ def test_proposal_grid_fits_every_proposal_in_the_grid() -> None:
     assert grid[50:].max() <= 5
 
 
+def test_proposal_grid_does_not_depend_on_the_unit_of_the_positions() -> None:
+    """A 30 m object fills the same cells in meters and, with `scale` in cells per centimeter, in centimeters."""
+    torch.manual_seed(0)
+    pos = torch.rand(500, 3, dtype=torch.float64) * 30
+    proposal = torch.zeros(500, dtype=torch.long)
+
+    meters = proposal_grid(pos, proposal, 1, size=20, scale=50.0)
+    centimeters = proposal_grid(pos * 100, proposal, 1, size=20, scale=0.5)
+
+    assert meters.max() == 19
+    assert torch.equal(meters, centimeters)
+
+
 def test_proposal_grid_stays_in_the_grid_far_from_the_origin() -> None:
     """At 10,000 units from the origin the far corner rounds onto cell `size`."""
     pos = torch.tensor([[0.0, 0.0, 0.0], [0.45, 0.45, 0.45]]) + 10_000

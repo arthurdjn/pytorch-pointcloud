@@ -53,8 +53,8 @@ def proposal_grid(pos: Tensor, proposal: Tensor, num_proposals: int, size: int, 
     r"""Integer coordinates of the points of every proposal in a grid of `size` cells per side, fitted to the proposal.
 
     A proposal is scaled to fill the grid along its longest side, at most by `scale`, and shifted to start at the
-    origin, so every coordinate lies in $[0, \text{size})$. The scale is lowered by a margin of 0.01 cells per unit,
-    made for positions in meters.
+    origin, so every coordinate lies in $[0, \text{size})$. The scale filling the grid is lowered by a margin of
+    $2 \cdot 10^{-4}$ times `scale`, so the grid does not depend on the unit of the positions.
 
     Args:
         pos: Position of every (proposal, point) pair, shape $(P, 3)$.
@@ -83,7 +83,7 @@ def proposal_grid(pos: Tensor, proposal: Tensor, num_proposals: int, size: int, 
     """
     lo = scatter(pos, proposal, dim=0, dim_size=num_proposals, reduce="min")
     hi = scatter(pos, proposal, dim=0, dim_size=num_proposals, reduce="max")
-    proposal_scale = (1 / ((hi - lo) / size).max(dim=1).values - 0.01).clamp(max=scale)
+    proposal_scale = (1 / ((hi - lo) / size).max(dim=1).values - 2e-4 * scale).clamp(max=scale)
     grid = pos * proposal_scale[proposal, None] - (lo * proposal_scale[:, None])[proposal]
     # Positions far from the origin round past the margin.
     return grid.long().clamp(0, size - 1)
