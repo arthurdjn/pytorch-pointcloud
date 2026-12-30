@@ -78,6 +78,7 @@ MODULE_EXTRAS: Dict[str, Tuple[str, ...]] = {
     "pointrcnn": ("pyg-lib",),
     "predator": ("pyg-lib",),
     "ptv3-base.s3dis-area5.pointcept": ("spconv", "pyg-lib"),
+    "ptv3-ppt.s3dis-area5.pointcept": ("spconv", "pyg-lib"),
     "pv_rcnn": ("spconv", "pyg-lib"),
     "pvcnn2": ("pyg-lib",),
     "randlanet": ("pyg-lib",),
@@ -593,24 +594,30 @@ CHECKPOINT_NOTES: Dict[str, str] = {
         "single pass and 70.30 with their 10-view test-time augmentation."
     ),
     "ptv3-ppt.scannet20.pointcept": (
-        "Trained jointly on ScanNet and Structured3D with [Point Prompt Training](https://arxiv.org/abs/2308.09718): "
-        "every normalization layer keeps one set of statistics per dataset, and the head scores each dataset's "
-        "classes against the CLIP ViT-B/16 text embeddings of their names. This checkpoint predicts the 20 ScanNet "
-        'classes by default; `condition="Structured3D"` in the forward call selects the 25 Structured3D classes.'
+        "Trained jointly on ScanNet and Structured3D with "
+        "[Point Prompt Training](https://arxiv.org/abs/2308.09718): one set of normalization layers per dataset, "
+        "and a head that scored the classes against the CLIP ViT-B/16 text embeddings of their names. This checkpoint "
+        "keeps the ScanNet normalization layers and loads the head as one linear layer over the 20 ScanNet classes: it "
+        "predicts the same classes, with less sharp probabilities."
     ),
     "ptv3-ppt.s3dis-area5.pointcept": (
         "Trained jointly on ScanNet, S3DIS (Area 5 held out) and Structured3D with "
-        "[Point Prompt Training](https://arxiv.org/abs/2308.09718): every normalization layer keeps one set of "
-        "statistics per dataset, and the head scores each dataset's classes against the CLIP ViT-B/16 text "
-        "embeddings of their names. This checkpoint predicts the 13 S3DIS classes by default; "
-        '`condition="ScanNet"` or `condition="Structured3D"` in the forward call selects another label set.'
+        "[Point Prompt Training](https://arxiv.org/abs/2308.09718): one set of normalization layers per dataset, "
+        "and a head that scored the classes against the CLIP ViT-B/16 text embeddings of their names. This checkpoint "
+        "keeps the S3DIS normalization layers and loads the head as one linear layer over the 13 S3DIS classes: it "
+        "predicts the same classes, with less sharp probabilities."
     ),
     "ptv3-ppt.scannet20.labelmaker": (
         "Trained jointly on ScanNet, ScanNet200, ScanNet++, Structured3D and ARKit LabelMaker (ARKitScenes with "
-        "automatic labels) with [Point Prompt Training](https://arxiv.org/abs/2308.09718): one set of normalization "
-        "statistics and one linear classifier per label set. This checkpoint predicts the 20 ScanNet classes by "
-        'default; `condition=` in the forward call selects another label set (`"ScanNet200"`, `"ScanNet++"`, '
-        '`"Structured3D"`, `"ALC"`). ScanNet++ and ARKitScenes come with their own non-commercial terms.'
+        "automatic labels) with [Point Prompt Training](https://arxiv.org/abs/2308.09718): one set of "
+        "normalization layers and one classifier per label set. This checkpoint keeps those of "
+        "ScanNet (20 classes). ScanNet++ and ARKitScenes come with their own non-commercial terms."
+    ),
+    "ptv3-ppt.scannet200.labelmaker": (
+        "Trained jointly on ScanNet, ScanNet200, ScanNet++, Structured3D and ARKit LabelMaker (ARKitScenes with "
+        "automatic labels) with [Point Prompt Training](https://arxiv.org/abs/2308.09718): one set of "
+        "normalization layers and one classifier per label set. This checkpoint keeps those of "
+        "ScanNet200. ScanNet++ and ARKitScenes come with their own non-commercial terms."
     ),
 }
 # Side, in the dataset's units, of the flat synthetic patch a registration card pairs: a Gaussian cloud is far
