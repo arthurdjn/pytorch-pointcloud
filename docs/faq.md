@@ -29,8 +29,8 @@
     Point Transformer V1 and V2, the masked point modeling backbones, VoteNet, Group-Free 3D, 3DETR and PointRCNN.
     OctFormer, PointPillars, the pillar CenterPoint, and Volt with `use_flash_attn=False` run on CPU too. The other
     sparse-voxel and flash-attention families need a CUDA device: Point Transformer V3, Sonata, Concerto, Utonia,
-    LitePT, SpUNet, MinkUNet, SPFormer-UNet, SPVCNN, SphereFormer, Cylinder3D, PointMamba and the other voxel-based
-    detectors.
+    LitePT, SpUNet, MinkUNet, SPFormer-UNet, SPFormer, SPVCNN, SphereFormer, Cylinder3D, PointMamba and the other
+    voxel-based detectors.
 
 ## Pretrained weights
 
