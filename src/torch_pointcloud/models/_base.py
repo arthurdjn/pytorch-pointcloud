@@ -417,21 +417,9 @@ class InstanceSegmentationModel(nn.Module, metaclass=ABCMeta):
     def forward(self, *args: Any, **kwargs: Any) -> Any:
         r"""Run the model and return its raw prediction output.
 
-        Canonical signature of point models: `forward(x, pos, batch, superpoint)` with features `x` $(N, C)$,
-        positions `pos` $(N, 3)$, batch index `batch` $(N,)$ and, for superpoint models, the superpoint id of every
-        point within its scene `superpoint` $(N,)$.
-
-        Canonical signature of voxel models: `forward(x, pos_grid, batch, superpoint, inverse, batch_inverse)` with
-        voxel features `x` $(V, C)$, integer voxel coordinates `pos_grid` $(V, 3)$ and voxel batch index `batch`
-        $(V,)$, then per point $(N,)$ the superpoint id `superpoint` and the voxel row `inverse`, both within the
-        point's scene, and the point batch index `batch_inverse` (what `collate` emits for
-        `cat_keys=[DataKeys.INVERSE]`).
-
-        Canonical signature of voxel models fed no point map: `forward(x, pos, pos_grid, batch)` with voxel features
-        `x` $(V, C)$, voxel positions `pos` $(V, 3)$, integer voxel coordinates `pos_grid` $(V, 3)$ and voxel batch
-        index `batch` $(V,)$.
-
-        All return the prediction dict consumed by the training criterion and by `decode`.
+        The inputs depend on the model: the `input_keys` of a registered checkpoint name them in call order, and
+        `select_inputs(data, input_keys)` reads them from a batch. Every model returns the prediction dict consumed by
+        the training criterion and by `decode`.
         """
 
     @abstractmethod
