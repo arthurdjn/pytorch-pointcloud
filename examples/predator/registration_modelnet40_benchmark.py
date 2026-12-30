@@ -1,4 +1,4 @@
-"""Benchmark Predator on the ModelNet40 registration pairs with the authors' protocol."""
+"""Benchmark Predator on random ModelNet40 registration pairs."""
 
 import os
 from argparse import ArgumentParser, Namespace
@@ -23,7 +23,7 @@ DEVICE = "cuda" if CUDA_AVAILABLE else "cpu"
 NUM_WORKERS = CPU_COUNT // 2 if CPU_COUNT is not None else 0
 SEED = 42
 NUM_POINTS = 717
-# Fraction of every shape each view keeps: ModelNet crops 70 %, ModelLoNet 50 %.
+# Fraction of each shape a view keeps. The authors cut ModelLoNet through the centroid instead of keeping exactly half.
 KEEP_RATIOS = {"ModelNet": 0.7, "ModelLoNet": 0.5}
 
 
@@ -57,6 +57,7 @@ def parse_args() -> Namespace:
     return parser.parse_args()
 
 
+# Random pairs, not the authors' fixed ones: the scores change with --seed and --num-workers.
 def configure_dataset(args: Namespace) -> Dataset:
     dataset: Dataset
     transform = T.Compose(
