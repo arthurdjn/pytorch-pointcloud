@@ -5,7 +5,7 @@ import torch
 from torch import Tensor, nn
 from torch_geometric.nn import MLP
 
-from torch_pointcloud.models import model_info
+from torch_pointcloud.models import create_model, model_info
 from torch_pointcloud.models.regionplc import RegionPLCOpenVocabularySegmentation
 from torch_pointcloud.utils.data import DataKeys
 from torch_pointcloud.utils.imports import _PYG_LIB_AVAILABLE, _SPCONV_AVAILABLE
@@ -31,49 +31,43 @@ def data() -> Dict[str, Tensor]:
     return dict(x=torch.randn(int(lengths.sum()), 6), pos_grid=pos_grid, batch=batch)
 
 
-def _model(head_plain_last: bool) -> RegionPLCOpenVocabularySegmentation:
+def _model() -> RegionPLCOpenVocabularySegmentation:
     return RegionPLCOpenVocabularySegmentation(
         in_channels=6,
         embed_dim=32,
         channels=(8, 16, 24, 32),
         depths=2,
         head_channels=(16,),
-        head_plain_last=head_plain_last,
         spatial_padding=64,
     )
 
 
 @_REQUIRES_SPCONV
-@pytest.mark.parametrize("head_plain_last", [pytest.param(True, id="plain"), pytest.param(False, id="norm-act")])
-def test_regionplc_head_is_an_mlp_adapter(head_plain_last: bool) -> None:
-    model = _model(head_plain_last)
+def test_regionplc_head_is_an_mlp_adapter() -> None:
+    model = _model()
     assert isinstance(model.head, MLP)
     assert model.head.channel_list == [model.num_features, 16, model.embed_dim]
     assert model.num_features == model.channels[0] == 8
-    # The released caption checkpoints end the adapter with a normalization and an activation.
-    assert any(key.startswith("head.norms.1.") for key in model.state_dict()) is not head_plain_last
+    assert not any(key.startswith("head.norms.1.") for key in model.state_dict())
 
 
 @_REQUIRES_SPCONV
-@pytest.mark.parametrize("head_plain_last", [pytest.param(True, id="plain"), pytest.param(False, id="norm-act")])
 def test_regionplc_forward_returns_unit_embeddings(
-    head_plain_last: bool, data: Dict[str, Tensor], spconv_to_device: Callable[[nn.Module, str], None]
+    data: Dict[str, Tensor], spconv_to_device: Callable[[nn.Module, str], None]
 ) -> None:
-    model = _model(head_plain_last).eval()
+    model = _model().eval()
     spconv_to_device(model, "cpu")
     with torch.no_grad():
         embeddings = model(data["x"], data["pos_grid"], data["batch"])
     assert embeddings.shape == (data["x"].shape[0], model.embed_dim)
     assert torch.allclose(embeddings.norm(dim=1), torch.ones(embeddings.shape[0]), atol=1e-5)
-    if not head_plain_last:
-        assert (embeddings >= 0).all()
 
 
 @_REQUIRES_SPCONV
 def test_regionplc_forward_features_decoder_head(
     data: Dict[str, Tensor], spconv_to_device: Callable[[nn.Module, str], None]
 ) -> None:
-    model = _model(head_plain_last=False).eval()
+    model = _model().eval()
     spconv_to_device(model, "cpu")
     x, pos_grid, batch = data["x"], data["pos_grid"], data["batch"]
     with torch.no_grad():
@@ -91,7 +85,7 @@ def test_regionplc_forward_features_decoder_head(
 def test_regionplc_num_classes_returns_plain_logits(
     data: Dict[str, Tensor], spconv_to_device: Callable[[nn.Module, str], None]
 ) -> None:
-    model = _model(head_plain_last=False).eval()
+    model = _model().eval()
     spconv_to_device(model, "cpu")
     model.reset_classifier(5)
     logits = model(data["x"], data["pos_grid"], data["batch"])
@@ -105,7 +99,7 @@ def test_regionplc_num_classes_returns_plain_logits(
 def test_regionplc_headless_forward_returns_the_pre_logits(
     data: Dict[str, Tensor], spconv_to_device: Callable[[nn.Module, str], None]
 ) -> None:
-    model = _model(head_plain_last=False).eval()
+    model = _model().eval()
     spconv_to_device(model, "cpu")
     sparse_x, skips = model.forward_features(data["x"], data["pos_grid"], data["batch"], return_intermediates=True)
     sparse_x = model.forward_decoder(sparse_x, skips)
@@ -135,6 +129,28 @@ def test_regionplc_num_classes_selects_the_head(
     )
     assert {key: tuple(value.shape) for key, value in model.state_dict().items() if key in head_shapes} == head_shapes
     assert any(key.startswith("head.") for key in model.state_dict()) is bool(head_shapes)
+
+
+@_REQUIRES_SPCONV
+@pytest.mark.parametrize(
+    "num_classes,head_shapes",
+    [
+        pytest.param(None, {"head.lins.1.weight": (512, 80), "head.norms.1.module.weight": (512,)}, id="projection"),
+        pytest.param(13, {"head.weight": (13, 16)}, id="classifier"),
+        pytest.param(0, {}, id="headless"),
+    ],
+)
+def test_regionplc_registered_caption_model_selects_the_head(
+    num_classes: Optional[int], head_shapes: Dict[str, Tuple[int, ...]]
+) -> None:
+    """The caption checkpoints end their projection with a norm and an activation, and keep the other heads."""
+    model = create_model(
+        "regionplc-sparseunet16.scannet20.cvmi-lab", task="open-vocabulary-segmentation", num_classes=num_classes
+    )
+    assert {key: tuple(value.shape) for key, value in model.state_dict().items() if key in head_shapes} == head_shapes
+    assert any(key.startswith("head.") for key in model.state_dict()) is bool(head_shapes)
+    model.reset_classifier(5)
+    assert isinstance(model.head, nn.Linear)
 
 
 @_REQUIRES_PYG_LIB

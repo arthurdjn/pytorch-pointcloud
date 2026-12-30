@@ -48,8 +48,6 @@ class RegionPLCOpenVocabularySegmentation(OpenVocabularySegmentationModel):
         channels: Per-level channel widths of the U-Net, deepest level last.
         depths: Number of residual blocks per level; an `int` is broadcast to every level.
         head_channels: Hidden widths of the MLP adapter projecting the decoder features onto the text space.
-        head_plain_last: Whether the last layer of the adapter is a plain linear layer, without the normalization
-            and activation of the hidden layers.
         stem_kernel_size: Kernel size of the submanifold stem convolution.
         spatial_padding: Padding (in voxels) added to the inferred spatial shape.
         act: Activation of the U-Net and the adapter.
@@ -88,7 +86,6 @@ class RegionPLCOpenVocabularySegmentation(OpenVocabularySegmentationModel):
         channels: Sequence[int] = (32, 64, 96, 128, 160),
         depths: Union[int, Sequence[int]] = 2,
         head_channels: Sequence[int] = (),
-        head_plain_last: bool = True,
         stem_kernel_size: int = 3,
         spatial_padding: int = 96,
         act: Union[str, Callable, None] = "relu",
@@ -100,7 +97,6 @@ class RegionPLCOpenVocabularySegmentation(OpenVocabularySegmentationModel):
         self.channels = ensure_tuple(channels)
         self.depths = ensure_tuple_size(depths, size=len(self.channels), extra_msg="`depths` must match `channels`.")
         self.head_channels = tuple(head_channels)
-        self.head_plain_last = head_plain_last
         self.stem_kernel_size = stem_kernel_size
         self.spatial_padding = spatial_padding
         self.act = act
@@ -150,7 +146,6 @@ class RegionPLCOpenVocabularySegmentation(OpenVocabularySegmentationModel):
                 act_kwargs=self.act_kwargs,
                 norm=self.norm,
                 norm_kwargs=self.norm_kwargs,
-                plain_last=self.head_plain_last,
             )
         if self.num_classes == 0:
             return nn.Identity()
@@ -279,13 +274,23 @@ def _scannet_transforms() -> T.Compose:
         channels=(16, 32, 48, 64, 80, 96, 112),
         depths=2,
         head_channels=(80,),
-        head_plain_last=False,
         stem_kernel_size=3,
         norm_kwargs={"eps": 1e-4, "momentum": 0.1},
     ),
 )
 def regionplc_sparseunet16_scannet20(**hparams: Any) -> RegionPLCOpenVocabularySegmentation:
-    return RegionPLCOpenVocabularySegmentation(**hparams)
+    model = RegionPLCOpenVocabularySegmentation(**hparams)
+    if model.num_classes is None:
+        # The released projection ends with its norm and activation.
+        model.head = MLP(
+            [model.num_features, *model.head_channels, model.embed_dim],
+            act=model.act,
+            act_kwargs=model.act_kwargs,
+            norm=model.norm,
+            norm_kwargs=model.norm_kwargs,
+            plain_last=False,
+        )
+    return model
 
 
 @register_model(
@@ -309,13 +314,23 @@ def regionplc_sparseunet16_scannet20(**hparams: Any) -> RegionPLCOpenVocabularyS
         channels=(32, 64, 96, 128, 160, 192, 224),
         depths=2,
         head_channels=(128,),
-        head_plain_last=False,
         stem_kernel_size=3,
         norm_kwargs={"eps": 1e-4, "momentum": 0.1},
     ),
 )
 def regionplc_sparseunet32_scannet20(**hparams: Any) -> RegionPLCOpenVocabularySegmentation:
-    return RegionPLCOpenVocabularySegmentation(**hparams)
+    model = RegionPLCOpenVocabularySegmentation(**hparams)
+    if model.num_classes is None:
+        # The released projection ends with its norm and activation.
+        model.head = MLP(
+            [model.num_features, *model.head_channels, model.embed_dim],
+            act=model.act,
+            act_kwargs=model.act_kwargs,
+            norm=model.norm,
+            norm_kwargs=model.norm_kwargs,
+            plain_last=False,
+        )
+    return model
 
 
 @register_model(
@@ -339,7 +354,6 @@ def regionplc_sparseunet32_scannet20(**hparams: Any) -> RegionPLCOpenVocabularyS
         channels=(16, 32, 48, 64, 80, 96, 112),
         depths=2,
         head_channels=(80,),
-        head_plain_last=True,
         stem_kernel_size=3,
         norm_kwargs={"eps": 1e-4, "momentum": 0.1},
     ),
@@ -369,7 +383,6 @@ def regionplc_sparseunet16_openscene_scannet20(**hparams: Any) -> RegionPLCOpenV
         channels=(32, 64, 96, 128, 160, 192, 224),
         depths=2,
         head_channels=(128,),
-        head_plain_last=True,
         stem_kernel_size=3,
         norm_kwargs={"eps": 1e-4, "momentum": 0.1},
     ),
