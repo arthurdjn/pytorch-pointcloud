@@ -42,6 +42,8 @@ DISPLAY_TITLES = {
     "octformer": "OctFormer",
     "kpconv": "KPConv",
     "geotransformer": "GeoTransformer",
+    "predator": "Predator",
+    "regtr": "RegTR",
     "litept": "LitePT",
     "randlanet": "RandLA-Net",
     "spvcnn": "SPVCNN",

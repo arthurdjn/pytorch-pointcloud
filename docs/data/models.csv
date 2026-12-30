@@ -168,6 +168,10 @@ ptv3-base.nuscenes.pointcept,point_transformer_v3,semantic-segmentation,nuscenes
 ptv3-base.s3dis-area5.pointcept,point_transformer_v3,semantic-segmentation,s3dis-area5,true,MIT,46.19,mIoU,73.6,72.03,mIoU 72.03 · OA 91.15
 ptv3-base.scannet20.pointcept,point_transformer_v3,semantic-segmentation,scannet20,true,MIT,46.17,mIoU,77.6,77.42,mIoU 77.42 · OA 92.00
 ptv3-base.scannet200.pointcept,point_transformer_v3,semantic-segmentation,scannet200,true,MIT,46.18,mIoU,35.3,35.12,mIoU 35.12 · OA 83.31
+ptv3-ppt.s3dis-area5.pointcept,point_transformer_v3,semantic-segmentation,s3dis-area5,true,MIT,36.94,mIoU,75.4,74.02,mIoU 74.02 · OA 92.31 · simple/mIoU 72.71 · simple/OA 91.74
+ptv3-ppt.scannet20.labelmaker,point_transformer_v3,semantic-segmentation,scannet20,true,MIT,97.32,mIoU,79.1,79.09,mIoU 79.09 · OA 92.69 · simple/mIoU 77.35 · simple/OA 92.03
+ptv3-ppt.scannet20.pointcept,point_transformer_v3,semantic-segmentation,scannet20,true,MIT,97.32,mIoU,78.5,78.43,mIoU 78.43 · OA 92.43 · simple/mIoU 77.24 · simple/OA 91.91
+ptv3-ppt.scannet200.labelmaker,point_transformer_v3,semantic-segmentation,scannet200,true,MIT,97.33,mIoU,37.5,37.44,mIoU 37.44 · OA 84.71 · simple/mIoU 35.49 · simple/OA 83.75
 ptv3.dales.jayakumar-pujar,point_transformer_v3,semantic-segmentation,dales,true,MIT,103.77,mIoU,69.29,68.65,mIoU 68.65 · OA 96.47
 ptv3.gridnet-hd.heig-vd-geo,point_transformer_v3,semantic-segmentation,gridnet-hd,true,MIT,46.15,mIoU,,71.61,mIoU 71.61 · OA 90.78
 pvcnn-c0p125.s3dis-area5.mit-han-lab,pvcnn,semantic-segmentation,s3dis-area5,true,MIT,0.04,mIoU,48.75,49.25,mIoU 49.25 · OA 83.04 · simple/mIoU 46.36 · simple/OA 80.74
@@ -285,7 +289,12 @@ voxel-rcnn.kitti-car.openpcdet,voxel_rcnn,detection,kitti,true,Apache-2.0,7.59,m
 voxelnext.nuscenes.openpcdet,voxelnext,detection,nuscenes,true,Apache-2.0,7.98,mAP,60.5,60.43,mAP 60.43 · NDS 66.63
 geotransformer.3dmatch.zheng-qin,geotransformer,registration,3dmatch,true,MIT,9.83,RR,92.5,92.48,RR 92.48 · FMR 98.14 · IR 70.93 · 3DLoMatch/RR 74.44 · 3DLoMatch/FMR 87.07 · 3DLoMatch/IR 43.54
 geotransformer.kitti.zheng-qin,geotransformer,registration,kitti,true,MIT,25.50,RR,99.8,99.82,RR 99.82 · RRE 0.24 · RTE 6.33
-geotransformer.modelnet40.zheng-qin,geotransformer,registration,modelnet40,true,MIT,5.21,RRE,1.577,1.597,RRE 1.60 · RTE 0.02 · RMSE 0.02
+geotransformer.modelnet40.zheng-qin,geotransformer,registration,modelnet40,true,MIT,5.21,RRE,1.577,1.569,RRE 1.57 · RTE 0.02 · RMSE 0.02
+predator.3dmatch.prs-eth,predator,registration,3dmatch,true,MIT,7.42,RR,89.0,89.23,RR 89.23 · FMR 96.46 · IR 58.05 · 3DLoMatch/RR 59.35 · 3DLoMatch/FMR 78.81 · 3DLoMatch/IR 26.73
+predator.kitti.prs-eth,predator,registration,kitti,true,MIT,22.77,RR,99.8,99.82,RR 99.82 · RRE 0.28 · RTE 6.76
+predator.modelnet40.prs-eth,predator,registration,modelnet40,true,MIT,22.57,RRE,1.739,1.939,RRE 1.94 · RTE 0.02 · RMSE 0.02 · ModelLoNet/RRE 5.78 · ModelLoNet/RTE 0.13 · ModelLoNet/RMSE 0.13
+regtr.3dmatch.zi-jian-yew,regtr,registration,3dmatch,true,MIT,11.71,RR,92.0,92.16,RR 92.16 · 3DLoMatch/RR 64.72
+regtr.modelnet40.zi-jian-yew,regtr,registration,modelnet40,true,MIT,11.36,RRE,1.473,1.515,RRE 1.51 · RTE 0.01 · RMSE 0.01 · ModelLoNet/RRE 4.31 · ModelLoNet/RTE 0.09 · ModelLoNet/RMSE 0.08
 act.dvae.runpei-dong,act,pretraining,shapenet55,true,MIT,116.19,,,,
 act.pretrain.runpei-dong,act,pretraining,shapenet55,true,MIT,141.76,,,,
 concerto-base-origin.pretrain.pointcept,concerto,pretraining,pretrain,true,CC-BY-NC-4.0,108.46,,,,

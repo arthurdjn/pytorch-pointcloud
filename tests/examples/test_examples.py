@@ -219,6 +219,36 @@ BENCHMARKS = [
         id="ptv3/scannet",
     ),
     pytest.param(
+        "point_transformer_v3/segmentation_scannet_benchmark.py",
+        ("--model", "ptv3-ppt.scannet20.pointcept", "--limit", "1"),
+        marks=_GPU_SPCONV,
+        id="ptv3-ppt/scannet",
+    ),
+    pytest.param(
+        "point_transformer_v3/segmentation_scannet_benchmark.py",
+        ("--model", "ptv3-ppt.scannet20.labelmaker", "--limit", "1"),
+        marks=_GPU_SPCONV,
+        id="ptv3-ppt-labelmaker/scannet",
+    ),
+    pytest.param(
+        "point_transformer_v3/segmentation_scannet_benchmark.py",
+        ("--model", "ptv3-ppt.scannet20.pointcept", "--limit", "1", "--simple"),
+        marks=_GPU_SPCONV,
+        id="ptv3-ppt/scannet-simple",
+    ),
+    pytest.param(
+        "point_transformer_v3/segmentation_s3dis_benchmark.py",
+        ("--model", "ptv3-ppt.s3dis-area5.pointcept", "--limit", "1"),
+        marks=(*_GPU_SPCONV, _REQUIRES_PYG_LIB),
+        id="ptv3-ppt/s3dis",
+    ),
+    pytest.param(
+        "point_transformer_v3/segmentation_s3dis_benchmark.py",
+        ("--model", "ptv3-ppt.s3dis-area5.pointcept", "--limit", "1", "--simple"),
+        marks=(*_GPU_SPCONV, _REQUIRES_PYG_LIB),
+        id="ptv3-ppt/s3dis-simple",
+    ),
+    pytest.param(
         "point_transformer_v3/segmentation_dales_benchmark.py",
         ("--model", "ptv3.dales.jayakumar-pujar", "--limit", "1"),
         marks=_GPU_SPCONV,
@@ -366,6 +396,36 @@ BENCHMARKS = [
         ("--limit", "2"),
         marks=_CLUSTER,
         id="geotransformer/kitti",
+    ),
+    pytest.param(
+        "predator/registration_3dmatch_benchmark.py",
+        ("--limit", "2"),
+        marks=_CLUSTER,
+        id="predator/3dmatch",
+    ),
+    pytest.param(
+        "predator/registration_kitti_benchmark.py",
+        ("--limit", "2"),
+        marks=_CLUSTER,
+        id="predator/kitti",
+    ),
+    pytest.param(
+        "predator/registration_modelnet40_benchmark.py",
+        ("--batch-size", "2"),
+        marks=_CLUSTER,
+        id="predator/modelnet40",
+    ),
+    pytest.param(
+        "regtr/registration_3dmatch_benchmark.py",
+        ("--benchmark", "3DLoMatch", "--limit", "2"),
+        marks=_CLUSTER,
+        id="regtr/3dlomatch",
+    ),
+    pytest.param(
+        "regtr/registration_modelnet40_benchmark.py",
+        ("--benchmark", "ModelLoNet", "--batch-size", "2"),
+        marks=_CLUSTER,
+        id="regtr/modellonet",
     ),
     pytest.param(
         "dgcnn/segmentation_s3dis_benchmark.py",
@@ -1379,7 +1439,6 @@ def test_every_script_has_a_row() -> None:
     without_dummy_data = {
         "dgcnn/classification_modelnet40_benchmark.py",
         "octformer/segmentation_scannet200_benchmark.py",
-        "point_transformer_v3/segmentation_s3dis_benchmark.py",
         "point_transformer_v3/segmentation_scannet200_benchmark.py",
         "point2vec/classification_modelnet40_benchmark.py",
         "pointgpt/classification_modelnet40_benchmark.py",

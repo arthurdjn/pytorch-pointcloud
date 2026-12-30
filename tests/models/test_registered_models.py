@@ -193,6 +193,10 @@ SEMANTIC_SEGMENTATION_MODELS = [
     "ptv3.dales.jayakumar-pujar",
     "ptv3-base.nuscenes.pointcept",
     "ptv3.gridnet-hd.heig-vd-geo",
+    "ptv3-ppt.scannet20.pointcept",
+    "ptv3-ppt.s3dis-area5.pointcept",
+    "ptv3-ppt.scannet20.labelmaker",
+    "ptv3-ppt.scannet200.labelmaker",
     "litept-small.scannet20.prs-eth",
     "litept-small.nuscenes.prs-eth",
     "litept-large.nuscenes.prs-eth",
@@ -363,6 +367,11 @@ REGISTRATION_MODELS = [
     "geotransformer.3dmatch.zheng-qin",
     "geotransformer.kitti.zheng-qin",
     "geotransformer.modelnet40.zheng-qin",
+    "predator.3dmatch.prs-eth",
+    "predator.kitti.prs-eth",
+    "predator.modelnet40.prs-eth",
+    "regtr.3dmatch.zi-jian-yew",
+    "regtr.modelnet40.zi-jian-yew",
 ]
 
 
