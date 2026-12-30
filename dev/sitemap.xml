@@ -28,6 +28,9 @@
         <loc>https://pytorch-pointcloud.org/latest/models/detection/</loc>
       </url>
       <url>
+        <loc>https://pytorch-pointcloud.org/latest/models/registration/</loc>
+      </url>
+      <url>
         <loc>https://pytorch-pointcloud.org/latest/models/features/</loc>
       </url>
       <url>
@@ -44,6 +47,9 @@
       </url>
       <url>
         <loc>https://pytorch-pointcloud.org/latest/datasets/detection/</loc>
+      </url>
+      <url>
+        <loc>https://pytorch-pointcloud.org/latest/datasets/registration/</loc>
       </url>
       <url>
         <loc>https://pytorch-pointcloud.org/latest/transforms/overview/</loc>
@@ -100,6 +106,9 @@
         <loc>https://pytorch-pointcloud.org/latest/api/datasets/kitti/</loc>
       </url>
       <url>
+        <loc>https://pytorch-pointcloud.org/latest/api/datasets/kittiodometry/</loc>
+      </url>
+      <url>
         <loc>https://pytorch-pointcloud.org/latest/api/datasets/mix/</loc>
       </url>
       <url>
@@ -140,6 +149,9 @@
       </url>
       <url>
         <loc>https://pytorch-pointcloud.org/latest/api/datasets/sunrgbd/</loc>
+      </url>
+      <url>
+        <loc>https://pytorch-pointcloud.org/latest/api/datasets/threedmatch/</loc>
       </url>
       <url>
         <loc>https://pytorch-pointcloud.org/latest/api/datasets/toronto3d/</loc>
@@ -217,6 +229,9 @@
         <loc>https://pytorch-pointcloud.org/latest/api/layers/geometric_affine/</loc>
       </url>
       <url>
+        <loc>https://pytorch-pointcloud.org/latest/api/layers/geotransformer_blocks/</loc>
+      </url>
+      <url>
         <loc>https://pytorch-pointcloud.org/latest/api/layers/grid_pool/</loc>
       </url>
       <url>
@@ -236,6 +251,9 @@
       </url>
       <url>
         <loc>https://pytorch-pointcloud.org/latest/api/layers/octree_blocks/</loc>
+      </url>
+      <url>
+        <loc>https://pytorch-pointcloud.org/latest/api/layers/optimal_transport/</loc>
       </url>
       <url>
         <loc>https://pytorch-pointcloud.org/latest/api/layers/part_segmentation_decoder/</loc>
@@ -340,10 +358,16 @@
         <loc>https://pytorch-pointcloud.org/latest/api/losses/anchor/</loc>
       </url>
       <url>
+        <loc>https://pytorch-pointcloud.org/latest/api/losses/assignment/</loc>
+      </url>
+      <url>
         <loc>https://pytorch-pointcloud.org/latest/api/losses/centerpoint/</loc>
       </url>
       <url>
         <loc>https://pytorch-pointcloud.org/latest/api/losses/chamfer/</loc>
+      </url>
+      <url>
+        <loc>https://pytorch-pointcloud.org/latest/api/losses/circle/</loc>
       </url>
       <url>
         <loc>https://pytorch-pointcloud.org/latest/api/losses/corner/</loc>
@@ -353,6 +377,9 @@
       </url>
       <url>
         <loc>https://pytorch-pointcloud.org/latest/api/losses/focal/</loc>
+      </url>
+      <url>
+        <loc>https://pytorch-pointcloud.org/latest/api/losses/geotransformer/</loc>
       </url>
       <url>
         <loc>https://pytorch-pointcloud.org/latest/api/losses/groupfree3d/</loc>
@@ -412,6 +439,9 @@
         <loc>https://pytorch-pointcloud.org/latest/api/metrics/nuscenes/</loc>
       </url>
       <url>
+        <loc>https://pytorch-pointcloud.org/latest/api/metrics/registration/</loc>
+      </url>
+      <url>
         <loc>https://pytorch-pointcloud.org/latest/api/metrics/segmentation/</loc>
       </url>
       <url>
@@ -440,6 +470,9 @@
       </url>
       <url>
         <loc>https://pytorch-pointcloud.org/latest/api/models/fcaf3d/</loc>
+      </url>
+      <url>
+        <loc>https://pytorch-pointcloud.org/latest/api/models/geotransformer/</loc>
       </url>
       <url>
         <loc>https://pytorch-pointcloud.org/latest/api/models/groupfree3d/</loc>
@@ -608,6 +641,9 @@
       </url>
       <url>
         <loc>https://pytorch-pointcloud.org/latest/api/ops/octree/</loc>
+      </url>
+      <url>
+        <loc>https://pytorch-pointcloud.org/latest/api/ops/registration/</loc>
       </url>
       <url>
         <loc>https://pytorch-pointcloud.org/latest/api/ops/roi/</loc>
