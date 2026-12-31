@@ -13,6 +13,7 @@ from typing_extensions import Unpack
 from torch_pointcloud.ops.cluster import knn
 from torch_pointcloud.ops.density import gaussian_kernel_density
 from torch_pointcloud.utils.conversion import ensure_list
+from torch_pointcloud.utils.misc import _unused_argument
 from torch_pointcloud.utils.types import MessagePassingParams
 
 from .linear_blocks import LinearBlock
@@ -30,16 +31,15 @@ class PointConv(MessagePassing):
         local_nn: Network embedding the relative positions and neighbor features.
         weight_nn: Network mapping a relative position to the convolution weights.
         add_self_loops: Whether to add a self loop to every point before propagating.
-        eps: Numerical stability constant.
         **kwargs: Extra arguments for `MessagePassing`.
     """
 
+    @_unused_argument("eps")
     def __init__(
         self,
         local_nn: nn.Module,
         weight_nn: nn.Module,
         add_self_loops: bool = False,
-        eps: float = 1e-6,
         **kwargs: Unpack[MessagePassingParams],
     ):
         kwargs.setdefault("aggr", "add")
@@ -47,7 +47,6 @@ class PointConv(MessagePassing):
         self.local_nn = local_nn
         self.weight_nn = weight_nn
         self.add_self_loops = add_self_loops
-        self.eps = eps
 
     def forward(self, x: Union[OptTensor, PairOptTensor], pos: Union[Tensor, PairTensor], edge_index: Adj) -> Tensor:
         if not isinstance(x, tuple):
@@ -84,25 +83,25 @@ class PointConv(MessagePassing):
 class PointConvDensity(MessagePassing):
     r"""`PointConv` with inverse density reweighting.
 
-    Each neighbor's embedded feature is scaled by `density_nn` applied to its density relative to the
-    densest neighbor, so that densely sampled regions do not dominate the sum.
+    `forward` takes the inverse density of each point as `density`. Each neighbor's embedded feature is scaled by
+    `density_nn` applied to its inverse density relative to the sparsest neighbor, so that densely sampled regions do
+    not dominate the sum.
 
     Args:
         local_nn: Network embedding the relative positions and neighbor features.
         weight_nn: Network mapping a relative position to the convolution weights.
-        density_nn: Network mapping a relative density to a per-edge scale.
+        density_nn: Network mapping a relative inverse density to a per-edge scale.
         add_self_loops: Whether to add a self loop to every point before propagating.
-        eps: Numerical stability constant.
         **kwargs: Extra arguments for `MessagePassing`.
     """
 
+    @_unused_argument("eps")
     def __init__(
         self,
         local_nn: nn.Module,
         weight_nn: nn.Module,
         density_nn: nn.Module,
         add_self_loops: bool = False,
-        eps: float = 1e-6,
         **kwargs: Unpack[MessagePassingParams],
     ):
         kwargs.setdefault("aggr", "add")
@@ -111,7 +110,6 @@ class PointConvDensity(MessagePassing):
         self.weight_nn = weight_nn
         self.density_nn = density_nn
         self.add_self_loops = add_self_loops
-        self.eps = eps
 
     def forward(
         self,

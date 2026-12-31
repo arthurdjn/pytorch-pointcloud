@@ -49,6 +49,18 @@ def test_point_conv_density_forward() -> None:
     assert out.shape[1] == 32 * 8
 
 
+def test_point_conv_eps_is_deprecated() -> None:
+    with pytest.warns(FutureWarning, match="`eps` of `PointConv.__init__` has no effect"):
+        PointConv(local_nn=MLP([6, 32]), weight_nn=MLP([3, 8]), eps=1e-6)  # type: ignore[call-arg]
+    with pytest.warns(FutureWarning, match="`eps` of `PointConvDensity.__init__` has no effect"):
+        PointConvDensity(
+            local_nn=MLP([6, 32]),
+            weight_nn=MLP([3, 8]),
+            density_nn=MLP([1, 1]),
+            eps=1e-6,  # type: ignore[call-arg]
+        )
+
+
 def test_pointconv_set_abstraction_forward() -> None:
     sa = PointConvSetAbstraction(
         in_channels=8,
