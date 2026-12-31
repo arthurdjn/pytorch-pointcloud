@@ -219,6 +219,46 @@ def test_kpconv_clf_forward_x_none_uses_pos(model_clf: KPFCNNClassification, dat
     assert logits.shape == (data["batch"].max() + 1, model_clf.num_classes)
 
 
+@pytest.mark.filterwarnings("error::FutureWarning")
+@pytest.mark.parametrize(
+    "stem_kwargs",
+    [
+        pytest.param({"stem_channels": None}, id="no-stem"),
+        pytest.param({"stem_channels": 16, "stem_type": "linear"}, id="linear"),
+        pytest.param({"stem_channels": 16, "stem_type": "kpconv"}, id="kpconv"),
+    ],
+)
+@pytest.mark.parametrize(
+    "model_cls, model_kwargs",
+    [
+        pytest.param(KPFCNNClassification, {}, id="classification"),
+        pytest.param(KPFCNNSegmentation, {"fp_channels": [[32], [16]]}, id="segmentation"),
+    ],
+)
+def test_kpconv_without_input_channels_uses_pos(
+    model_cls: type, model_kwargs: Dict[str, Any], stem_kwargs: Dict[str, Any], data: Dict[str, Tensor]
+) -> None:
+    config: Dict[str, Any] = dict(
+        num_classes=10,
+        encoder_depths=[2, 2],
+        encoder_channels=[32, 64],
+        encoder_num_neighbors=[16, 16],
+        grid_sizes=[0.1],
+        radii=[0.1, 0.2],
+        kernel_size=15,
+        kp_radius=0.1,
+        kp_sigma=0.1,
+        **model_kwargs,
+        **stem_kwargs,
+    )
+    model = model_cls(in_channels=0, **config).eval()
+    reference = model_cls(in_channels=3, **config).eval()
+    reference.load_state_dict(model.state_dict())
+
+    logits = model(None, data["pos"], data["batch"])
+    assert torch.equal(logits, reference(data["pos"], data["pos"], data["batch"]))
+
+
 def test_kpconv_clf_forward_x_none_channel_mismatch_raises(data: Dict[str, Tensor]) -> None:
     model = KPFCNNClassification(
         in_channels=6,

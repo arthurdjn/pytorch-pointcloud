@@ -504,7 +504,7 @@ class KPFCNNClassification(ClassificationModel):
         :github: [`torch-geometric`](https://github.com/pyg-team/pytorch_geometric) library.
 
     Args:
-        in_channels: Number of input channels.
+        in_channels: Number of input feature channels. $0$ takes the positions as features (`x=None`).
         num_classes: Number of output classes.
         spatial_dim: Spatial dimension of the input point cloud.
         stem_channels: Number of channels in the stem layer.
@@ -599,7 +599,7 @@ class KPFCNNClassification(ClassificationModel):
         if self.stem_type == "kpconv":
             return KPConvBlock(
                 spatial_dim=self.spatial_dim,
-                in_channels=self.in_channels,
+                in_channels=self.in_channels or self.spatial_dim,
                 out_channels=self.stem_channels,
                 kernel_size=self.kernel_size,
                 kp_radius=self.kp_radius[0],
@@ -616,12 +616,12 @@ class KPFCNNClassification(ClassificationModel):
 
         act = create_act(self.act, **(self.act_kwargs or {})) or nn.Identity()
         norm = create_norm(self.norm, self.stem_channels, **(self.norm_kwargs or {})) or nn.Identity()
-        return nn.Sequential(nn.Linear(self.in_channels, self.stem_channels), norm, act)
+        return nn.Sequential(nn.Linear(self.in_channels or self.spatial_dim, self.stem_channels), norm, act)
 
     def configure_encoder(self) -> KPFCNNEncoder:
         """Build the `KPFCNNEncoder` backbone."""
         return KPFCNNEncoder(
-            in_channels=self.in_channels if self.stem_channels is None else self.stem_channels,
+            in_channels=self.stem_channels or self.in_channels or self.spatial_dim,
             depths=self.encoder_depths,
             channels=self.encoder_channels,
             grid_sizes=self.grid_sizes,
@@ -777,7 +777,7 @@ class KPFCNNSegmentation(SemanticSegmentationModel):
         :github: [`torch-geometric`](https://github.com/pyg-team/pytorch_geometric) library.
 
     Args:
-        in_channels: Number of input channels.
+        in_channels: Number of input feature channels. $0$ takes the positions as features (`x=None`).
         num_classes: Number of output classes.
         spatial_dim: Spatial dimension of the input point cloud.
         stem_channels: Number of channels in the stem layer.
@@ -874,7 +874,7 @@ class KPFCNNSegmentation(SemanticSegmentationModel):
         if self.stem_type == "kpconv":
             return KPConvBlock(
                 spatial_dim=self.spatial_dim,
-                in_channels=self.in_channels,
+                in_channels=self.in_channels or self.spatial_dim,
                 out_channels=self.stem_channels,
                 kernel_size=self.kernel_size,
                 kp_radius=self.kp_radius[0],
@@ -891,12 +891,12 @@ class KPFCNNSegmentation(SemanticSegmentationModel):
 
         act = create_act(self.act, **(self.act_kwargs or {})) or nn.Identity()
         norm = create_norm(self.norm, self.stem_channels, **(self.norm_kwargs or {})) or nn.Identity()
-        return nn.Sequential(nn.Linear(self.in_channels, self.stem_channels), norm, act)
+        return nn.Sequential(nn.Linear(self.in_channels or self.spatial_dim, self.stem_channels), norm, act)
 
     def configure_encoder(self) -> KPFCNNEncoder:
         """Build the `KPFCNNEncoder` backbone."""
         return KPFCNNEncoder(
-            in_channels=self.in_channels if self.stem_channels is None else self.stem_channels,
+            in_channels=self.stem_channels or self.in_channels or self.spatial_dim,
             depths=self.encoder_depths,
             channels=self.encoder_channels,
             grid_sizes=self.grid_sizes,
@@ -921,7 +921,7 @@ class KPFCNNSegmentation(SemanticSegmentationModel):
 
     def configure_decoder(self) -> PointNet2Decoder:
         """Build the `PointNet2Decoder` upsampling the coarsest features back through the encoder skips."""
-        stem_channels = self.in_channels if self.stem_channels is None else self.stem_channels
+        stem_channels = self.stem_channels or self.in_channels or self.spatial_dim
         all_skip_channels = [stem_channels, *self.encoder_channels[:-1]]
         skip_channels = all_skip_channels[-len(self.fp_channels) :][::-1]
         return PointNet2Decoder(
