@@ -204,6 +204,10 @@ def generate_processed(args: Namespace) -> None:
             force_process=True,
         )
 
+    # v1 and v2 are processed into the same directories, and a completion marker would pin them to one version.
+    for meta_path in Path(root, "ScanNet").glob(f"processed*/{args.split}/meta.json"):
+        meta_path.unlink()
+
 
 if __name__ == "__main__":
     main()

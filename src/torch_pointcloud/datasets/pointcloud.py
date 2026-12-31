@@ -28,8 +28,7 @@ class PointCloudDataset(Dataset):
     `process` calls them: it stamps every path in `cache_meta_paths` with a `meta.json` holding `cache_meta`
     and raises when an existing stamp differs. The stamp holds `"complete": false` while the cache is being built
     and after a build that skipped samples. Bump `format_version` whenever `write_processed_files` changes
-    the files it writes or their contents, so caches from older releases are refused instead of served. A cache
-    without a stamp counts as format version 1.
+    the files it writes or their contents, so caches from older releases are refused instead of served.
 
     Args:
         root: The root directory under which the dataset directory is created.
@@ -84,8 +83,7 @@ class PointCloudDataset(Dataset):
     def process(self, force: bool = False, num_workers: Optional[int] = None, show_progress: bool = True) -> None:
         """Build the processed cache unless a complete one stamped with `cache_meta` already exists.
 
-        A cache without a stamp counts as format version 1: it is served as is when `processed_files_exist` accepts
-        it, unless the dataset is at a later version.
+        A cache without a stamp predates the stamps and is served as is when `processed_files_exist` accepts it.
         The stamps are marked incomplete before `write_processed_files` runs and stay so unless it reports the
         cache complete, so an interrupted or partial build is never served as complete: the next call rebuilds it.
 
@@ -95,8 +93,7 @@ class PointCloudDataset(Dataset):
             show_progress: Show a progress bar while processing.
 
         Raises:
-            RuntimeError: If a stamp differs from `cache_meta`, or is missing from a cache that `format_version`
-                makes stale, and `force` is False.
+            RuntimeError: If a stamp differs from `cache_meta` and `force` is False.
         """
         meta_paths = [Path(meta_path) for meta_path in self.cache_meta_paths]
         if not force:
@@ -110,11 +107,6 @@ class PointCloudDataset(Dataset):
 
             # `processed_files_exist` also audits an incomplete cache, so its error still names what the cache lacks.
             if self.processed_files_exist() and not incomplete:
-                if self.format_version > 1:
-                    raise RuntimeError(
-                        f"Processed cache at {self.processed_dir!r} has no `meta.json`: it predates format version "
-                        f"{self.format_version}. Pass force_process=True to regenerate it."
-                    )
                 return
 
         # Without the raw files `write_processed_files` raises before it touches the cache, whose stamps then stand.

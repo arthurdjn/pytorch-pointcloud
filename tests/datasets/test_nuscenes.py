@@ -266,6 +266,16 @@ def test_nuscenes_dataset_max_sweeps_below_one_raises(datasets_dir_factory: Call
         _ = NuScenesMini(root=datasets_dir, max_sweeps=0, show_progress=False)
 
 
+def test_nuscenes_dataset_legacy_cache_without_meta_loads(datasets_dir_factory: Callable[..., Path]) -> None:
+    """A processed cache from before cache metadata existed is accepted as-is."""
+    datasets_dir = datasets_dir_factory("NuScenesMini/**/*")
+    dataset = NuScenesMini(root=datasets_dir, show_progress=False)
+    Path(dataset.processed_dir, "meta.json").unlink()
+
+    reloaded = NuScenesMini(root=datasets_dir, show_progress=False)
+    assert len(reloaded) == len(dataset)
+
+
 def test_nuscenes_dataset_interrupted_process_not_marked_complete(datasets_dir_factory: Callable[..., Path]) -> None:
     """A crash during processing leaves no keyframes sentinel, so the next construction reprocesses."""
     datasets_dir = datasets_dir_factory("NuScenesMini/**/*")
@@ -508,14 +518,16 @@ def test_nuscenes_mini_stale_format_version_raises(datasets_dir_factory: Callabl
     assert json.loads(meta_path.read_text()) == rebuilt.cache_meta
 
 
-def test_nuscenes_mini_cache_without_meta_raises(datasets_dir_factory: Callable[..., Path]) -> None:
-    """A cache without a stamp predates the current format and is refused."""
+def test_nuscenes_mini_cache_without_meta_is_served(datasets_dir_factory: Callable[..., Path]) -> None:
+    """A cache from before the stamp existed is served as is and left unstamped."""
     datasets_dir = datasets_dir_factory("NuScenesMini/**/*")
     dataset = NuScenesMini(root=datasets_dir, show_progress=False, force_process=True)
-    Path(dataset.processed_dir, "meta.json").unlink()
+    meta_path = Path(dataset.processed_dir, "meta.json")
+    meta_path.unlink()
 
-    with pytest.raises(RuntimeError, match="force_process=True"):
-        NuScenesMini(root=datasets_dir, show_progress=False, force_process=False)
+    legacy = NuScenesMini(root=datasets_dir, show_progress=False, force_process=False)
+    assert len(legacy) == len(dataset)
+    assert not meta_path.exists()
 
 
 def test_nuscenes_mini_stamp_without_format_version_is_version_one(datasets_dir_factory: Callable[..., Path]) -> None:
