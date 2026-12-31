@@ -33,7 +33,7 @@ from ._registry import register_model
 
 
 class PointCNNEncoderBlock(nn.Module):
-    """Optional FPS downsampling followed by an `XConv` over the kNN graph of the sampled points."""
+    """Optional FPS downsampling followed by an `XConv` over the kNN graph of the sampled points, then `act`."""
 
     def __init__(
         self,
@@ -47,6 +47,8 @@ class PointCNNEncoderBlock(nn.Module):
         act: Union[str, Callable, None] = "relu",
         act_kwargs: Optional[Dict[str, Any]] = None,
         downsample: Optional[Callable[[Tensor, Tensor], Tensor]] = None,
+        norm: Union[str, Callable, None] = "batch_norm",
+        norm_kwargs: Optional[Dict[str, Any]] = None,
     ) -> None:
         super().__init__()
         self.downsample = downsample
@@ -57,6 +59,8 @@ class PointCNNEncoderBlock(nn.Module):
             kernel_size=kernel_size,
             hidden_channels=hidden_channels,
             dilation=dilation,
+            norm=norm,
+            norm_kwargs=norm_kwargs,
             bias=bias,
         )
         self.act = create_act(act, **(act_kwargs or {})) or nn.Identity()
@@ -101,6 +105,8 @@ class PointCNNDecoderBlock(nn.Module):
             kernel_size=kernel_size,
             hidden_channels=hidden_channels,
             dilation=dilation,
+            norm=norm,
+            norm_kwargs=norm_kwargs,
             bias=bias,
         )
         self.fuse = MLP(
@@ -150,6 +156,8 @@ class PointCNNEncoder(nn.Module):
         bias: bool = True,
         act: Union[str, Callable, None] = "relu",
         act_kwargs: Optional[Dict[str, Any]] = None,
+        norm: Union[str, Callable, None] = "batch_norm",
+        norm_kwargs: Optional[Dict[str, Any]] = None,
     ) -> None:
         super().__init__()
         self.channels = ensure_tuple(channels)
@@ -181,6 +189,8 @@ class PointCNNEncoder(nn.Module):
                 bias=bias,
                 act=act,
                 act_kwargs=act_kwargs,
+                norm=norm,
+                norm_kwargs=norm_kwargs,
                 downsample=downsample,
             )
             self.blocks.append(block)
@@ -236,6 +246,9 @@ class PointCNNDecoder(nn.Module):
         bias: bool = True,
         act: Union[str, Callable, None] = "relu",
         act_kwargs: Optional[Dict[str, Any]] = None,
+        act_first: bool = False,
+        norm: Union[str, Callable, None] = "batch_norm",
+        norm_kwargs: Optional[Dict[str, Any]] = None,
     ) -> None:
         super().__init__()
         self.channels = ensure_tuple(channels)
@@ -264,6 +277,9 @@ class PointCNNDecoder(nn.Module):
                 bias=bias,
                 act=act,
                 act_kwargs=act_kwargs,
+                act_first=act_first,
+                norm=norm,
+                norm_kwargs=norm_kwargs,
             )
             self.blocks.append(block)
 
@@ -289,6 +305,24 @@ class PointCNNClassification(ClassificationModel):
     This classification model consists of a encoder of XConv layers and FPS downsampling layers,
     and a MLP classification head.
 
+    Args:
+        in_channels: Number of input feature channels.
+        num_classes: Number of output classes. $0$ replaces the head with `nn.Identity`.
+        spatial_dim: Spatial dimension of the point clouds.
+        channels: Output channels of each encoder stage.
+        kernel_sizes: Number of neighbors each `XConv` convolves over, per stage.
+        ratios: Farthest-point-sampling ratio of each stage; $0$ keeps every point.
+        hidden_channels: Channels each `XConv` lifts the relative positions to, per stage.
+        dilations: Dilation of each neighborhood: every `dilation`-th of the nearest neighbors is kept.
+        bias: Whether the linear layers have a bias.
+        act: Activation applied after each `XConv` and in the MLPs. The layers inside `XConv` use ELU, as in the paper.
+        act_kwargs: Keyword arguments for the activation.
+        act_first: Apply the activation before the normalization in the MLPs.
+        norm: Normalization of the `XConv` layers and of the MLPs.
+        norm_kwargs: Keyword arguments for the normalization.
+        dropout: Dropout before the last linear layer of the head.
+        head_channels: Hidden channels of the head. `None` uses a single linear layer.
+        global_pool: Pooling of the point features into one feature per cloud.
     """
 
     def __init__(
@@ -344,6 +378,8 @@ class PointCNNClassification(ClassificationModel):
             bias=self.bias,
             act=self.act,
             act_kwargs=self.act_kwargs,
+            norm=self.norm,
+            norm_kwargs=self.norm_kwargs,
         )
 
     @property
@@ -423,6 +459,24 @@ class PointCNNSegmentation(SemanticSegmentationModel):
 
     An encoder of XConv layers with FPS downsampling, a decoder of XConv layers upsampling back to
     the skip resolutions, and a per-point MLP head.
+
+    Args:
+        in_channels: Number of input feature channels.
+        num_classes: Number of output classes. $0$ replaces the head with `nn.Identity`.
+        spatial_dim: Spatial dimension of the point clouds.
+        channels: Output channels of each encoder stage.
+        kernel_sizes: Number of neighbors each `XConv` convolves over, per stage.
+        ratios: Farthest-point-sampling ratio of each stage; $0$ keeps every point.
+        hidden_channels: Channels each `XConv` lifts the relative positions to, per stage.
+        dilations: Dilation of each neighborhood: every `dilation`-th of the nearest neighbors is kept.
+        bias: Whether the linear layers have a bias.
+        act: Activation applied after each `XConv` and in the MLPs. The layers inside `XConv` use ELU, as in the paper.
+        act_kwargs: Keyword arguments for the activation.
+        act_first: Apply the activation before the normalization in the MLPs.
+        norm: Normalization of the `XConv` layers and of the MLPs.
+        norm_kwargs: Keyword arguments for the normalization.
+        dropout: Dropout before the last linear layer of the head.
+        head_channels: Hidden channels of the head. `None` uses a single linear layer.
     """
 
     def __init__(
@@ -477,6 +531,8 @@ class PointCNNSegmentation(SemanticSegmentationModel):
             bias=self.bias,
             act=self.act,
             act_kwargs=self.act_kwargs,
+            norm=self.norm,
+            norm_kwargs=self.norm_kwargs,
         )
 
     def configure_decoder(self) -> PointCNNDecoder:
@@ -507,6 +563,9 @@ class PointCNNSegmentation(SemanticSegmentationModel):
             bias=self.bias,
             act=self.act,
             act_kwargs=self.act_kwargs,
+            act_first=self.act_first,
+            norm=self.norm,
+            norm_kwargs=self.norm_kwargs,
         )
 
     @property

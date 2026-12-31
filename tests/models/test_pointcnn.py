@@ -1,9 +1,11 @@
-from typing import Dict
+from typing import Any, Dict
 
 import pytest
 import torch
+import torch.nn as nn
 from torch import Tensor
 
+from torch_pointcloud.models import create_model
 from torch_pointcloud.models.pointcnn import PointCNNClassification, PointCNNSegmentation
 from torch_pointcloud.utils.imports import _PYG_LIB_AVAILABLE
 
@@ -192,3 +194,21 @@ def test_pointcnn_segmentation_num_classes_zero_head_is_identity() -> None:
         dilations=[1, 1, 1],
     )
     assert isinstance(model.head, torch.nn.Identity)
+
+
+@pytest.mark.parametrize(
+    "task",
+    [
+        pytest.param("classification", id="classification"),
+        pytest.param("semantic-segmentation", id="segmentation"),
+    ],
+)
+def test_pointcnn_norm_reaches_every_layer(task: Any) -> None:
+    norm_kwargs = {"eps": 1e-3}
+    model = create_model("pointcnn-base", task=task, in_channels=6, num_classes=10, norm_kwargs=norm_kwargs)
+    norms = [module for module in model.modules() if isinstance(module, nn.BatchNorm1d)]
+    assert norms
+    assert all(norm.eps == 1e-3 for norm in norms)
+
+    model = create_model("pointcnn-base", task=task, in_channels=6, num_classes=10, norm="instance_norm")
+    assert not any(isinstance(module, nn.BatchNorm1d) for module in model.modules())
