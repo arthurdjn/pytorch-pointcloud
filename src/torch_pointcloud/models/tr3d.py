@@ -313,6 +313,8 @@ class TR3DDetection(DetectionModel):
         Returns:
             The boxes $(c_x, c_y, c_z, d_x, d_y, d_z, \theta)$, heading $0$ for axis-aligned boxes, shape $(M, 7)$.
         """
+        # In half precision, the squares of a small heading code underflow and the gradient of `atan2` overflows.
+        box = box.float()
         center = pos + box[:, :3]
         size = torch.exp(box[:, 3:6])
         heading = torch.zeros_like(center[:, :1])
@@ -321,8 +323,7 @@ class TR3DDetection(DetectionModel):
             ratio = torch.exp(torch.sqrt(box[:, 6] ** 2 + box[:, 7] ** 2))
             width = footprint / (1 + ratio)
             size = torch.stack([width, width * ratio, size[:, 1] + size[:, 2]], dim=1)
-            # The gradient of `atan2` overflows on small codes in half precision.
-            heading = 0.5 * torch.atan2(box[:, 6:7].float(), box[:, 7:8].float())
+            heading = 0.5 * torch.atan2(box[:, 6:7], box[:, 7:8])
         return torch.cat([center, size, heading], dim=1)
 
     def decode(self, out: TR3DOutput) -> Detection3D:
