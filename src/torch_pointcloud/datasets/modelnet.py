@@ -142,27 +142,6 @@ def is_archive_metadata(file_path: PathLike, raw_dir: PathLike) -> bool:
     return "__MACOSX" in relative_path.parts or relative_path.name.startswith("._")
 
 
-def select_modelnet_classes(
-    data: List[Dict[str, Tensor]], original_classes: Sequence[str], classes: Sequence[str]
-) -> List[Dict[str, Tensor]]:
-    """Keep the samples of some classes and relabel them.
-
-    Args:
-        data: Samples whose `label` indexes `original_classes`.
-        original_classes: Class names the samples are labeled with.
-        classes: Class names to keep.
-
-    Returns:
-        The samples of `classes`, in the same order, whose `label` indexes `classes`.
-    """
-    targets = {original_classes.index(name): target for target, name in enumerate(classes)}
-    return [
-        {**sample, DataKeys.LABEL: torch.tensor(targets[int(sample[DataKeys.LABEL])], dtype=torch.long)}
-        for sample in data
-        if int(sample[DataKeys.LABEL]) in targets
-    ]
-
-
 class _ModelNet(PointCloudDataset):
     data_url: str
     resource: str
@@ -197,7 +176,12 @@ class _ModelNet(PointCloudDataset):
 
         self.process(force=force_process, num_workers=num_workers, show_progress=show_progress)
 
-        self.data = select_modelnet_classes(self._load_processed_data(), self.original_classes, self.classes)
+        targets = {self.original_classes.index(name): target for target, name in enumerate(self.classes)}
+        self.data = [
+            {**sample, DataKeys.LABEL: torch.tensor(targets[int(sample[DataKeys.LABEL])])}
+            for sample in self._load_processed_data()
+            if int(sample[DataKeys.LABEL]) in targets
+        ]
 
     @property
     def class_to_idx(self) -> dict[str, int]:
@@ -258,7 +242,7 @@ class _ModelNet(PointCloudDataset):
             ds_store.unlink()
 
         # Remove the downloaded resource
-        resource_path.unlink(missing_ok=True)
+        resource_path.unlink()
 
     def write_processed_files(self, num_workers: Optional[int] = None, show_progress: bool = True) -> bool:
         if not self.raw_files_exist():
@@ -455,7 +439,12 @@ class ModelNetNormalResampled(PointCloudDataset):
 
         self.process(force=force_process, num_workers=num_workers, show_progress=show_progress)
 
-        self.data = select_modelnet_classes(self._load_processed_data(), self.original_classes, self.classes)
+        targets = {self.original_classes.index(name): target for target, name in enumerate(self.classes)}
+        self.data = [
+            {**sample, DataKeys.LABEL: torch.tensor(targets[int(sample[DataKeys.LABEL])])}
+            for sample in self._load_processed_data()
+            if int(sample[DataKeys.LABEL]) in targets
+        ]
 
     @property
     def original_classes(self) -> Tuple[str, ...]:
@@ -514,7 +503,7 @@ class ModelNetNormalResampled(PointCloudDataset):
         extract_tar(resource_path, self.raw_dir, relative_to=archive_stem, show_progress=self.show_progress)
 
         # Remove the downloaded resource
-        resource_path.unlink(missing_ok=True)
+        resource_path.unlink()
 
     def write_processed_files(self, num_workers: Optional[int] = None, show_progress: bool = True) -> bool:
         if not self.raw_files_exist():
@@ -693,7 +682,7 @@ class ModelNet40Hdf5(PointCloudDataset):
         extract_zip(resource_path, self.raw_dir, relative_to=resource_path.stem, show_progress=self.show_progress)
 
         # Remove the downloaded resource
-        resource_path.unlink(missing_ok=True)
+        resource_path.unlink()
 
     def load(self) -> None:
         if not self.raw_files_exist():

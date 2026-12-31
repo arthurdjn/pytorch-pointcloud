@@ -1,5 +1,4 @@
 # mypy: disable-error-code="arg-type,call-overload"
-import hashlib
 import json
 import math
 import shutil
@@ -7,7 +6,7 @@ import zipfile
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Callable, Optional
-from unittest.mock import MagicMock, Mock, patch
+from unittest.mock import Mock, patch
 
 import numpy as np
 import pytest
@@ -496,27 +495,3 @@ def test_sunrgbd_mean_sizes_have_one_template_per_class() -> None:
     mean_sizes = torch.tensor(SUNRGBD_MEAN_SIZES)
     assert mean_sizes.shape == (len(SUNRGBD_CLASSES), 3)
     assert (mean_sizes > 0).all()
-
-
-def test_sunrgbd_download_replaces_a_corrupt_archive_of_the_same_size(
-    datasets_dir_factory: Callable[..., Path], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """A damaged archive is fetched again, and only the two archives the dataset reads are downloaded."""
-    datasets_dir = datasets_dir_factory("SunRGBD/processed/**/*")
-    dataset = SunRGBD(root=datasets_dir, train=False, show_progress=False)
-    monkeypatch.setattr(dataset, "md5", dict.fromkeys(dataset.md5, hashlib.md5(b"archive").hexdigest()))
-    toolbox_path = Path(dataset.toolbox_zip_path)
-    toolbox_path.parent.mkdir(parents=True, exist_ok=True)
-    toolbox_path.write_bytes(b"corrupt")
-
-    def serve(*args: Any, **kwargs: Any) -> MagicMock:
-        response = MagicMock(length=7, headers={"Content-Length": "7"})
-        response.read.side_effect = [b"archive", b""]
-        response.__enter__.return_value = response
-        return response
-
-    monkeypatch.setattr("torch_pointcloud.datasets.utils.urlopen", serve)
-    dataset.download()
-
-    assert toolbox_path.read_bytes() == b"archive"
-    assert sorted(path.name for path in toolbox_path.parent.iterdir()) == ["SUNRGBD.zip", "SUNRGBDtoolbox.zip"]

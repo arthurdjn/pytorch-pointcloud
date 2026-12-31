@@ -852,7 +852,7 @@ class S3DISHdf5(PointCloudDataset):
         extract_zip(resource_path, self.raw_dir, relative_to=resource_path.stem, show_progress=show_progress)
 
         # Cleanup the downloaded zipped file
-        resource_path.unlink(missing_ok=True)
+        resource_path.unlink()
 
     def load(self, show_progress: bool = True) -> None:
         if not self.processed_files_exist():
