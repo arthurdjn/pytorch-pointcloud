@@ -19,6 +19,8 @@ selector writes the commands.
 | `sptr`        | SphereFormer (with `torch-scatter`, up to torch 2.12)                                                                                  |
 | `kaolin`      | A faster nearest-neighbor kernel for the Chamfer distance                                                                              |
 | `lightning`   | The Lightning training modules (with `torchmetrics`)                                                                                   |
+| `laspy`       | The DALES, FOR-instance, FRACTAL and GridNet-HD datasets (`laspy[lazrs]` for LAZ files)                                                |
+| `transformers` | The text encoders of the open-vocabulary models                                                                                        |
 
 <div class="install-selector" id="install-selector" markdown="0">
   <div class="isel-row"><span class="isel-label">Package manager</span><span class="isel-opts">

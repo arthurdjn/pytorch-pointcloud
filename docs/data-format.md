@@ -22,12 +22,12 @@ Per-point tensors have one row per point.
 
 | Key         | Shape    | Dtype            | Meaning                                                                      |
 | ----------- | -------- | ---------------- | ---------------------------------------------------------------------------- |
-| `pos`       | $(N, 3)$ | float32          | Coordinates                                                                  |
+| `pos`       | $(N, 3)$ | float32          | Coordinates (float64 in FRACTAL and FOR-instance)                            |
 | `x`         | $(N, C)$ | float32          | Input features of the model (color, normals, height, ...), built by the transform |
 | `batch`     | $(N,)$   | int64            | Cloud index of each point, written by `collate`                              |
 | `color`     | $(N, 3)$ | uint8 or float32 | RGB, in $[0, 255]$ or $[0, 1]$ depending on the dataset (16-bit int32 in FRACTAL) |
 | `normal`    | $(N, 3)$ | float32          | Normals                                                                      |
-| `intensity` | $(N, 1)$ | float32          | LiDAR intensity (uint8 in ParisLille3D)                                      |
+| `intensity` | $(N, 1)$ | float32          | LiDAR intensity, on the scale of the dataset: $[0, 1]$ in KITTI, $[0, 255]$ in nuScenes, 16-bit in FRACTAL (uint8 in ParisLille3D) |
 | `return_number` | $(N, 1)$ | int64        | LiDAR return number, 1-based                                                 |
 | `number_of_returns` | $(N, 1)$ | int64    | Number of returns of the LiDAR pulse                                         |
 | `segment`   | $(N,)$   | int64            | Semantic label, see [ignore index](#ignore-index)                            |

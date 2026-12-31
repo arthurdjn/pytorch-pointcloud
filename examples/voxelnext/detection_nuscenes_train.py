@@ -204,6 +204,7 @@ def configure_criterion(args: Namespace) -> VoxelNeXtHeadLoss:
         point_cloud_range=hparams["point_cloud_range"],
         voxel_size=hparams["voxel_size"],
         feature_map_stride=hparams["feature_map_stride"],
+        # The authors' weights: in this code order, 0.2 applies to the heading and 1.0 to the velocity.
         code_weights=(1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.2, 0.2, 1.0, 1.0),
         cls_weight=1.0,
         loc_weight=0.25,

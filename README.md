@@ -87,7 +87,7 @@ import torch_pointcloud as tp
 
 model, info = tp.create_model("randlanet.semantickitti.tsung-han-wu", task="semantic-segmentation", pretrained=True, return_info=True)
 info["transform"]  # the benchmark protocol of that checkpoint on its dataset
-info["weights"]["metrics"]  # {"mIoU": 55.39, "OA": 90.05}
+info["weights"]["metrics"]  # {"mIoU": 55.33, "OA": 90.06}
 
 tp.list_models("pointnext*")  # every registered PointNeXt config
 tp.list_models(task="detection", pretrained=True)  # all detection checkpoints

@@ -1,5 +1,6 @@
 """Finetune PointGPT (S / B / L) on ScanObjectNN from its pretrained encoder, following PointGPT's `finetune_scan_*`
-configs; the hyper-parameters of each entry default to the config's."""
+configs; the hyper-parameters of each entry default to the config's. The authors' auxiliary loss on the generated
+patches is left out, so the generator (28 of the 120 M parameters of PointGPT-B) gets no gradient."""
 
 import os
 from argparse import ArgumentParser, Namespace

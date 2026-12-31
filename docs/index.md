@@ -73,7 +73,7 @@ model, info = tp.create_model(
     pretrained=True,
     return_info=True,
 )
-info["transform"]  # the benchmark protocol of that checkpoint on its dataset
+info["transform"]  # the benchmark protocol of that checkpoint on its dataset, or None (see its example)
 info["weights"]["metrics"]  # {"mIoU": 77.42, "OA": 92.00}
 
 tp.list_models(task="detection", pretrained=True)  # all detection checkpoints

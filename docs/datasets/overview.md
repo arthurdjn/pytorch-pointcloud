@@ -112,7 +112,7 @@ dataloader = PointCloudDataLoader(dataset, batch_size=32)
 
 | Dataset | Task |
 | --- | ---: |
-| [PointCloudDataset](../api/datasets/pointcloud.md)<br><span class="tp-index__detail">Base class of the loaders: the `root/<name>/raw` and `processed` paths and their existence checks. It has no download, process or transform hook; a loader implements `__getitem__` and `__len__`, and any `torch.utils.data.Dataset` returning sample dicts works as well.</span> | (any) |
+| [PointCloudDataset](../api/datasets/pointcloud.md)<br><span class="tp-index__detail">Base class of the loaders: the `root/<name>/raw` and `processed` paths and their existence checks. `process` builds the cache through the `write_processed_files` of the loader. It has no download or transform hook; a loader implements `__getitem__` and `__len__`, and any `torch.utils.data.Dataset` returning sample dicts works as well.</span> | (any) |
 
 </div>
 
