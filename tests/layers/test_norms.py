@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Any, Tuple
 
 import pytest
 import torch
@@ -32,12 +32,29 @@ def test_dim1_defers_to_graph_resolver(norm: str, expected: type) -> None:
     assert type(create_norm(norm, 8)) is expected
 
 
-def test_layer_norm_dim1_is_graph_layer_norm_not_torch() -> None:
-    """`create_norm("layer_norm", dim=1)` resolves to PyG's graph `LayerNorm`, which normalizes over all
-    nodes of a graph, not to `nn.LayerNorm`; dense $(B, N, C)$ blocks must pass the `nn.LayerNorm` class."""
-    norm = create_norm("layer_norm", 8)
-    assert type(norm) is GraphLayerNorm
-    assert not isinstance(norm, nn.LayerNorm)
+@pytest.mark.parametrize(
+    "norm",
+    [
+        pytest.param("layer_norm", id="string"),
+        pytest.param("LayerNorm", id="class-name"),
+        pytest.param(GraphLayerNorm, id="graph-class"),
+    ],
+)
+@pytest.mark.parametrize("shape", [pytest.param((10, 8), id="packed"), pytest.param((2, 5, 8), id="dense")])
+def test_layer_norm_normalizes_every_point_alone(norm: Any, shape: Tuple[int, ...]) -> None:
+    torch.manual_seed(0)
+    layer = create_norm(norm, 8)
+    assert type(layer) is GraphLayerNorm
+    x = torch.randn(shape) * 3 + 1
+    torch.testing.assert_close(layer(x), nn.LayerNorm(8)(x))
+
+
+def test_layer_norm_takes_the_graph_mode() -> None:
+    torch.manual_seed(0)
+    norm = create_norm("layer_norm", 8, mode="graph")
+    assert norm is not None
+    x, batch = torch.randn(10, 8), torch.arange(2).repeat_interleave(5)
+    torch.testing.assert_close(norm(x, batch), GraphLayerNorm(8)(x, batch))
 
 
 @pytest.mark.parametrize(

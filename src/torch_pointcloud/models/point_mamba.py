@@ -829,9 +829,8 @@ class PointMambaPretraining(PretrainingModel):
 
     Masks a fraction of the serialized patch tokens, encodes the visible tokens with Mamba blocks,
     reconstructs the masked patches' relative coordinates with a Mamba decoder and a linear head, and
-    returns the predicted and target patch coordinates, each packed with the patch index of its points, for a
-    set-to-set reconstruction objective such
-    as `chamfer_distance` from `torch_pointcloud.losses`.
+    returns the predicted and target patch coordinates, each packed with the patch index of its points. The
+    objective is their `ChamferDistance(norm="l2")` from `torch_pointcloud.losses`, which takes the four tensors.
 
     Args:
         in_channels: The number of input channels.
@@ -855,7 +854,8 @@ class PointMambaPretraining(PretrainingModel):
 
     Shape:
         - Input: $(N, C_\text{in})$ features (or `None`), $(N, 3)$ coordinates, and a $(N,)$ batch index.
-        - Output: predicted and target patches, each of shape $(B \cdot M_\text{mask}, \text{group\_size}, 3)$.
+        - Output: predicted and target points $(B \cdot G_\text{mask} \cdot M, 3)$, then the
+          $(B \cdot G_\text{mask} \cdot M,)$ patch index of each.
     """
 
     def __init__(

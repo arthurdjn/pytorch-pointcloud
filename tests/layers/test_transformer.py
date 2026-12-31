@@ -114,6 +114,17 @@ def test_cross_attention_matches_self_attention_on_its_own_tokens() -> None:
     assert torch.allclose(cross(x, x), attn(x), atol=1e-6)
 
 
+def test_attention_boolean_mask_blocks_the_true_positions() -> None:
+    torch.manual_seed(0)
+    attn = Attention(32, num_heads=2)
+    x = torch.randn(2, 6, 32)
+    mask = torch.triu(torch.ones(6, 6, dtype=torch.bool), diagonal=1)
+    additive = torch.zeros(6, 6).masked_fill(mask, float("-inf"))
+
+    torch.testing.assert_close(attn(x, mask), attn(x, additive))
+    torch.testing.assert_close(attn(x, mask)[:, :1], attn(x[:, :1]))
+
+
 def test_cross_attention_output_follows_the_queries() -> None:
     attn = CrossAttention(32, num_heads=4).eval()
     queries = torch.randn(2, 3, 32)

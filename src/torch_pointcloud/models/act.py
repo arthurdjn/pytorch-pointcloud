@@ -240,7 +240,8 @@ class ACTPretraining(PretrainingModel):
     Masks a fraction of the patch tokens and encodes the visible ones, behind a class token, with the Point-MAE
     transformer; a transformer decoder fills learnable mask tokens at the masked centers and a linear projection maps
     them to the patch features of a frozen `ACTDiscreteVAE` teacher. `forward` returns the student predictions and
-    the teacher targets of the masked patches, for a cosine-similarity objective.
+    the teacher targets of the masked patches, for a cosine-similarity objective. The teacher gets no gradient but
+    follows the training mode of the model, so its batch normalization statistics move in training mode.
 
     Args:
         in_channels: Number of input channels (unused beyond coordinates; kept for the registry contract).

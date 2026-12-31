@@ -89,7 +89,8 @@ def chamfer_distance(
 
     The `"l2"` variant sums the two directed means of squared distances (no square root, no
     halving); the `"l1"` variant averages the two directed means of euclidean distances. Both
-    follow the reference pretraining convention, so losses are comparable with published values.
+    follow the reference pretraining convention, so losses are comparable with published values. The
+    distances are computed in at least float32, whatever the precision of the points.
 
     The nearest neighbors come from the `sided_distance` kernel of
     [kaolin](https://github.com/NVIDIAGameWorks/kaolin) when it is installed and the points are on CUDA,
@@ -133,6 +134,10 @@ def chamfer_distance(
     if norm not in ("l1", "l2"):
         raise ValueError(f"`norm` must be 'l1' or 'l2', got {norm!r}.")
 
+    # Autocast leaves the predictions in half precision, and the nearest neighbor kernels take one dtype.
+    dtype = torch.promote_types(torch.promote_types(pred.dtype, target.dtype), torch.float32)
+    pred, target = pred.to(dtype), target.to(dtype)
+
     single_set = pred_batch is None and target_batch is None
     if pred_batch is None:
         pred_batch = pred.new_zeros(pred.shape[0], dtype=torch.long)
@@ -147,18 +152,22 @@ def chamfer_distance(
     # Nearest neighbors found without autograd, then only the matched pairs differentiated.
     nearest_target = target[_nearest_index(pred, pred_batch, target, target_batch, num_sets)]
     nearest_pred = pred[_nearest_index(target, target_batch, pred, pred_batch, num_sets)]
-    dist_pred = (pred - nearest_target).pow(2).sum(-1)  # (N,)
-    dist_target = (target - nearest_pred).pow(2).sum(-1)  # (M,)
+    diff_pred = pred - nearest_target  # (N, 3)
+    diff_target = target - nearest_pred  # (M, 3)
     if norm == "l1":
-        return (dist_pred.sqrt().mean() + dist_target.sqrt().mean()) / 2
-    return dist_pred.mean() + dist_target.mean()
+        # `vector_norm` has a zero gradient at zero, where the square root has an infinite one.
+        dist_pred = torch.linalg.vector_norm(diff_pred, dim=-1)
+        dist_target = torch.linalg.vector_norm(diff_target, dim=-1)
+        return (dist_pred.mean() + dist_target.mean()) / 2
+    return diff_pred.pow(2).sum(-1).mean() + diff_target.pow(2).sum(-1).mean()
 
 
 class ChamferDistance(nn.Module):
     r"""Module form of [`chamfer_distance`][torch_pointcloud.losses.chamfer.chamfer_distance].
 
-    The reconstruction criterion of the masked point modeling models, whose pretraining `forward` returns
-    the `(pred, target, pred_batch, target_batch)` tuple this module takes.
+    The reconstruction criterion of masked point modeling. `PointMAEPretraining`, `PointM2AEPretraining`,
+    `PointGPTPretraining` and `PointMambaPretraining` return the `(pred, target, pred_batch, target_batch)` tuple this
+    module takes; `PCPMAEPretraining` and `ReConPretraining` return the same four tensors followed by two others.
 
     Args:
         norm: Distance variant, `"l1"` (euclidean) or `"l2"` (squared euclidean).

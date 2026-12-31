@@ -621,7 +621,8 @@ class ReConPretraining(PretrainingModel):
     centered coordinates of the masked groups from learnable mask tokens, as in Point-MAE, and the image and text
     queries are projected to the widths of the frozen image and text encoders whose features they regress. `forward`
     returns the predicted and target coordinates of the masked groups, each packed with the group index of its
-    points, followed by the projected image and text queries.
+    points, followed by the projected image and text queries. The objective is the `ChamferDistance(norm="l2")` from
+    `torch_pointcloud.losses` of the first four tensors plus the smooth L1 loss of each query against its frozen feature.
 
     Args:
         in_channels: Number of input channels (unused beyond coordinates; kept for the registry contract).

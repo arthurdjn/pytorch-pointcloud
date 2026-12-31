@@ -6,12 +6,14 @@ from torch_pointcloud.layers import PointPatchEmbed
 from torch_pointcloud.models import point_m2ae
 from torch_pointcloud.models.point_m2ae import (
     HierarchicalEncoder,
+    HierarchicalEncoderMAE,
     PointM2AEClassification,
     PointM2AEPartSegmentation,
     PointM2AEPretraining,
     local_attention_mask,
     multi_scale_group,
 )
+from torch_pointcloud.ops.masking import random_mask
 from torch_pointcloud.utils.imports import (
     _PYG_LIB_AVAILABLE,
 )
@@ -235,7 +237,9 @@ def test_point_m2ae_segmentation_reset_classifier_zero() -> None:
     assert isinstance(model.head, torch.nn.Identity)
 
 
-def test_point_m2ae_segmentation_ragged_batch_raises() -> None:
+@pytest.mark.parametrize("dtype", [pytest.param(torch.int64, id="int64"), pytest.param(torch.int32, id="int32")])
+def test_point_m2ae_segmentation_takes_clouds_of_different_sizes(dtype: torch.dtype) -> None:
+    torch.manual_seed(0)
     model = PointM2AEPartSegmentation(
         in_channels=0,
         num_classes=5,
@@ -248,12 +252,14 @@ def test_point_m2ae_segmentation_ragged_batch_raises() -> None:
         num_heads=2,
     )
     model.eval()
-    pos = torch.randn(128, 3)
-    batch = torch.cat([torch.zeros(96), torch.ones(32)]).long()
-    category = torch.nn.functional.one_hot(torch.tensor([0, 1]), 16).float()
+    pos = torch.randn(160, 3)
+    batch = torch.tensor([0] * 100 + [1] * 60, dtype=dtype)
+    category = torch.nn.functional.one_hot(torch.tensor([0, 3]), 16).float()
 
-    with pytest.raises(ValueError, match="same number of points per sample"):
-        model(None, pos, batch, category)
+    with torch.no_grad():
+        out = model(None, pos, batch, category)
+        alone = [model(None, pos[batch == i], batch[batch == i] * 0, category[i : i + 1]) for i in range(2)]
+    torch.testing.assert_close(out, torch.cat(alone), atol=1e-5, rtol=1e-5)
 
 
 def test_point_m2ae_segmentation_forward_head_pre_logits() -> None:
@@ -273,9 +279,72 @@ def test_point_m2ae_segmentation_forward_head_pre_logits() -> None:
     category = torch.nn.functional.one_hot(torch.tensor([0, 3]), 16).float()
     with torch.no_grad():
         x_vis_list, centers = model.forward_features(None, pos, batch)
-        feat = model.forward_decoder(x_vis_list, centers, pos, batch)
-        pre = model.forward_head(feat, category, pre_logits=True)
+        feat = model.forward_decoder(x_vis_list, centers, pos, batch, category)
+        pre = model.forward_head(feat, pre_logits=True)
     assert pre.shape == (2 * 2048, 3 * 1024 * 2 + 64)
+
+
+def _mae_encoder() -> HierarchicalEncoderMAE:
+    return HierarchicalEncoderMAE(
+        encoder_depths=(1, 1, 1),
+        encoder_dims=(24, 48, 96),
+        num_heads=4,
+        mask_ratio=0.75,
+    )
+
+
+def test_hierarchical_encoder_mae_shows_the_neighbors_of_the_visible_tokens() -> None:
+    torch.manual_seed(0)
+    pos, batch = _packed(2, 256)
+    neighborhoods, centers, idxs = multi_scale_group(pos, batch, (32, 16, 8), (8, 4, 2))
+    top = torch.tensor([[True] * 6 + [False] * 2, [False] * 2 + [True] * 6])
+
+    _, _, masks = _mae_encoder().eval()(neighborhoods, centers, idxs, bool_masked_pos_top=top)
+
+    for stage in (1, 2):
+        neighbors = idxs[stage].reshape(masks[stage].numel(), -1)
+        visible = neighbors[~masks[stage].flatten()].unique()
+        assert torch.equal((~masks[stage - 1]).flatten().nonzero().flatten(), visible)
+
+
+def test_hierarchical_encoder_mae_ignores_the_padding() -> None:
+    torch.manual_seed(0)
+    encoder = _mae_encoder().eval()
+    pos, batch = _packed(4, 256)
+    pos = pos * 0.2
+    top = random_mask(4, 8, 0.75)
+
+    def encode(clouds: list[int]) -> tuple[list[torch.Tensor], list[torch.Tensor]]:
+        index = torch.cat([(batch == i).nonzero().flatten() for i in clouds])
+        packed = torch.arange(len(clouds)).repeat_interleave(256)
+        groups = multi_scale_group(pos[index], packed, (32, 16, 8), (8, 4, 2))
+        x, visible, _ = encoder(*groups, bool_masked_pos_top=top[clouds])
+        return x, visible
+
+    x, visible = encode([0, 1, 2, 3])
+    assert not visible[0].all()
+    for i in range(4):
+        x_alone, visible_alone = encode([i])
+        for stage in range(3):
+            torch.testing.assert_close(
+                x[stage][i][visible[stage][i]], x_alone[stage][0][visible_alone[stage][0]], atol=1e-5, rtol=1e-4
+            )
+
+
+def test_hierarchical_encoder_mae_is_finite_in_half_precision() -> None:
+    torch.manual_seed(0)
+    encoder = _mae_encoder().eval().half()
+    neighborhoods, centers, idxs = multi_scale_group(*_packed(4, 256), (32, 16, 8), (8, 4, 2))
+
+    x, visible, _ = encoder(
+        [n.half() for n in neighborhoods],
+        [c.half() for c in centers],
+        idxs,
+        bool_masked_pos_top=random_mask(4, 8, 0.75),
+    )
+
+    assert not visible[0].all()
+    assert all(torch.isfinite(stage).all() for stage in x)
 
 
 def test_point_m2ae_mae_basic() -> None:

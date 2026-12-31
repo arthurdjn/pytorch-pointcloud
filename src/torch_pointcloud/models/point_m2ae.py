@@ -8,6 +8,7 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, Union
 import torch
 from torch import Tensor, nn
 from torch_geometric.nn import MLP
+from torch_geometric.utils import scatter
 
 import torch_pointcloud.transforms as T
 from torch_pointcloud.datasets.modelnet import MODELNET40_CLASSES
@@ -580,8 +581,7 @@ class PointM2AEPartSegmentation(PartSegmentationModel):
     This implementation is adapted from the official repository :github: [ZrrSkywalker/Point-M2AE](https://github.com/ZrrSkywalker/Point-M2AE).
 
     Per-stage encoder features are propagated back to the full-resolution cloud, concatenated with
-    a global feature and the one-hot object label, and decoded into per-point logits. Every sample
-    in the packed batch must contain the same number of points; a ragged batch raises `ValueError`.
+    a global feature and the one-hot object label, and decoded into per-point logits.
 
     Args:
         in_channels: The number of per-point feature channels concatenated to the coordinates ($0$ for coordinates only).
@@ -711,44 +711,38 @@ class PointM2AEPartSegmentation(PartSegmentationModel):
         x_vis_list = self.h_encoder(neighborhoods, centers, idxs, return_stages=True)
         return x_vis_list, centers
 
-    def forward_decoder(self, x_vis_list: List[Tensor], centers: List[Tensor], pos: Tensor, batch: Tensor) -> Tensor:
-        batch_size = int(batch.max().item()) + 1
-        counts = batch.bincount()
-        if bool((counts != counts[0]).any()):
-            raise ValueError(
-                f"{self.__class__.__name__} requires the same number of points per sample, got per-sample "
-                f"counts from {int(counts.min())} to {int(counts.max())}."
-            )
-
-        num_points = pos.size(0) // batch_size
+    def forward_decoder(
+        self,
+        x_vis_list: List[Tensor],
+        centers: List[Tensor],
+        pos: Tensor,
+        batch: Tensor,
+        category: Tensor,
+    ) -> Tensor:
         feats: List[Tensor] = []
         for i in range(len(x_vis_list)):
             center_pos, center_batch = dense_centers_to_packed(centers[i])
             x_groups = x_vis_list[i].reshape(center_pos.size(0), -1)
             f, _, _ = self.propagations[i](x_groups, center_pos, center_batch, pos, pos, batch)
-            feats.append(f.reshape(batch_size, num_points, -1).transpose(1, 2))
-        return torch.cat(feats, dim=1)
+            feats.append(f)
+        x = torch.cat(feats, dim=1)
 
-    def forward_head(self, x: Tensor, category: Tensor, pre_logits: bool = False) -> Tensor:
-        B = x.size(0)
-        N = x.size(2)
-        x_max = torch.max(x, 2)[0]
-        x_avg = torch.mean(x, 2)
-        x_max_feature = x_max.view(B, -1).unsqueeze(-1).repeat(1, 1, N)
-        x_avg_feature = x_avg.view(B, -1).unsqueeze(-1).repeat(1, 1, N)
-        cls_label_feature = self.label_conv(category).unsqueeze(-1).repeat(1, 1, N)
-        x_global_feature = torch.cat((x_max_feature + x_avg_feature, cls_label_feature), 1)
+        index = batch.long()
+        x_max = scatter(x, index, dim=0, reduce="max")
+        # A sum over many points in half precision loses its small terms.
+        x_mean = scatter(x.to(torch.promote_types(x.dtype, torch.float32)), index, dim=0, reduce="mean").to(x.dtype)
+        x_global = torch.cat([x_max + x_mean, self.label_conv(category)], dim=1)
+        return torch.cat([x_global[batch], x], dim=1)
 
-        x = torch.cat((x_global_feature, x), 1)
-        x = x.transpose(1, 2).reshape(B * N, -1)
+    def forward_head(self, x: Tensor, pre_logits: bool = False) -> Tensor:
         return x if pre_logits else self.head(x)
 
     def forward(self, x: OptTensor, pos: Tensor, batch: Tensor, category: Tensor) -> Tensor:
         self.check_category(category)
 
         x_vis_list, centers = self.forward_features(x, pos, batch)
-        x = self.forward_decoder(x_vis_list, centers, pos, batch)
-        return self.forward_head(x, category)
+        x = self.forward_decoder(x_vis_list, centers, pos, batch, category)
+        return self.forward_head(x)
 
 
 class PointM2AEPretraining(PretrainingModel):
@@ -759,7 +753,8 @@ class PointM2AEPretraining(PretrainingModel):
 
     The model masks tokens at the coarsest stage, back-propagates the mask through the multi-scale
     grouping, encodes the visible tokens with the hierarchical encoder and reconstructs the masked
-    local neighborhoods with a hierarchical decoder and a reconstruction head.
+    local neighborhoods with a hierarchical decoder and a reconstruction head. The objective is the
+    `ChamferDistance(norm="l2")` from `torch_pointcloud.losses`, which takes the four tensors `forward` returns.
 
     Args:
         in_channels: The number of input channels (unused; coordinates drive the grouping).
@@ -770,7 +765,7 @@ class PointM2AEPretraining(PretrainingModel):
         encoder_dims: The encoder channel width per stage.
         token_local_channels: Hidden widths of the first-stage token embedder's per-point MLP.
         token_global_channels: Hidden widths of the first-stage token embedder's per-group MLP.
-        local_radius: The local-attention radius per stage (disabled during pre-training).
+        local_radius: The local-attention radius per stage (unused: the visible tokens attend to each other globally).
         decoder_depths: The number of decoder blocks per stage.
         decoder_dims: The decoder channel width per stage.
         decoder_up_blocks: The number of residual blocks in each feature-propagation stage.
@@ -833,7 +828,6 @@ class PointM2AEPretraining(PretrainingModel):
         return HierarchicalEncoderMAE(
             encoder_depths=self.encoder_depths,
             encoder_dims=self.encoder_dims,
-            local_radius=self.local_radius,
             num_heads=self.num_heads,
             mask_ratio=self.mask_ratio,
             drop_path=self.drop_path,
@@ -950,13 +944,12 @@ class HierarchicalEncoderMAE(nn.Module):
 
     The coarsest-stage mask is sampled and propagated to finer stages through the neighbor indices,
     so a fine token is visible only if it contributes to a visible coarse token. Visible tokens are
-    packed per sample to the longest visible length and processed with a per-stage local-attention
-    mask.
+    packed per sample to the longest visible length and attend to every visible token of their sample,
+    never to the padding.
 
     Args:
         encoder_depths: The number of transformer blocks per stage.
         encoder_dims: The channel width per stage.
-        local_radius: The local-attention radius per stage.
         num_heads: The number of attention heads.
         mask_ratio: The fraction of coarsest-stage tokens to mask.
         drop_path: The maximum stochastic depth rate.
@@ -972,7 +965,6 @@ class HierarchicalEncoderMAE(nn.Module):
         self,
         encoder_depths: Sequence[int],
         encoder_dims: Sequence[int],
-        local_radius: Sequence[float],
         num_heads: int,
         mask_ratio: float,
         drop_path: float = 0.1,
@@ -989,7 +981,6 @@ class HierarchicalEncoderMAE(nn.Module):
 
         self.encoder_depths = list(encoder_depths)
         self.encoder_dims = list(encoder_dims)
-        self.local_radius = list(local_radius)
         self.mask_ratio = mask_ratio
 
         self.token_embed = nn.ModuleList()
@@ -1061,9 +1052,9 @@ class HierarchicalEncoderMAE(nn.Module):
         for i in range(len(neighborhoods) - 1, 0, -1):
             b, g, k, _ = neighborhoods[i].shape
             idx = idxs[i].reshape(b * g, -1)
-            idx_masked = ~(bool_masked_pos[-1].reshape(-1).unsqueeze(-1)) * idx
-            idx_masked = idx_masked.reshape(-1).long()
-            masked_pos = torch.ones(b * centers[i - 1].shape[1], device=idx.device).scatter(0, idx_masked, 0).bool()
+            visible = idx[~bool_masked_pos[-1].reshape(-1)].reshape(-1)
+            masked_pos = torch.ones(b * centers[i - 1].shape[1], dtype=torch.bool, device=idx.device)
+            masked_pos[visible] = False
             bool_masked_pos.append(masked_pos.reshape(b, centers[i - 1].shape[1]))
 
         bool_masked_pos.reverse()
@@ -1080,35 +1071,21 @@ class HierarchicalEncoderMAE(nn.Module):
                 group_input_tokens = self.token_embed[i](x_vis_neighborhoods)
 
             bool_vis_pos = ~(bool_masked_pos[i])
-            batch_size, seq_len, C = group_input_tokens.size()
+            lengths = bool_vis_pos.sum(dim=1)
+            valid = torch.arange(int(lengths.max()), device=lengths.device) < lengths.unsqueeze(1)  # (B, L)
+            x_vis = group_input_tokens.new_zeros(*valid.shape, group_input_tokens.size(-1))
+            x_vis[valid] = group_input_tokens[bool_vis_pos]
+            visible_center = centers[i].new_zeros(*valid.shape, 3)
+            visible_center[valid] = centers[i][bool_vis_pos]
 
-            vis_tokens_len = bool_vis_pos.long().sum(dim=1)
-            max_tokens_len = int(torch.max(vis_tokens_len).item())
-            x_vis = group_input_tokens.new_zeros(batch_size, max_tokens_len, C)
-            masked_center = centers[i].new_zeros(batch_size, max_tokens_len, 3)
-            mask_vis = centers[i].new_ones(batch_size, max_tokens_len, max_tokens_len)
-
-            for bz in range(batch_size):
-                vis_tokens = group_input_tokens[bz][bool_vis_pos[bz]]
-                x_vis[bz][0 : vis_tokens_len[bz]] = vis_tokens
-                vis_centers = centers[i][bz][bool_vis_pos[bz]]
-                masked_center[bz][0 : vis_tokens_len[bz]] = vis_centers
-                mask_vis[bz][0 : vis_tokens_len[bz], 0 : vis_tokens_len[bz]] = 0
-
-            if self.local_radius[i] > 0:
-                mask_radius = local_att_mask(masked_center, self.local_radius[i])
-                mask_vis_att = mask_radius * mask_vis
-            else:
-                mask_vis_att = mask_vis
-
-            pos = self.encoder_pos_embeds[i](masked_center)
-            x_vis = self.encoder_blocks[i](x_vis, pos, local_attention_mask(mask_vis_att))
+            pos = self.encoder_pos_embeds[i](visible_center)
+            x_vis = self.encoder_blocks[i](x_vis, pos, ~valid[:, None, None, :])
             x_vis_list.append(x_vis)
-            mask_vis_list.append(~(mask_vis[:, :, 0].bool()))
+            mask_vis_list.append(valid)
 
             if i != len(centers) - 1:
                 group_input_tokens = group_input_tokens.to(x_vis.dtype)
-                group_input_tokens[bool_vis_pos] = x_vis[~(mask_vis[:, :, 0].bool())]
+                group_input_tokens[bool_vis_pos] = x_vis[valid]
                 x_vis = group_input_tokens
 
         for i in range(len(x_vis_list)):

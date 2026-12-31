@@ -9,7 +9,7 @@ from torch_geometric.nn import MLP
 
 from torch_pointcloud.layers.act import create_act
 from torch_pointcloud.layers.dropouts import DropPath
-from torch_pointcloud.layers.norms import create_norm, is_graph_layer_norm
+from torch_pointcloud.layers.norms import create_norm
 from torch_pointcloud.utils.imports import _FLASH_ATTN_GITHUB_URL, optional_import
 from torch_pointcloud.utils.types import OptTensor
 
@@ -24,9 +24,9 @@ class Attention(nn.Module):
     r"""Multi-head self-attention over a dense token sequence.
 
     Computes scaled dot-product attention with a single fused `qkv` projection and an
-    output `proj`. An optional additive `mask` is added to the pre-softmax attention
-    logits, which supports local / windowed attention (masked positions get a large
-    negative bias).
+    output `proj`. An optional `mask` supports local / windowed attention: a boolean one
+    blocks the positions where it is `True`, as in `nn.MultiheadAttention`, any other is
+    added to the pre-softmax attention logits (masked positions get a large negative bias).
 
     Args:
         dim: Token dimension $C$. Must be divisible by `num_heads`.
@@ -79,7 +79,7 @@ class Attention(nn.Module):
 
         attn = (q @ k.transpose(-2, -1)) * self.scale
         if mask is not None:
-            attn = attn + mask
+            attn = attn.masked_fill(mask, float("-inf")) if mask.dtype == torch.bool else attn + mask
 
         attn = attn.softmax(dim=-1)
         attn = self.attn_drop(attn)
@@ -215,9 +215,6 @@ class TransformerBlock(nn.Module):
         norm_kwargs: Optional[Dict[str, Any]] = None,
     ) -> None:
         super().__init__()
-        if is_graph_layer_norm(norm):
-            # PyG resolves "layer_norm" to a graph LayerNorm, which normalizes over every token of the batch.
-            norm_kwargs = {"mode": "node", **(norm_kwargs or {})}
 
         def make_norm() -> nn.Module:
             module = create_norm(norm, dim, **(norm_kwargs or {}))
@@ -410,9 +407,6 @@ class PackedTransformerBlock(nn.Module):
         use_flash_attn: bool = True,
     ) -> None:
         super().__init__()
-        if is_graph_layer_norm(norm):
-            # PyG resolves "layer_norm" to a graph LayerNorm, which normalizes over every sample of the packed batch.
-            norm_kwargs = {"mode": "node", **(norm_kwargs or {})}
 
         def make_norm() -> nn.Module:
             module = create_norm(norm, embed_dim, **(norm_kwargs or {}))

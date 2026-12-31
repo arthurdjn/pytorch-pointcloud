@@ -390,9 +390,11 @@ class PointBERTPretraining(PretrainingModel):
     drawn uniformly from `mask_ratio`, centered on a random patch) with a learned mask token while
     keeping their positional embeddings. It then runs the transformer and exposes a
     token-classification head (`lm_head`, predicting dVAE codebook ids) and a contrastive class
-    head (`cls_head`). In eval mode no tokens are masked. The MoCo / cutmix machinery of the full
-    pretraining objective is omitted; this module is the reusable encoder that downstream
-    finetuning loads.
+    head (`cls_head`). In eval mode no tokens are masked. The objective is the cross entropy of the
+    masked `logits` against codebook ids: the `argmax` of `PointBERTDiscreteVAE.group_logits` on the
+    returned `neighborhood` and `center`; it gives `cls_head` no gradient, so `DistributedDataParallel` needs
+    `find_unused_parameters=True`. The MoCo / cutmix machinery of the full pretraining objective is omitted;
+    this module is the reusable encoder that downstream finetuning loads.
 
     Args:
         in_channels: The number of per-point feature channels concatenated to the coordinates ($0$ for coordinates only).
@@ -421,8 +423,9 @@ class PointBERTPretraining(PretrainingModel):
 
     Shape:
         - Input: $(N, 3)$ and $(N,)$.
-        - Output: a dict with `cls_feature` $(B, \text{cls\_dim})$, `logits` $(B, G, \text{num\_tokens})$ and the
-          boolean `mask` $(B, G)$, `True` where the token was masked (all `False` at eval).
+        - Output: a dict with `cls_feature` $(B, \text{cls\_dim})$, `logits` $(B, G, \text{num\_tokens})$, the
+          boolean `mask` $(B, G)$, `True` where the token was masked (all `False` at eval), and the embedded
+          patches: `neighborhood` $(B, G, M, 3)$, centered, and `center` $(B, G, 3)$.
 
     Example:
         ```python
@@ -568,6 +571,7 @@ class PointBERTPretraining(PretrainingModel):
     def forward(self, x: OptTensor, pos: Tensor, batch: Tensor) -> Dict[str, Tensor]:
         if x is None:
             neighborhood, center = group(pos, batch, self.num_groups, self.group_size, random_start=self.training)
+            features = neighborhood
         else:
             neighborhood, center, neighbor_idx = group(
                 pos,
@@ -577,9 +581,9 @@ class PointBERTPretraining(PretrainingModel):
                 random_start=self.training,
                 return_indices=True,
             )
-            neighborhood = torch.cat([neighborhood, x[neighbor_idx].reshape(*neighborhood.shape[:3], -1)], dim=-1)
+            features = torch.cat([neighborhood, x[neighbor_idx].reshape(*neighborhood.shape[:3], -1)], dim=-1)
 
-        tokens = self.encoder(neighborhood)
+        tokens = self.encoder(features)
         tokens = self.reduce_dim(tokens)
 
         B, G, _ = tokens.shape
@@ -602,7 +606,13 @@ class PointBERTPretraining(PretrainingModel):
 
         cls_feature = self.cls_head(x_seq[:, 0])
         logits = self.lm_head(x_seq[:, 1:])
-        return {"cls_feature": cls_feature, "logits": logits, "mask": mask}
+        return {
+            "cls_feature": cls_feature,
+            "logits": logits,
+            "mask": mask,
+            "neighborhood": neighborhood,
+            "center": center,
+        }
 
 
 class TokenDGCNN(nn.Module):
@@ -915,8 +925,25 @@ class PointBERTDiscreteVAE(PretrainingModel):
             norm_kwargs=self.norm_kwargs,
         )
 
+    def group_logits(self, neighborhood: Tensor, center: Tensor) -> Tensor:
+        r"""Return the codebook logits of the given patches. Their `argmax` gives the labels of the masked patches in
+        Point-BERT pretraining.
+
+        Args:
+            neighborhood: Centered patches of shape $(B, G, M, 3)$.
+            center: Patch centers of shape $(B, G, 3)$.
+
+        Returns:
+            Logits over the codebook of shape $(B, G, \text{num\_tokens})$.
+        """
+        logits = self.dgcnn_1(self.encoder(neighborhood), center)
+        return logits
+
     def tokenize(self, pos: Tensor, batch: Tensor) -> Tensor:
-        r"""Return the codebook logits of every group, without sampling or decoding them.
+        r"""Group a point cloud and return the codebook logits of every group, without sampling or decoding them.
+
+        In training mode the groups are drawn at random, so they are not the ones of another model on the same points:
+        use `group_logits` to label the patches of a `PointBERTPretraining`.
 
         Args:
             pos: Point coordinates of shape $(N, 3)$.
@@ -926,8 +953,7 @@ class PointBERTDiscreteVAE(PretrainingModel):
             Logits over the codebook of shape $(B, G, \text{num\_tokens})$.
         """
         neighborhood, center = group(pos, batch, self.num_groups, self.group_size, random_start=self.training)
-        feat = self.encoder(neighborhood)
-        logits = self.dgcnn_1(feat, center)
+        logits = self.group_logits(neighborhood, center)
         return logits
 
     def forward(
