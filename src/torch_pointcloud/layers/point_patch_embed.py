@@ -7,6 +7,8 @@ import torch.nn as nn
 from torch import Tensor
 from torch_geometric.nn import MLP
 
+from .norms import is_graph_layer_norm
+
 
 class PointPatchEmbed(nn.Module):
     r"""Mini-PointNet patch (token) embedding for grouped point clouds.
@@ -61,6 +63,10 @@ class PointPatchEmbed(nn.Module):
         super().__init__()
         self.embed_dim = embed_dim
         self.mid_channels = local_channels[-1]
+        if is_graph_layer_norm(norm):
+            # per-point statistics instead of the graph-wide default
+            norm_kwargs = {"mode": "node", **(norm_kwargs or {})}
+
         factory_kwargs: Dict[str, Any] = dict(
             act=act, act_kwargs=act_kwargs, norm=norm, norm_kwargs=norm_kwargs, plain_last=True
         )

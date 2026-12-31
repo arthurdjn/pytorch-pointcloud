@@ -63,7 +63,9 @@ def create_norm(
 
     For `dim == 1`, defers to PyG's `normalization_resolver` (graph-aware norms
     plus `BatchNorm1d`), except `"group_norm"` and `"instance_norm"`, which resolve
-    to the packed `GroupNorm` and `InstanceNorm`. For `dim` $\in \{2, 3\}$, maps common norm names to
+    to the packed `GroupNorm` and `InstanceNorm`. The PyG `LayerNorm` is built with `mode="node"`,
+    which normalizes every point alone as `nn.LayerNorm` does; `mode="graph"` selects
+    its statistics over all the points of a batch element. For `dim` $\in \{2, 3\}$, maps common norm names to
     the matching `nn.*Nd` variant. Pass a class or an existing instance to
     bypass string resolution. When `conditions` is given, the resolved norm is
     wrapped in a per-condition `PDNorm` for multi-dataset (prompt-driven) training.
@@ -95,6 +97,9 @@ def create_norm(
 
     if isinstance(norm, nn.Module):
         return norm
+
+    if dim == 1 and is_graph_layer_norm(norm):
+        norm_kwargs = {"mode": "node", **norm_kwargs}
 
     if isinstance(norm, str):
         key = norm.lower().replace("-", "_")
