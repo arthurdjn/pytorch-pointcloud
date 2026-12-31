@@ -237,7 +237,8 @@ def test_point_m2ae_segmentation_reset_classifier_zero() -> None:
     assert isinstance(model.head, torch.nn.Identity)
 
 
-def test_point_m2ae_segmentation_ragged_batch_raises() -> None:
+def test_point_m2ae_segmentation_takes_clouds_of_different_sizes() -> None:
+    torch.manual_seed(0)
     model = PointM2AEPartSegmentation(
         in_channels=0,
         num_classes=5,
@@ -250,12 +251,14 @@ def test_point_m2ae_segmentation_ragged_batch_raises() -> None:
         num_heads=2,
     )
     model.eval()
-    pos = torch.randn(128, 3)
-    batch = torch.cat([torch.zeros(96), torch.ones(32)]).long()
-    category = torch.nn.functional.one_hot(torch.tensor([0, 1]), 16).float()
+    pos = torch.randn(160, 3)
+    batch = torch.tensor([0] * 100 + [1] * 60)
+    category = torch.nn.functional.one_hot(torch.tensor([0, 3]), 16).float()
 
-    with pytest.raises(ValueError, match="same number of points per sample"):
-        model(None, pos, batch, category)
+    with torch.no_grad():
+        out = model(None, pos, batch, category)
+        alone = [model(None, pos[batch == i], batch[batch == i] * 0, category[i : i + 1]) for i in range(2)]
+    torch.testing.assert_close(out, torch.cat(alone), atol=1e-5, rtol=1e-5)
 
 
 def test_point_m2ae_segmentation_forward_head_pre_logits() -> None:
@@ -275,8 +278,8 @@ def test_point_m2ae_segmentation_forward_head_pre_logits() -> None:
     category = torch.nn.functional.one_hot(torch.tensor([0, 3]), 16).float()
     with torch.no_grad():
         x_vis_list, centers = model.forward_features(None, pos, batch)
-        feat = model.forward_decoder(x_vis_list, centers, pos, batch)
-        pre = model.forward_head(feat, category, pre_logits=True)
+        feat = model.forward_decoder(x_vis_list, centers, pos, batch, category)
+        pre = model.forward_head(feat, pre_logits=True)
     assert pre.shape == (2 * 2048, 3 * 1024 * 2 + 64)
 
 

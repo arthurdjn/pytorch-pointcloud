@@ -471,8 +471,7 @@ class PointMAEPartSegmentation(PartSegmentationModel):
     Tokenizes local groups with a mini-PointNet encoder, processes them with a plain transformer
     encoder, concatenates the normalized hidden states at three block depths, and propagates the
     group features back to every point with a PointNet++-style feature propagation (`PointNet2FeaturePropagation`). A
-    category-conditioned global branch is fused before the per-point classifier. Every sample in
-    the packed batch must contain the same number of points; a ragged batch raises `ValueError`.
+    category-conditioned global branch is fused before the per-point classifier.
 
     Args:
         in_channels: Number of per-point feature channels concatenated to the coordinates ($0$ for coordinates only).
@@ -654,33 +653,16 @@ class PointMAEPartSegmentation(PartSegmentationModel):
         return x_feat, center, batch
 
     def forward_decoder(self, x_feat: Tensor, pos: Tensor, batch: Tensor, center: Tensor, category: Tensor) -> Tensor:
-        B = x_feat.size(0)
-        counts = batch.bincount()
-        if bool((counts != counts[0]).any()):
-            raise ValueError(
-                f"{self.__class__.__name__} requires the same number of points per sample, got per-sample "
-                f"counts from {int(counts.min())} to {int(counts.max())}."
-            )
+        B, _, G = x_feat.shape
+        x_global = torch.cat([x_feat.amax(dim=2), x_feat.mean(dim=2), self.label_conv(category)], dim=1)
 
-        N = pos.size(0) // B
-
-        x_max = torch.max(x_feat, 2)[0]
-        x_avg = torch.mean(x_feat, 2)
-        x_max_feature = x_max.view(B, -1).unsqueeze(-1).repeat(1, 1, N)
-        x_avg_feature = x_avg.view(B, -1).unsqueeze(-1).repeat(1, 1, N)
-        cls_label_feature = self.label_conv(category).unsqueeze(-1).repeat(1, 1, N)
-        x_global_feature = torch.cat([x_max_feature, x_avg_feature, cls_label_feature], 1)
-
-        group_batch = torch.arange(B, device=pos.device).repeat_interleave(self.num_groups)
-        x_groups = x_feat.transpose(1, 2).reshape(B * self.num_groups, -1)
-        center_pos = center.reshape(B * self.num_groups, self.spatial_dim)
-        f_level_0, _, _ = self.propagation_0(x_groups, center_pos, group_batch, pos, pos, batch)
-        f_level_0 = f_level_0.reshape(B, N, -1).transpose(1, 2)
-        return torch.cat([f_level_0, x_global_feature], 1)
+        group_batch = torch.arange(B, device=pos.device).repeat_interleave(G)
+        x_groups = x_feat.transpose(1, 2).reshape(B * G, -1)
+        center_pos = center.reshape(B * G, self.spatial_dim)
+        x_point, _, _ = self.propagation_0(x_groups, center_pos, group_batch, pos, pos, batch)
+        return torch.cat([x_point, x_global[batch]], dim=1)
 
     def forward_head(self, x: Tensor, pre_logits: bool = False) -> Tensor:
-        B, _, N = x.shape
-        x = x.transpose(1, 2).reshape(B * N, -1)
         return x if pre_logits else self.head(x)
 
     def forward(self, x: OptTensor, pos: Tensor, batch: Tensor, category: Tensor) -> Tensor:

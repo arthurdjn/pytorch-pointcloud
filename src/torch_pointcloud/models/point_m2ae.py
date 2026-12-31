@@ -8,6 +8,7 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, Union
 import torch
 from torch import Tensor, nn
 from torch_geometric.nn import MLP
+from torch_geometric.utils import scatter
 
 import torch_pointcloud.transforms as T
 from torch_pointcloud.datasets.modelnet import MODELNET40_CLASSES
@@ -580,8 +581,7 @@ class PointM2AEPartSegmentation(PartSegmentationModel):
     This implementation is adapted from the official repository :github: [ZrrSkywalker/Point-M2AE](https://github.com/ZrrSkywalker/Point-M2AE).
 
     Per-stage encoder features are propagated back to the full-resolution cloud, concatenated with
-    a global feature and the one-hot object label, and decoded into per-point logits. Every sample
-    in the packed batch must contain the same number of points; a ragged batch raises `ValueError`.
+    a global feature and the one-hot object label, and decoded into per-point logits.
 
     Args:
         in_channels: The number of per-point feature channels concatenated to the coordinates ($0$ for coordinates only).
@@ -711,44 +711,37 @@ class PointM2AEPartSegmentation(PartSegmentationModel):
         x_vis_list = self.h_encoder(neighborhoods, centers, idxs, return_stages=True)
         return x_vis_list, centers
 
-    def forward_decoder(self, x_vis_list: List[Tensor], centers: List[Tensor], pos: Tensor, batch: Tensor) -> Tensor:
-        batch_size = int(batch.max().item()) + 1
-        counts = batch.bincount()
-        if bool((counts != counts[0]).any()):
-            raise ValueError(
-                f"{self.__class__.__name__} requires the same number of points per sample, got per-sample "
-                f"counts from {int(counts.min())} to {int(counts.max())}."
-            )
-
-        num_points = pos.size(0) // batch_size
+    def forward_decoder(
+        self,
+        x_vis_list: List[Tensor],
+        centers: List[Tensor],
+        pos: Tensor,
+        batch: Tensor,
+        category: Tensor,
+    ) -> Tensor:
         feats: List[Tensor] = []
         for i in range(len(x_vis_list)):
             center_pos, center_batch = dense_centers_to_packed(centers[i])
             x_groups = x_vis_list[i].reshape(center_pos.size(0), -1)
             f, _, _ = self.propagations[i](x_groups, center_pos, center_batch, pos, pos, batch)
-            feats.append(f.reshape(batch_size, num_points, -1).transpose(1, 2))
-        return torch.cat(feats, dim=1)
+            feats.append(f)
+        x = torch.cat(feats, dim=1)
 
-    def forward_head(self, x: Tensor, category: Tensor, pre_logits: bool = False) -> Tensor:
-        B = x.size(0)
-        N = x.size(2)
-        x_max = torch.max(x, 2)[0]
-        x_avg = torch.mean(x, 2)
-        x_max_feature = x_max.view(B, -1).unsqueeze(-1).repeat(1, 1, N)
-        x_avg_feature = x_avg.view(B, -1).unsqueeze(-1).repeat(1, 1, N)
-        cls_label_feature = self.label_conv(category).unsqueeze(-1).repeat(1, 1, N)
-        x_global_feature = torch.cat((x_max_feature + x_avg_feature, cls_label_feature), 1)
+        x_max = scatter(x, batch, dim=0, reduce="max")
+        # A sum over many points in half precision loses its small terms.
+        x_mean = scatter(x.to(torch.promote_types(x.dtype, torch.float32)), batch, dim=0, reduce="mean").to(x.dtype)
+        x_global = torch.cat([x_max + x_mean, self.label_conv(category)], dim=1)
+        return torch.cat([x_global[batch], x], dim=1)
 
-        x = torch.cat((x_global_feature, x), 1)
-        x = x.transpose(1, 2).reshape(B * N, -1)
+    def forward_head(self, x: Tensor, pre_logits: bool = False) -> Tensor:
         return x if pre_logits else self.head(x)
 
     def forward(self, x: OptTensor, pos: Tensor, batch: Tensor, category: Tensor) -> Tensor:
         self.check_category(category)
 
         x_vis_list, centers = self.forward_features(x, pos, batch)
-        x = self.forward_decoder(x_vis_list, centers, pos, batch)
-        return self.forward_head(x, category)
+        x = self.forward_decoder(x_vis_list, centers, pos, batch, category)
+        return self.forward_head(x)
 
 
 class PointM2AEPretraining(PretrainingModel):

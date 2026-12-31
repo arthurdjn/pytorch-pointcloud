@@ -106,15 +106,20 @@ def test_point_mae_segmentation_head_width_follows_embed_dim() -> None:
     assert out.shape == (256, 5)
 
 
-def test_point_mae_segmentation_ragged_batch_raises() -> None:
-    model = PointMAEPartSegmentation(in_channels=0, num_classes=5, num_categories=16, num_groups=8, group_size=4)
+def test_point_mae_segmentation_takes_clouds_of_different_sizes() -> None:
+    torch.manual_seed(0)
+    model = PointMAEPartSegmentation(
+        in_channels=0, num_classes=5, num_categories=16, embed_dim=48, num_heads=2, num_groups=8, group_size=4
+    )
     model.eval()
-    pos = torch.randn(128, 3)
-    batch = torch.cat([torch.zeros(96), torch.ones(32)]).long()
+    pos = torch.randn(160, 3)
+    batch = torch.tensor([0] * 100 + [1] * 60)
     category = torch.nn.functional.one_hot(torch.tensor([3, 7]), 16).float()
 
-    with pytest.raises(ValueError, match="same number of points per sample"):
-        model(None, pos, batch, category)
+    with torch.no_grad():
+        out = model(None, pos, batch, category)
+        alone = [model(None, pos[batch == i], batch[batch == i] * 0, category[i : i + 1]) for i in range(2)]
+    torch.testing.assert_close(out, torch.cat(alone), atol=1e-5, rtol=1e-5)
 
 
 def test_point_mae_classification_num_classes_zero_returns_features() -> None:
