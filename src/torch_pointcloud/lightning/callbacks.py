@@ -153,7 +153,7 @@ class MetricCallback(Callback):
         value = self.metric.compute()
         values = value if isinstance(value, dict) else {self.name: value}
         entries = {f"{stage}/{self.prefix}{key}": sub for key, sub in values.items()}
-        for callback in trainer.callbacks:  # type: ignore[attr-defined]
+        for callback in trainer.callbacks:
             if isinstance(callback, MetricCallback) and callback is not self:
                 shared = sorted(callback._logged.intersection(entries))
                 if shared:
