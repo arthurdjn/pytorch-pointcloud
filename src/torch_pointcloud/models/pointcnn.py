@@ -47,8 +47,6 @@ class PointCNNEncoderBlock(nn.Module):
         act: Union[str, Callable, None] = "relu",
         act_kwargs: Optional[Dict[str, Any]] = None,
         downsample: Optional[Callable[[Tensor, Tensor], Tensor]] = None,
-        norm: Union[str, Callable, None] = "batch_norm",
-        norm_kwargs: Optional[Dict[str, Any]] = None,
     ) -> None:
         super().__init__()
         self.downsample = downsample
@@ -59,8 +57,6 @@ class PointCNNEncoderBlock(nn.Module):
             kernel_size=kernel_size,
             hidden_channels=hidden_channels,
             dilation=dilation,
-            norm=norm,
-            norm_kwargs=norm_kwargs,
             bias=bias,
         )
         self.act = create_act(act, **(act_kwargs or {})) or nn.Identity()
@@ -105,8 +101,6 @@ class PointCNNDecoderBlock(nn.Module):
             kernel_size=kernel_size,
             hidden_channels=hidden_channels,
             dilation=dilation,
-            norm=norm,
-            norm_kwargs=norm_kwargs,
             bias=bias,
         )
         self.fuse = MLP(
@@ -156,8 +150,6 @@ class PointCNNEncoder(nn.Module):
         bias: bool = True,
         act: Union[str, Callable, None] = "relu",
         act_kwargs: Optional[Dict[str, Any]] = None,
-        norm: Union[str, Callable, None] = "batch_norm",
-        norm_kwargs: Optional[Dict[str, Any]] = None,
     ) -> None:
         super().__init__()
         self.channels = ensure_tuple(channels)
@@ -189,8 +181,6 @@ class PointCNNEncoder(nn.Module):
                 bias=bias,
                 act=act,
                 act_kwargs=act_kwargs,
-                norm=norm,
-                norm_kwargs=norm_kwargs,
                 downsample=downsample,
             )
             self.blocks.append(block)
@@ -315,10 +305,11 @@ class PointCNNClassification(ClassificationModel):
         hidden_channels: Channels each `XConv` lifts the relative positions to, per stage.
         dilations: Dilation of each neighborhood: every `dilation`-th of the nearest neighbors is kept.
         bias: Whether the linear layers have a bias.
-        act: Activation applied after each `XConv` and in the MLPs. The layers inside `XConv` use ELU, as in the paper.
+        act: Activation applied after each `XConv` and in the MLPs. The layers inside `XConv` use ELU and batch norm, as in
+            the paper.
         act_kwargs: Keyword arguments for the activation.
         act_first: Apply the activation before the normalization in the MLPs.
-        norm: Normalization of the `XConv` layers and of the MLPs.
+        norm: Normalization of the MLPs.
         norm_kwargs: Keyword arguments for the normalization.
         dropout: Dropout before the last linear layer of the head.
         head_channels: Hidden channels of the head. `None` uses a single linear layer.
@@ -378,8 +369,6 @@ class PointCNNClassification(ClassificationModel):
             bias=self.bias,
             act=self.act,
             act_kwargs=self.act_kwargs,
-            norm=self.norm,
-            norm_kwargs=self.norm_kwargs,
         )
 
     @property
@@ -470,10 +459,11 @@ class PointCNNSegmentation(SemanticSegmentationModel):
         hidden_channels: Channels each `XConv` lifts the relative positions to, per stage.
         dilations: Dilation of each neighborhood: every `dilation`-th of the nearest neighbors is kept.
         bias: Whether the linear layers have a bias.
-        act: Activation applied after each `XConv` and in the MLPs. The layers inside `XConv` use ELU, as in the paper.
+        act: Activation applied after each `XConv` and in the MLPs. The layers inside `XConv` use ELU and batch norm, as in
+            the paper.
         act_kwargs: Keyword arguments for the activation.
         act_first: Apply the activation before the normalization in the MLPs.
-        norm: Normalization of the `XConv` layers and of the MLPs.
+        norm: Normalization of the MLPs.
         norm_kwargs: Keyword arguments for the normalization.
         dropout: Dropout before the last linear layer of the head.
         head_channels: Hidden channels of the head. `None` uses a single linear layer.
@@ -531,8 +521,6 @@ class PointCNNSegmentation(SemanticSegmentationModel):
             bias=self.bias,
             act=self.act,
             act_kwargs=self.act_kwargs,
-            norm=self.norm,
-            norm_kwargs=self.norm_kwargs,
         )
 
     def configure_decoder(self) -> PointCNNDecoder:
