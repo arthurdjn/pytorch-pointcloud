@@ -24,6 +24,7 @@ from torch_pointcloud.metrics import nuscenes_detection_metrics
 from torch_pointcloud.models import create_model, model_info
 from torch_pointcloud.models.lion import LIONDetection
 from torch_pointcloud.ops.box3d import nms3d
+from torch_pointcloud.optim import generate_param_groups
 from torch_pointcloud.utils.data import DataKeys, PointCloudDataLoader
 from torch_pointcloud.utils.random import seed_everything
 from torch_pointcloud.utils.types import Boxes3D, Detection3D
@@ -178,7 +179,13 @@ def configure_model(args: Namespace) -> LIONDetection:
 
 
 def configure_optimizers(args: Namespace, model: nn.Module, steps_per_epoch: int) -> tuple[Optimizer, LRScheduler]:
-    optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, betas=(0.9, 0.99), weight_decay=args.weight_decay)
+    # The state-space rates and skip weights keep their start values: no weight decay, as in Mamba.
+    groups = generate_param_groups(
+        model,
+        weight_decay=args.weight_decay,
+        no_decay=lambda name, param: name.endswith((".A_log", ".A_b_log", ".D", ".D_b")),
+    )
+    optimizer = torch.optim.AdamW(groups, lr=args.lr, betas=(0.9, 0.99), weight_decay=args.weight_decay)
 
     # One cycle per training, stepped every iteration: cosine rise over the first 40% from lr / 10, cosine decay
     # to lr / 1e5, while beta1 moves from 0.95 to 0.85 and back.
