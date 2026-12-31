@@ -106,9 +106,9 @@ def test_weighted_procrustes_broadcasts_leading_dimensions() -> None:
 
 
 def test_point_to_node_partition_pads_small_patches() -> None:
-    points = torch.tensor([[0.0, 0, 0], [0.1, 0, 0], [0.2, 0, 0], [5.0, 0, 0]])
+    pos = torch.tensor([[0.0, 0, 0], [0.1, 0, 0], [0.2, 0, 0], [5.0, 0, 0]])
     nodes = torch.tensor([[0.0, 0, 0], [5.0, 0, 0], [20.0, 0, 0]])
-    point_to_node, node_masks, knn_indices, knn_masks = point_to_node_partition(points, nodes, point_limit=2)
+    point_to_node, node_masks, knn_indices, knn_masks = point_to_node_partition(pos, nodes, point_limit=2)
     assert point_to_node.tolist() == [0, 0, 0, 1]
     assert node_masks.tolist() == [True, True, False]
     # Node 0 keeps its two nearest points, node 1 its single point padded with the shadow index, node 2 is empty.
@@ -118,18 +118,18 @@ def test_point_to_node_partition_pads_small_patches() -> None:
 
 def test_point_to_node_partition_does_not_depend_on_the_origin() -> None:
     torch.manual_seed(0)
-    points, nodes = torch.randint(0, 3000, (1000, 3)) / 1024, torch.randint(0, 3000, (100, 3)) / 1024
-    expected = point_to_node_partition(points, nodes, point_limit=16)
-    partition = point_to_node_partition(points + 1024.0, nodes + 1024.0, point_limit=16)
+    pos, nodes = torch.randint(0, 3000, (1000, 3)) / 1024, torch.randint(0, 3000, (100, 3)) / 1024
+    expected = point_to_node_partition(pos, nodes, point_limit=16)
+    partition = point_to_node_partition(pos + 1024.0, nodes + 1024.0, point_limit=16)
     assert torch.equal(partition[0], expected[0])
 
 
 def test_point_to_node_partition_measures_distances_outside_autocast() -> None:
     torch.manual_seed(0)
-    points, nodes = torch.rand(1000, 3) * 3.0, torch.rand(100, 3) * 3.0
-    expected = point_to_node_partition(points, nodes, point_limit=16)
+    pos, nodes = torch.rand(1000, 3) * 3.0, torch.rand(100, 3) * 3.0
+    expected = point_to_node_partition(pos, nodes, point_limit=16)
     with torch.autocast("cpu", dtype=torch.bfloat16):
-        partition = point_to_node_partition(points, nodes, point_limit=16)
+        partition = point_to_node_partition(pos, nodes, point_limit=16)
     assert all(torch.equal(out, reference) for out, reference in zip(partition, expected))
 
 
@@ -182,9 +182,9 @@ def test_rotation_angle_has_a_finite_gradient_at_the_identity() -> None:
 
 
 def test_point_to_node_partition_pads_to_point_limit_with_few_points() -> None:
-    points = torch.tensor([[0.0, 0, 0], [5.0, 0, 0]])
+    pos = torch.tensor([[0.0, 0, 0], [5.0, 0, 0]])
     nodes = torch.tensor([[0.0, 0, 0], [5.0, 0, 0]])
-    _, _, knn_indices, knn_masks = point_to_node_partition(points, nodes, point_limit=4)
+    _, _, knn_indices, knn_masks = point_to_node_partition(pos, nodes, point_limit=4)
     assert knn_indices.shape == (2, 4) and knn_masks.shape == (2, 4)
     assert knn_indices.tolist() == [[0, 2, 2, 2], [1, 2, 2, 2]]
     assert knn_masks.tolist() == [[True, False, False, False], [True, False, False, False]]

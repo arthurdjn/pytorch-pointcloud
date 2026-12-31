@@ -2245,7 +2245,7 @@ def ptv3_ppt_scannet20(**hparams: Any) -> PointTransformerV3Segmentation:
         dataset="s3dis-area5",
         # NOTE: the authors' test log scores 75.39 on rooms with the mesh normals of 2D-3D-S. `Stanford3dDataset_v1.2`
         # has none, so the transform estimates them, which costs 0.8 mIoU in a single pass; the rest is unexplained.
-        metrics={"mIoU": 74.02, "OA": 92.31, "simple/mIoU": 72.71, "simple/OA": 91.74},
+        metrics={"mIoU": 74.04, "OA": 92.29, "simple/mIoU": 72.71, "simple/OA": 91.74},
         classes=S3DIS_CLASSES,
         author="pointcept",
         license="MIT",

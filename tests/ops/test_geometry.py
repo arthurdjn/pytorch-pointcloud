@@ -1,4 +1,5 @@
 import math
+import warnings
 from typing import Literal, Tuple, Union
 
 import numpy as np
@@ -464,28 +465,48 @@ def test_cartesian_to_cylindrical_round_trip() -> None:
 
 def test_transform_points_broadcasts_one_transform_over_patches() -> None:
     torch.manual_seed(0)
-    points = torch.rand(4, 5, 3)
+    pos = torch.rand(4, 5, 3)
     transform = torch.eye(4)
     transform[:3, :3] = torch.linalg.qr(torch.randn(3, 3)).Q
     transform[:3, 3] = torch.tensor([0.5, -0.2, 0.1])
-    moved = transform_points(points, transform)
+    moved = transform_points(pos, transform)
     assert moved.shape == (4, 5, 3)
-    assert torch.allclose(moved, points @ transform[:3, :3].T + transform[:3, 3], atol=1e-6)
+    assert torch.allclose(moved, pos @ transform[:3, :3].T + transform[:3, 3], atol=1e-6)
 
 
 def test_transform_points_applies_a_batch_of_transforms() -> None:
     torch.manual_seed(0)
-    points = torch.rand(2, 6, 3)
+    pos = torch.rand(2, 6, 3)
     offsets = torch.tensor([[1.0, 0.0, 0.0], [0.0, 2.0, 0.0]])
     transforms = torch.eye(4).repeat(2, 1, 1)
     transforms[:, :3, 3] = offsets
-    moved = transform_points(points, transforms)
-    assert torch.allclose(moved, points + offsets.unsqueeze(1))
+    moved = transform_points(pos, transforms)
+    assert torch.allclose(moved, pos + offsets.unsqueeze(1))
 
 
 def test_transform_points_runs_outside_autocast() -> None:
-    points, transform = torch.rand(100, 3) * 3.0, torch.eye(4)
+    pos, transform = torch.rand(100, 3) * 3.0, torch.eye(4)
     transform[:3, 3] = torch.tensor([0.01, 0.02, 0.03])
     with torch.autocast("cpu", dtype=torch.bfloat16):
-        moved = transform_points(points, transform)
-    assert torch.equal(moved, transform_points(points, transform))
+        moved = transform_points(pos, transform)
+    assert torch.equal(moved, transform_points(pos, transform))
+
+
+def test_transform_points_former_argument_is_deprecated() -> None:
+    torch.manual_seed(0)
+    pos, transform = torch.rand(10, 3), torch.eye(4)
+    transform[:3, 3] = torch.tensor([0.5, -0.2, 0.1])
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", FutureWarning)
+        expected = transform_points(pos, transform)
+        assert torch.equal(transform_points(pos=pos, transform=transform), expected)
+
+    with pytest.warns(FutureWarning, match="`points` of `transform_points` is deprecated .* use `pos`") as record:
+        actual = transform_points(points=pos, transform=transform)  # type: ignore[call-arg]
+    assert record[0].filename == __file__
+    assert torch.equal(actual, expected)
+
+    with pytest.raises(TypeError, match="points"):
+        transform_points(pos=pos, points=pos, transform=transform)  # type: ignore[call-arg]
+    with pytest.raises(TypeError, match="pos"):
+        transform_points(transform=transform)  # type: ignore[call-arg]

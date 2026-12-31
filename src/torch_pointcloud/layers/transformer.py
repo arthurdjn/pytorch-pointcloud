@@ -653,13 +653,13 @@ class TransformerCrossEncoderLayer(nn.Module):
         self,
         src: Tensor,
         ref: Tensor,
-        src_pos: Tensor,
-        ref_pos: Tensor,
+        src_pos_embed: Tensor,
+        ref_pos_embed: Tensor,
         src_key_padding_mask: OptTensor = None,
         ref_key_padding_mask: OptTensor = None,
     ) -> Tuple[Tensor, Tensor]:
-        src_tokens = self.norm1(src) + src_pos
-        ref_tokens = self.norm1(ref) + ref_pos
+        src_tokens = self.norm1(src) + src_pos_embed
+        ref_tokens = self.norm1(ref) + ref_pos_embed
         src_update, _ = self.self_attn(
             src_tokens,
             src_tokens,
@@ -676,8 +676,8 @@ class TransformerCrossEncoderLayer(nn.Module):
         )
         src, ref = src + src_update, ref + ref_update
 
-        src_tokens = self.norm2(src) + src_pos
-        ref_tokens = self.norm2(ref) + ref_pos
+        src_tokens = self.norm2(src) + src_pos_embed
+        ref_tokens = self.norm2(ref) + ref_pos_embed
         src_update, _ = self.cross_attn(
             src_tokens,
             ref_tokens,

@@ -72,7 +72,7 @@ def test_regtr_forward_decode_shapes() -> None:
     assert registration["transform"].shape == (1, 4, 4)
     rotation = registration["transform"][0, :3, :3]
     assert torch.allclose(rotation @ rotation.T, torch.eye(3), atol=1e-4)
-    assert registration["src_points"].shape == (num_src + num_ref, 3)
+    assert registration["src_pos"].shape == (num_src + num_ref, 3)
     assert ((registration["scores"] > 0) & (registration["scores"] < 1)).all()
 
 

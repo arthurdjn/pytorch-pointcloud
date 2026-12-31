@@ -37,10 +37,10 @@ All notable changes to this project are documented in this file. The format is b
 - Fixed the PointNet++ ModelNet40 benchmark scoring `pointnet2.modelnet40.openpoints` on the resampled shapes instead of the HDF5 ones it was trained on (OA 91.90 to 92.87).
 - Fixed the registered transforms of the PointMLP ModelNet40 checkpoints, `pointnext-sm-c64.modelnet40.openpoints` and `pointnet2.modelnet40.openpoints` to the protocol of their scores: the first 1024 points, not rescaled. Shuffle a cloud stored in scan order first.
 - Changed the z-order curves of `ops.serialization` to accept a depth up to 21, as the Hilbert curves do.
-- Added the PTv3 PPT and LabelMaker checkpoints.
+- Added the PTv3 PPT and LabelMaker checkpoints for ScanNet, ScanNet200 and S3DIS.
 - Added `--simple`, a single-pass mode, to the PTv3 ScanNet, ScanNet200 and S3DIS benchmarks.
 - Added the `registration` task, its data keys and the registration metrics.
-- Added GeoTransformer with the authors' 3DMatch, KITTI and ModelNet40 weights, its loss, and its benchmark and training scripts.
+- Added GeoTransformer with the authors' 3DMatch, KITTI and ModelNet40 weights, its loss, and its benchmark and training scripts; the ModelNet40 scores of the registration models are measured on random pairs.
 - Added the `ThreeDMatch` and `KITTIOdometry` datasets.
 - Added `ops.registration`, `ops.cluster.radius_knn`, `ops.cluster.grid_cluster`, `rotation_matrix_to_quaternion`, `load_pickle`, the packed `GroupNorm`, `LogOptimalTransport`, `WeightedCircleLoss`, `assignment_negative_log_likelihood` and the `RandomPairRotate` transform.
 - Added broadcasting of batched transforms over batched point sets to `transform_points`.
@@ -48,6 +48,7 @@ All notable changes to this project are documented in this file. The format is b
 - Added `normalize_by_positive_neighbors` to `KPConv`, `KPConvBlock` and `KPResidualBlock`, and `max_num_neighbors` to `KPResidualBlock`.
 - Added a `prefix` argument to `extract_zip`, limiting the extracted members.
 - Changed `KPConvBlock` and `KPResidualBlock` to pass the batch index to the normalizations that take one.
+- Renamed the `points` argument of `transform_points`, `minimal_enclosing_ball` and `rescale` to `pos`; the former keyword still works with a `FutureWarning` and will be removed in a future release.
 - Added Predator (`PredatorRegistration`) with the authors' 3DMatch, KITTI and ModelNet40 weights, and RegTR (`RegTRRegistration`) with their 3DMatch and ModelNet40 weights, and their benchmark scripts.
 - Added `ops.registration.ransac_registration`.
 - Added the `RandomPlaneCrop` transform, `dst_transform_key` to `RandomRotate` and `RandomTranslate`, and `classes` to `ModelNet40Hdf5`.
@@ -57,6 +58,7 @@ All notable changes to this project are documented in this file. The format is b
 - Fixed `Voxelize`, `voxelize` and `ops.voxelization.sparse_voxelize(origin="min")` giving distinct voxels the same coordinates on CUDA, and putting points on a cell edge in another voxel than on CPU.
 - Fixed the voxels of `Voxelize` and `voxelize` on integer positions with a fractional `size`, and with `origin="grid"` on positions whose minimum lies on a cell boundary.
 - Fixed the type hints of `sparse_voxelize(return_inverse=True)` called without `reduce`.
+- Fixed `rescale(method="bbox")` on batched positions of shape `(..., N, C)`.
 
 ## 0.0.23 (2026-12-22)
 

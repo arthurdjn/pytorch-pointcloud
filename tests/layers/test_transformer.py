@@ -59,17 +59,17 @@ def test_transformer_cross_encoder_layer_ignores_padding() -> None:
     torch.manual_seed(0)
     layer = TransformerCrossEncoderLayer(8, num_heads=2, mlp_dim=16).eval()
     src, ref = torch.randn(1, 5, 8), torch.randn(1, 4, 8)
-    src_pos, ref_pos = torch.randn(1, 5, 8), torch.randn(1, 4, 8)
+    src_pos_embed, ref_pos_embed = torch.randn(1, 5, 8), torch.randn(1, 4, 8)
     padded_ref = torch.cat([ref, torch.randn(1, 3, 8)], dim=1)
-    padded_ref_pos = torch.cat([ref_pos, torch.randn(1, 3, 8)], dim=1)
+    padded_ref_pos_embed = torch.cat([ref_pos_embed, torch.randn(1, 3, 8)], dim=1)
     ref_key_padding_mask = torch.tensor([[False] * 4 + [True] * 3])
     with torch.no_grad():
-        out_src, out_ref = layer(src, ref, src_pos, ref_pos)
+        out_src, out_ref = layer(src, ref, src_pos_embed, ref_pos_embed)
         padded_src, padded_out_ref = layer(
             src,
             padded_ref,
-            src_pos,
-            padded_ref_pos,
+            src_pos_embed,
+            padded_ref_pos_embed,
             ref_key_padding_mask=ref_key_padding_mask,
         )
     assert torch.allclose(out_src, padded_src, atol=1e-5)
@@ -80,10 +80,10 @@ def test_transformer_cross_encoder_layer_updates_both_sets_from_their_previous_s
     torch.manual_seed(0)
     layer = TransformerCrossEncoderLayer(8, num_heads=2, mlp_dim=16).eval()
     src, ref = torch.randn(2, 5, 8), torch.randn(2, 4, 8)
-    src_pos, ref_pos = torch.randn(2, 5, 8), torch.randn(2, 4, 8)
+    src_pos_embed, ref_pos_embed = torch.randn(2, 5, 8), torch.randn(2, 4, 8)
     with torch.no_grad():
-        out_src, out_ref = layer(src, ref, src_pos, ref_pos)
-        swapped_ref, swapped_src = layer(ref, src, ref_pos, src_pos)
+        out_src, out_ref = layer(src, ref, src_pos_embed, ref_pos_embed)
+        swapped_ref, swapped_src = layer(ref, src, ref_pos_embed, src_pos_embed)
     assert out_src.shape == (2, 5, 8) and out_ref.shape == (2, 4, 8)
     assert torch.allclose(out_src, swapped_src, atol=1e-6) and torch.allclose(out_ref, swapped_ref, atol=1e-6)
 
@@ -92,10 +92,10 @@ def test_transformer_cross_encoder_layer_takes_unbatched_tokens() -> None:
     torch.manual_seed(0)
     layer = TransformerCrossEncoderLayer(8, num_heads=2, mlp_dim=16).eval()
     src, ref = torch.randn(1, 5, 8), torch.randn(1, 4, 8)
-    src_pos, ref_pos = torch.randn(1, 5, 8), torch.randn(1, 4, 8)
+    src_pos_embed, ref_pos_embed = torch.randn(1, 5, 8), torch.randn(1, 4, 8)
     with torch.no_grad():
-        out_src, out_ref = layer(src, ref, src_pos, ref_pos)
-        single_src, single_ref = layer(src[0], ref[0], src_pos[0], ref_pos[0])
+        out_src, out_ref = layer(src, ref, src_pos_embed, ref_pos_embed)
+        single_src, single_ref = layer(src[0], ref[0], src_pos_embed[0], ref_pos_embed[0])
     assert torch.allclose(out_src[0], single_src, atol=1e-5) and torch.allclose(out_ref[0], single_ref, atol=1e-5)
 
 

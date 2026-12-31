@@ -9,8 +9,8 @@ from torch import Tensor
 
 def assignment_negative_log_likelihood(
     log_assignment: Tensor,
-    row_points: Tensor,
-    col_points: Tensor,
+    row_pos: Tensor,
+    col_pos: Tensor,
     radius: float,
     row_mask: Optional[Tensor] = None,
     col_mask: Optional[Tensor] = None,
@@ -22,8 +22,8 @@ def assignment_negative_log_likelihood(
 
     Args:
         log_assignment: Log assignments, the last row and column being the dustbins, shape $(B, N + 1, M + 1)$.
-        row_points: Points of the rows, shape $(B, N, 3)$.
-        col_points: Points of the columns, shape $(B, M, 3)$.
+        row_pos: Points of the rows, shape $(B, N, 3)$.
+        col_pos: Points of the columns, shape $(B, M, 3)$.
         radius: Distance under which two points match.
         row_mask: Valid rows, shape $(B, N)$; every row when `None`.
         col_mask: Valid columns, shape $(B, M)$; every column when `None`.
@@ -33,8 +33,8 @@ def assignment_negative_log_likelihood(
 
     Shape:
         - log_assignment: $(B, N + 1, M + 1)$
-        - row_points: $(B, N, 3)$
-        - col_points: $(B, M, 3)$
+        - row_pos: $(B, N, 3)$
+        - col_pos: $(B, M, 3)$
         - row_mask: $(B, N)$
         - col_mask: $(B, M)$
         - output: scalar
@@ -43,19 +43,19 @@ def assignment_negative_log_likelihood(
         ```pycon
         >>> import torch
         >>> from torch_pointcloud.losses import assignment_negative_log_likelihood
-        >>> points = torch.tensor([[[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]]])
+        >>> pos = torch.tensor([[[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]]])
         >>> log_assignment = torch.log(torch.full((1, 3, 3), 0.5))
-        >>> round(assignment_negative_log_likelihood(log_assignment, points, points, radius=0.1).item(), 4)
+        >>> round(assignment_negative_log_likelihood(log_assignment, pos, pos, radius=0.1).item(), 4)
         0.6931
 
         ```
     """
     if row_mask is None:
-        row_mask = row_points.new_ones(row_points.shape[:2], dtype=torch.bool)
+        row_mask = row_pos.new_ones(row_pos.shape[:2], dtype=torch.bool)
     if col_mask is None:
-        col_mask = col_points.new_ones(col_points.shape[:2], dtype=torch.bool)
+        col_mask = col_pos.new_ones(col_pos.shape[:2], dtype=torch.bool)
 
-    distances = torch.linalg.vector_norm(row_points.unsqueeze(2) - col_points.unsqueeze(1), dim=3)  # (B, N, M)
+    distances = torch.linalg.vector_norm(row_pos.unsqueeze(2) - col_pos.unsqueeze(1), dim=3)  # (B, N, M)
     matches = (distances < radius) & row_mask.unsqueeze(2) & col_mask.unsqueeze(1)
     labels = torch.zeros_like(log_assignment, dtype=torch.bool)
     labels[:, :-1, :-1] = matches

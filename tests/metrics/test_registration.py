@@ -63,19 +63,19 @@ def test_root_mean_square_alignment_error_matches_point_displacement() -> None:
     """The information matrix of a point set reproduces the mean squared displacement of its points under a
     translation (the rotational part of the protocol reads the quaternion, a half-angle approximation)."""
     torch.manual_seed(0)
-    points = torch.randn(500, 3)
+    pos = torch.randn(500, 3)
     g = torch.zeros(500, 3, 6)
     g[:, :3, :3] = torch.eye(3)
-    g[:, 0, 4], g[:, 0, 5] = points[:, 2], -points[:, 1]
-    g[:, 1, 3], g[:, 1, 5] = -points[:, 2], points[:, 0]
-    g[:, 2, 3], g[:, 2, 4] = points[:, 1], -points[:, 0]
+    g[:, 0, 4], g[:, 0, 5] = pos[:, 2], -pos[:, 1]
+    g[:, 1, 3], g[:, 1, 5] = -pos[:, 2], pos[:, 0]
+    g[:, 2, 3], g[:, 2, 4] = pos[:, 1], -pos[:, 0]
     information = (g.transpose(1, 2) @ g).sum(0)
 
     target = torch.eye(4)
     estimate = _transform(0.0, [0.01, -0.02, 0.005])
     rmse = root_mean_square_alignment_error(estimate, target, information).item()
-    moved = points @ estimate[:3, :3].T + estimate[:3, 3]
-    expected = (moved - points).norm(dim=1).pow(2).mean().sqrt().item()
+    moved = pos @ estimate[:3, :3].T + estimate[:3, 3]
+    expected = (moved - pos).norm(dim=1).pow(2).mean().sqrt().item()
     assert rmse == pytest.approx(expected, rel=1e-2)
 
 
@@ -101,11 +101,11 @@ def test_inlier_ratio_keeps_the_dtype_of_the_points() -> None:
 
 
 def test_alignment_error_per_pair() -> None:
-    points = torch.rand(20, 3)
+    pos = torch.rand(20, 3)
     batch = torch.tensor([0] * 12 + [1] * 8)
     transform = torch.stack([_transform(0.0, [0.3, 0.0, 0.0]), _transform(0.0, [0.0, 0.0, 0.0])])
     target = torch.stack([torch.eye(4), _transform(0.0, [0.0, 0.4, 0.0])])
-    errors = alignment_error(points, transform, target, batch=batch)
+    errors = alignment_error(pos, transform, target, batch=batch)
     assert torch.allclose(errors, torch.tensor([0.3, 0.4]), atol=1e-6)
 
 

@@ -1,12 +1,15 @@
-"""Miscellaneous helpers for parallel mapping and nested attribute access."""
+"""Miscellaneous helpers for parallel mapping, nested attribute access and renamed arguments."""
 
+import functools
+import warnings
 from collections.abc import Mapping
-from typing import Any, Callable, Iterable, List, Optional, TypeVar
+from typing import Any, Callable, Iterable, List, Optional, ParamSpec, TypeVar
 
 from joblib import Parallel, delayed
 from tqdm import tqdm
 
 T = TypeVar("T")
+P = ParamSpec("P")
 
 
 def parallel_map(
@@ -79,3 +82,25 @@ def deep_getattr(obj: Any, path: str, default: Any = None) -> Any:
     else:
         return default
     return deep_getattr(value, rest, default) if rest else value
+
+
+def _renamed_argument(former: str, name: str) -> Callable[[Callable[P, T]], Callable[P, T]]:
+    """Decorate a function to still take its argument `name` as the keyword `former`, with a `FutureWarning`."""
+
+    def decorator(func: Callable[P, T]) -> Callable[P, T]:
+        @functools.wraps(func)
+        def wrapper(*args: P.args, **kwargs: P.kwargs) -> T:
+            # A call with both names is left as it is: Python raises its usual `TypeError`.
+            if former in kwargs and name not in kwargs:
+                warnings.warn(
+                    f"`{former}` of `{func.__name__}` is deprecated and will be removed in a future release; use "
+                    f"`{name}` instead.",
+                    FutureWarning,
+                    stacklevel=2,
+                )
+                kwargs[name] = kwargs.pop(former)
+            return func(*args, **kwargs)
+
+        return wrapper
+
+    return decorator

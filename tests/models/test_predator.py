@@ -100,9 +100,9 @@ def test_predator_forward_decode_shapes() -> None:
     assert registration["transform"].shape == (1, 4, 4)
     rotation = registration["transform"][0, :3, :3]
     assert torch.allclose(rotation @ rotation.T, torch.eye(3), atol=1e-4)
-    num_matches = registration["src_points"].size(0)
+    num_matches = registration["src_pos"].size(0)
     assert 0 < num_matches <= 200
-    assert registration["ref_points"].shape == (num_matches, 3) and registration["batch"].shape == (num_matches,)
+    assert registration["ref_pos"].shape == (num_matches, 3) and registration["batch"].shape == (num_matches,)
 
 
 def test_predator_decoder_copies_the_nearest_coarse_features() -> None:
@@ -203,7 +203,7 @@ def test_predator_decode_recovers_a_known_transform() -> None:
     }
     registration = model.decode(output, generator=torch.Generator().manual_seed(0))
     assert torch.allclose(registration["transform"][0, :3, 3], torch.tensor([0.3, -0.1, 0.2]), atol=1e-4)
-    assert registration["src_points"].size(0) == 100
+    assert registration["src_pos"].size(0) == 100
 
 
 def test_predator_x_none_uses_constant_feature() -> None:
