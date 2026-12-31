@@ -29,9 +29,8 @@ jobs:
       - name: Install torch stack (CPU)
         run: |
           uv pip install --no-config --torch-backend=cpu \
-            torch==2.10.0+cpu torchvision==0.25.0 ocnn==2.3.3 \
-            pyg-lib==0.8.0+pt210cpu spconv \
-            -f https://data.pyg.org/whl/torch-2.10.0+cpu.html
+            torch==2.10.0+cpu torchvision==0.25.0 ocnn==2.3.3 spconv
+          uv pip install --no-config pyg-lib --no-index -f https://data.pyg.org/whl/torch-2.10.0+cpu.html
 
       - name: Check types
         if: ${{ always() }}

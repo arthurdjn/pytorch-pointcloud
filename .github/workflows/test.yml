@@ -64,9 +64,8 @@ jobs:
       - name: Install torch deps (torch==2.8.0)
         run: |
           uv pip install --no-config --torch-backend=cpu \
-            torch==2.8.0+cpu torchvision==0.23.0 ocnn==2.3.3 \
-            pyg-lib==0.6.0+pt28cpu spconv \
-            -f https://data.pyg.org/whl/torch-2.8.0+cpu.html
+            torch==2.8.0+cpu torchvision==0.23.0 ocnn==2.3.3 spconv
+          uv pip install --no-config pyg-lib --no-index -f https://data.pyg.org/whl/torch-2.8.0+cpu.html
 
       - name: Test with python ${{ matrix.python-version }}
         run: uv run --no-sync pytest

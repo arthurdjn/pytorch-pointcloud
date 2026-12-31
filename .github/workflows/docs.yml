@@ -36,9 +36,8 @@ jobs:
       - name: Install the CPU torch extensions
         run: |
           uv pip install --no-config --torch-backend=cpu \
-            torch==2.10.0+cpu torchvision==0.25.0 ocnn==2.3.3 \
-            pyg-lib==0.8.0+pt210cpu spconv \
-            -f https://data.pyg.org/whl/torch-2.10.0+cpu.html
+            torch==2.10.0+cpu torchvision==0.25.0 ocnn==2.3.3 spconv
+          uv pip install --no-config pyg-lib --no-index -f https://data.pyg.org/whl/torch-2.10.0+cpu.html
 
       - name: Render the model catalog, the notebooks, the API reference and the changelog
         run: |
@@ -77,9 +76,8 @@ jobs:
       - name: Install the CPU torch extensions
         run: |
           uv pip install --no-config --torch-backend=cpu \
-            torch==2.10.0+cpu torchvision==0.25.0 ocnn==2.3.3 \
-            pyg-lib==0.8.0+pt210cpu spconv \
-            -f https://data.pyg.org/whl/torch-2.10.0+cpu.html
+            torch==2.10.0+cpu torchvision==0.25.0 ocnn==2.3.3 spconv
+          uv pip install --no-config pyg-lib --no-index -f https://data.pyg.org/whl/torch-2.10.0+cpu.html
 
       - name: Install mike
         # The Zensical-compatible fork is not on PyPI, and it drives `zensical build` as a

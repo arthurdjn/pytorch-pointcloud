@@ -39,6 +39,7 @@ jobs:
           path: dist/
           if-no-files-found: error
 
+      # After the upload, so that twine and its dependencies cannot modify what gets published.
       - name: Check the distributions
         run: uvx twine check --strict dist/*
 
