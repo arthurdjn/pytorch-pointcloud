@@ -265,7 +265,7 @@ class TR3DDetection(DetectionModel):
             stride $s$ covers the input voxels from $s v + \text{origin}$.
         """
         # The weights were trained on the cells of the product with the inverse voxel size.
-        pos = pos * (1.0 / self.voxel_size)
+        pos = pos.float() * (1.0 / self.voxel_size)
         sparse, origin = voxelize_to_spconv_tensor(x, pos, batch, 1.0, self.encoder.strides[-1])
         stages = self.encoder(sparse)
         return stages, origin
