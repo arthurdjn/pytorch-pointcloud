@@ -133,3 +133,27 @@ def test_chamfer_distance_unknown_norm_raises() -> None:
     pred = torch.randn(4, 3)
     with pytest.raises(ValueError, match="norm"):
         chamfer_distance(pred, pred, norm="linf")  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("norm", [pytest.param("l2", id="l2"), pytest.param("l1", id="l1")])
+@pytest.mark.parametrize("dtype", [pytest.param(torch.float16, id="half"), pytest.param(torch.bfloat16, id="bfloat16")])
+def test_chamfer_distance_accepts_half_precision_predictions(norm: Literal["l1", "l2"], dtype: torch.dtype) -> None:
+    torch.manual_seed(0)
+    pred, target = torch.randn(16, 3).to(dtype).requires_grad_(), torch.randn(12, 3)
+    batch, target_batch = torch.arange(2).repeat_interleave(8), torch.arange(2).repeat_interleave(6)
+    loss = chamfer_distance(pred, target, pred_batch=batch, target_batch=target_batch, norm=norm)
+    expected = chamfer_distance(pred.float(), target, pred_batch=batch, target_batch=target_batch, norm=norm)
+    assert loss.dtype == torch.float32
+    assert loss.item() == expected.item()
+    loss.backward()
+    assert pred.grad is not None and torch.isfinite(pred.grad).all()
+
+
+@pytest.mark.parametrize("norm", [pytest.param("l2", id="l2"), pytest.param("l1", id="l1")])
+def test_chamfer_distance_gradient_is_zero_on_an_exact_match(norm: Literal["l1", "l2"]) -> None:
+    pred = torch.tensor([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]], requires_grad=True)
+    target = torch.tensor([[0.0, 0.0, 0.0], [1.5, 0.0, 0.0]])
+    chamfer_distance(pred, target, norm=norm).backward()
+    assert pred.grad is not None
+    assert torch.equal(pred.grad[0], torch.zeros(3))
+    assert pred.grad[1, 0] < 0

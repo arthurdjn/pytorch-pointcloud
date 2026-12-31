@@ -48,7 +48,7 @@ def hungarian_match(cost: Tensor) -> Tuple[Tensor, Tensor]:
     if not torch.isfinite(cost).all():
         raise ValueError("`cost` must be finite; clamp or mask the degenerate pairs before matching.")
 
-    row, col = linear_sum_assignment(cost.detach().cpu().numpy())
+    row, col = linear_sum_assignment(cost.detach().cpu().double().numpy())
     return (
         torch.as_tensor(row, dtype=torch.long, device=cost.device),
         torch.as_tensor(col, dtype=torch.long, device=cost.device),
@@ -92,7 +92,7 @@ def hungarian_match_batched(cost: Tensor, num_targets: Sequence[int]) -> Tensor:
 
     # Solved on the CPU in numpy: the matrices are small, so the Python loop and the transfers dominate.
     num_queries = cost.shape[1]
-    cost_np = cost.detach().cpu().numpy()
+    cost_np = cost.detach().cpu().double().numpy()
     assignment = np.full((cost.shape[0], num_queries), -1, dtype=np.int64)
     for i, n in enumerate(num_targets):
         if n == 0 or num_queries == 0:
