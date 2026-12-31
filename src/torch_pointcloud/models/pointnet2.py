@@ -1362,7 +1362,7 @@ def pointnet2_openpoints_s3dis_area4(**hparams: Any) -> PointNet2Segmentation:
     weights=WeightsDict(
         url="hf://torch-pointcloud/pointnet2.s3dis-area5.openpoints/resolve/587c487e4965e0a11657701996324019e2426778/model.safetensors",
         dataset="s3dis-area5",
-        metrics={"mIoU": 63.67, "OA": 88.24},
+        metrics={"mIoU": 63.66, "OA": 88.24},
         classes=S3DIS_CLASSES,
         author="openpoints",
         license="MIT",

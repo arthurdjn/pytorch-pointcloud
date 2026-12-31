@@ -1118,7 +1118,7 @@ _BASE_S3DIS_TRANSFORMS = T.Compose(
     weights=WeightsDict(
         url="hf://torch-pointcloud/kpfcnn-base-sm.s3dis-area5.hugues-thomas/resolve/2162b440c28ddcf97e130a3cdfbf6cf740db5388/model.safetensors",
         dataset="s3dis-area5",
-        metrics={"mIoU": 65.34, "OA": 88.94},
+        metrics={"mIoU": 65.31, "OA": 88.99},
         classes=S3DIS_CLASSES,
         author="hugues-thomas",
         license="MIT",
@@ -1161,7 +1161,7 @@ def kpfcnn_base_sm_seg(**hparams: Any) -> KPFCNNSegmentation:
     weights=WeightsDict(
         url="hf://torch-pointcloud/kpfcnn-base.s3dis-area5.hugues-thomas/resolve/7b241427afada125eb8e0dcedd30d8352e2e7d7a/model.safetensors",
         dataset="s3dis-area5",
-        metrics={"mIoU": 66.60, "OA": 89.64},
+        metrics={"mIoU": 66.60, "OA": 89.63},
         classes=S3DIS_CLASSES,
         author="hugues-thomas",
         license="MIT",
@@ -1204,7 +1204,7 @@ def kpfcnn_base_seg(**hparams: Any) -> KPFCNNSegmentation:
     weights=WeightsDict(
         url="hf://torch-pointcloud/kpfcnn-base-deform.s3dis-area5.hugues-thomas/resolve/bbeeb89dc1b1f5bc72ed713d47e90a84f263aa59/model.safetensors",
         dataset="s3dis-area5",
-        metrics={"mIoU": 67.08, "OA": 89.92},
+        metrics={"mIoU": 66.88, "OA": 89.90},
         classes=S3DIS_CLASSES,
         author="hugues-thomas",
         license="MIT",
@@ -1247,7 +1247,7 @@ def kpfcnn_base_deform_seg(**hparams: Any) -> KPFCNNSegmentation:
     weights=WeightsDict(
         url="hf://torch-pointcloud/kpfcnn-base-sm-deform.s3dis-area5.hugues-thomas/resolve/ebb67bd500167d5ec7249a63a68eae2b76b72f53/model.safetensors",
         dataset="s3dis-area5",
-        metrics={"mIoU": 66.03, "OA": 89.52},
+        metrics={"mIoU": 65.95, "OA": 89.51},
         classes=S3DIS_CLASSES,
         author="hugues-thomas",
         license="MIT",
@@ -1290,7 +1290,7 @@ def kpfcnn_base_sm_deform_seg(**hparams: Any) -> KPFCNNSegmentation:
         url="hf://torch-pointcloud/kpfcnn.s3dis-area3.open3d/resolve/4954b31cff5c16896f2db985e877f235f727a238/model.safetensors",
         dataset="s3dis-area3",
         # NOTE: Open3D-ML's 60.0 is the best epoch of a patch-level validation; this is all of Area 3, full resolution.
-        metrics={"mIoU": 60.85, "OA": 80.69},
+        metrics={"mIoU": 60.99, "OA": 80.72},
         classes=S3DIS_CLASSES,
         author="open3d",
         license="MIT",
@@ -1431,7 +1431,7 @@ def kpfcnn_open3d_semantickitti_seg(**hparams: Any) -> KPFCNNSegmentation:
         url="hf://torch-pointcloud/kpfcnn.toronto3d.open3d/resolve/2aa7ce38ff91fe9fec5b88a43971f16820118192/model.safetensors",
         dataset="toronto3d",
         # NOTE: Open3D-ML's 65.6 is the best epoch over ten random patches; this is the whole L002 tile.
-        metrics={"mIoU": 62.77, "OA": 94.11},
+        metrics={"mIoU": 62.87, "OA": 94.11},
         classes=TORONTO3D_CLASSES[1:],
         author="open3d",
         license="MIT",
@@ -1496,7 +1496,7 @@ def kpfcnn_open3d_toronto3d_seg(**hparams: Any) -> KPFCNNSegmentation:
         dataset="parislille3d",
         # NOTE: Lille2 was a training tile of this checkpoint (it scores the same on its other training tiles): not a
         # held-out figure. Open3D-ML's 76.7 comes from its validation pass.
-        metrics={"mIoU": 91.78, "OA": 99.42},
+        metrics={"mIoU": 91.86, "OA": 99.42},
         classes=PARISLILLE3D_CLASSES[1:],
         author="open3d",
         license="MIT",
