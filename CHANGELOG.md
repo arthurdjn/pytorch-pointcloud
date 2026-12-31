@@ -9,9 +9,16 @@ All notable changes to this project are documented in this file. The format is b
 - Added the `open-vocabulary-segmentation` task, its `OpenVocabularySegmentationModel` base class (prompts by default, fixed classes with `num_classes`) and the `text_model`, `text_revision` and `prompt_template` fields of `WeightsDict`.
 - Added `OpenSceneOpenVocabularySegmentation` (Apache-2.0) with the `openscene-openseg.scannet20.songyou-peng`, `openscene-lseg.scannet20.songyou-peng` and `openscene-openseg.nuscenes.songyou-peng` pretrained weights, and their ScanNet and nuScenes benchmarks.
 - Added the `down_channels` option of `SparseUNetEncoder`.
+- Fixed wrong neighbors and crashes of `ops.cluster` with torch-geometric 2.8 for positions or a `batch` that are columns of a table (PV-RCNN, Voxel R-CNN), an int32 `batch`, empty clouds, and last samples without a query or a source.
+- Changed the searches of `ops.cluster` to raise a `ValueError` for a `batch` that does not hold one index per point.
+- Fixed `ops.cluster.radius(sort=True)` and `region_grow` on the CPU: they drop the points at exactly the radius, as on CUDA, no longer build the distance matrix, and need `pyg-lib` like the other searches.
 - Added `Find3DOpenVocabularySegmentation` (MIT) with the `find3d.objaverse.ziqi-ma` pretrained weights, and its Objaverse part segmentation benchmark.
 - Added `RegionPLCOpenVocabularySegmentation` (Apache-2.0) with four annotation-free ScanNet checkpoints, `regionplc-sparseunet{16,32}[-openscene].scannet20.cvmi-lab`, and their benchmark.
 - Added the `ObjaverseGeneral` dataset and `utils.io.load_pcd`.
+- Added `TorchSparseConvConfig`, settings for a `torchsparse` convolution that can be copied and pickled with the model.
+- Fixed SPVCNN on large LiDAR batches, negative coordinates and clouds of a few voxels, where it lost voxels or crashed; the `kmap_mode` of `torchsparse` no longer has to be set.
+- Fixed `TorchSparseResidualBlock(drop_path=...)` dropping the skip connection instead of the residual branch.
+- Changed the strided `TorchSparseConvBlock` and `TorchSparseResidualBlock` to center their kernel and return one voxel per occupied cell of the coarser grid; `TorchSparseResidualBlock(stride=2)` no longer fails.
 - Renamed the segmentation inferers to `*SegmentationInferer` (`SlidingWindowInferer` to `SlidingWindowSegmentationInferer`, ...) and their functions to `*_segmentation_inference`; the former names still work with a `FutureWarning` and will be removed in a future release.
 - Added `TTADetectionInferer` and `utils.data.decollate`; `LitDetectionModel` runs its `inferer` on test batches.
 - Fixed the gradients of `SerializedAttention` and `PackedAttention` with flash attention and no loss scale: training in float32 or bfloat16 now attends in bfloat16 instead of float16.
@@ -41,6 +48,8 @@ All notable changes to this project are documented in this file. The format is b
 - Changed the z-order curves of `ops.serialization` to accept a depth up to 21, as the Hilbert curves do.
 - Added the PTv3 PPT and LabelMaker checkpoints for ScanNet, ScanNet200 and S3DIS.
 - Added `--simple`, a single-pass mode, to the PTv3 ScanNet, ScanNet200 and S3DIS benchmarks.
+- Changed the install commands of the docs to take `pyg-lib` from the PyG index only (`--no-index`).
+- Changed the `lightning` extra to require `lightning>=2.6.6,<3.0`.
 - Added the `registration` task, its data keys and the registration metrics.
 - Added GeoTransformer with the authors' 3DMatch, KITTI and ModelNet40 weights, its loss, and its benchmark and training scripts; the ModelNet40 scores of the registration models are measured on random pairs.
 - Added the `ThreeDMatch` and `KITTIOdometry` datasets.
@@ -61,6 +70,7 @@ All notable changes to this project are documented in this file. The format is b
 - Fixed the voxels of `Voxelize` and `voxelize` on integer positions with a fractional `size`, and with `origin="grid"` on positions whose minimum lies on a cell boundary.
 - Fixed the type hints of `sparse_voxelize(return_inverse=True)` called without `reduce`.
 - Fixed `rescale(method="bbox")` on batched positions of shape `(..., N, C)`.
+- Added a note to the installation page: the CPU-only `spconv` wheel needs `torch.set_num_threads(1)`.
 
 ## 0.0.23 (2026-12-22)
 

@@ -123,7 +123,7 @@ from .spconv_blocks import (
     SubMConv3dResidualBlock,
 )
 from .tnet import DynamicTNet, TNet
-from .torchsparse_blocks import TorchSparseConvBlock, TorchSparseResidualBlock
+from .torchsparse_blocks import TorchSparseConvBlock, TorchSparseConvConfig, TorchSparseResidualBlock
 from .transformer import (
     Attention,
     CrossAttention,
@@ -275,6 +275,7 @@ __all__ = [
     "DynamicTNet",
     "TNet",
     "TorchSparseConvBlock",
+    "TorchSparseConvConfig",
     "TorchSparseResidualBlock",
     "Attention",
     "CrossAttention",
