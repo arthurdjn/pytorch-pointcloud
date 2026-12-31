@@ -20,9 +20,9 @@ spnn, _ = optional_import("torchsparse.nn", url=_TORCHSPARSE_GITHUB_URL)
 class TorchSparseConvConfig(SimpleNamespace):
     """Settings of a `torchsparse` convolution, for its `config` argument.
 
-    The other settings are the defaults of `torchsparse`, and every one is an attribute that can be changed. A convolution
-    with a config ignores `set_conv_mode` and `set_global_conv_config`. Unlike the config class of `torchsparse`, an
-    instance can be copied and pickled, and so can the model that holds it.
+    All settings but the two arguments keep the defaults of `torchsparse`, and each is an attribute that can be changed. A
+    convolution with a config ignores `set_conv_mode` and `set_global_conv_config`. Unlike the config class of
+    `torchsparse`, an instance can be copied and pickled, and so can the model that holds it.
 
     Args:
         kmap_mode: How the neighbors are found. `"hashmap"` finds all of them, in a window centered on the voxel.
