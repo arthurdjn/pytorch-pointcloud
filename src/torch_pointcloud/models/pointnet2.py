@@ -25,7 +25,7 @@ from torch_pointcloud.utils.conversion import ensure_list, ensure_msg_list, ensu
 from torch_pointcloud.utils.data import DataKeys
 from torch_pointcloud.utils.types import AggrType, FeaturesDict, OptTensor
 
-from ._base import ClassificationModel, PartSegmentationModel, SemanticSegmentationModel
+from ._base import ClassificationModel, PartSegmentationModel, SemanticSegmentationModel, pos_as_features
 from ._registry import WeightsDict, register_model
 
 
@@ -179,7 +179,7 @@ class PointNet2Encoder(nn.Module):
         return_intermediates: bool = False,
     ) -> Any:
         if x is None:
-            x = pos.new_empty((pos.size(0), 0)) if self.in_channels == 0 else pos
+            x = pos.new_empty((pos.size(0), 0)) if self.in_channels == 0 else pos_as_features(pos, self.in_channels)
         if self.stem is not None:
             x = self.stem(x)
 
@@ -322,6 +322,8 @@ class PointNet2Classification(ClassificationModel):
         dropout: Dropout for the classification head: a single rate shared by every hidden layer, or one
             rate per hidden layer.
         global_pool: Global pooling operation.
+        sort_neighbors: Keep the smallest source indices when a ball holds more than `num_neighbors` points, as the
+            reference `query_ball_point` does.
     """
 
     def __init__(
@@ -349,6 +351,7 @@ class PointNet2Classification(ClassificationModel):
         sa_aggr: AggrType = "max",
         dropout: Union[float, Sequence[float]] = 0.0,
         global_pool: PoolLike = "max",
+        sort_neighbors: bool = False,
     ) -> None:
         super().__init__(in_channels=in_channels, num_classes=num_classes)
         self.stem_channels = stem_channels
@@ -370,6 +373,7 @@ class PointNet2Classification(ClassificationModel):
         self.normalize_pos = normalize_pos
         self.sa_aggr = sa_aggr
         self.dropout = dropout
+        self.sort_neighbors = sort_neighbors
 
         self.encoder = self.configure_encoder()
         self.aggr = self.configure_aggr()
@@ -395,6 +399,7 @@ class PointNet2Classification(ClassificationModel):
             use_pos=self.use_pos,
             normalize_pos=self.normalize_pos,
             aggr=self.sa_aggr,
+            sort_neighbors=self.sort_neighbors,
         )
 
     def configure_aggr(self) -> Optional[MLP]:
@@ -544,6 +549,9 @@ class PointNet2Segmentation(SemanticSegmentationModel):
         use_pos: Whether to concatenate per-point relative positions to `x`.
         sa_aggr: Aggregation of the grouped features in each SA block.
         dropout: Dropout rate for classification head.
+        sort_neighbors: Keep the smallest source indices when a ball holds more than `num_neighbors` points, as the
+            reference `query_ball_point` does.
+        fp_eps: Numerical stability term added to the interpolation distances of the FP blocks.
     """
 
     def __init__(
@@ -572,6 +580,8 @@ class PointNet2Segmentation(SemanticSegmentationModel):
         dropout: float = 0.0,
         skip_input: bool = True,
         fp_k: Optional[Union[int, Sequence[int]]] = None,
+        sort_neighbors: bool = False,
+        fp_eps: float = 1e-16,
     ) -> None:
         super().__init__(in_channels=in_channels, num_classes=num_classes)
         self.stem_channels = stem_channels
@@ -595,6 +605,8 @@ class PointNet2Segmentation(SemanticSegmentationModel):
         self.dropout = dropout
         self.skip_input = skip_input
         self.fp_k = fp_k
+        self.sort_neighbors = sort_neighbors
+        self.fp_eps = fp_eps
 
         self.encoder = self.configure_encoder()
         self.aggr = self.configure_aggr()
@@ -620,6 +632,7 @@ class PointNet2Segmentation(SemanticSegmentationModel):
             use_pos=self.use_pos,
             normalize_pos=self.normalize_pos,
             aggr=self.sa_aggr,
+            sort_neighbors=self.sort_neighbors,
         )
 
     def configure_aggr(self) -> Optional[MLP]:
@@ -655,6 +668,7 @@ class PointNet2Segmentation(SemanticSegmentationModel):
             norm_kwargs=self.norm_kwargs,
             bias=self.bias,
             k=self.fp_k if self.fp_k is not None else self.spatial_dim,
+            eps=self.fp_eps,
         )
 
     @property
@@ -1018,20 +1032,6 @@ class PointNet2PartSegmentation(PartSegmentationModel):
         return self.forward_head(x)
 
 
-def _apply_yanx27_compat(model: nn.Module) -> None:
-    """Match yanx27's reference ops so pretrained weights load deterministically.
-
-    yanx27 / charlesq34 keep the $k$ smallest source indices in each ball
-    (PointNet++'s reference `query_ball_point`) and weight FP interpolation by
-    `1 / (d^2 + 1e-8)` rather than the `1 / d^2` clamp PyG defaults to.
-    """
-    for sa in getattr(getattr(model, "encoder", None), "sa_blocks", ()):
-        sa.sort_neighbors = True
-    for fp in getattr(getattr(model, "decoder", None), "fp_blocks", ()):
-        fp.weighting = "squared"
-        fp.eps = 1e-8
-
-
 @register_model(
     "pointnet2-ssg.modelnet40.xu-yan",
     task="classification",
@@ -1057,6 +1057,7 @@ def _apply_yanx27_compat(model: nn.Module) -> None:
         normalize_pos=False,
         bias=True,
         dropout=0.4,
+        sort_neighbors=True,
     ),
     transform=T.Compose(
         [
@@ -1073,9 +1074,7 @@ def _apply_yanx27_compat(model: nn.Module) -> None:
 )
 def pointnet2_yanx27_ssg_modelnet40(**hparams: Any) -> PointNet2Classification:
     # from the repo: https://github.com/yanx27/Pointnet_Pointnet2_pytorch (SSG, no normals)
-    model = PointNet2Classification(**hparams)
-    _apply_yanx27_compat(model)
-    return model
+    return PointNet2Classification(**hparams)
 
 
 @register_model(
@@ -1106,6 +1105,7 @@ def pointnet2_yanx27_ssg_modelnet40(**hparams: Any) -> PointNet2Classification:
         normalize_pos=False,
         bias=True,
         dropout=[0.4, 0.5],
+        sort_neighbors=True,
     ),
     transform=T.Compose(
         [
@@ -1123,9 +1123,7 @@ def pointnet2_yanx27_ssg_modelnet40(**hparams: Any) -> PointNet2Classification:
 )
 def pointnet2_yanx27_msg_modelnet40(**hparams: Any) -> PointNet2Classification:
     # from the repo: https://github.com/yanx27/Pointnet_Pointnet2_pytorch (MSG, with normals)
-    model = PointNet2Classification(**hparams)
-    _apply_yanx27_compat(model)
-    return model
+    return PointNet2Classification(**hparams)
 
 
 @register_model(
@@ -1154,6 +1152,8 @@ def pointnet2_yanx27_msg_modelnet40(**hparams: Any) -> PointNet2Classification:
         dropout=0.5,
         skip_input=False,
         fp_k=3,
+        sort_neighbors=True,
+        fp_eps=1e-8,
     ),
     transform=T.Compose(
         [
@@ -1163,9 +1163,7 @@ def pointnet2_yanx27_msg_modelnet40(**hparams: Any) -> PointNet2Classification:
 )
 def pointnet2_yanx27_s3dis_area5(**hparams: Any) -> PointNet2Segmentation:
     # from the repo: https://github.com/yanx27/Pointnet_Pointnet2_pytorch (sem_seg, S3DIS)
-    model = PointNet2Segmentation(**hparams)
-    _apply_yanx27_compat(model)
-    return model
+    return PointNet2Segmentation(**hparams)
 
 
 _OPENPOINTS_CLS_HPARAMS: Dict[str, Any] = dict(
@@ -1203,6 +1201,7 @@ _OPENPOINTS_CLS_HPARAMS: Dict[str, Any] = dict(
         [
             T.CopyItems(keys=DataKeys.POS, dst_keys=DataKeys.ORIGIN_POS),
             T.Slice(keys=[DataKeys.POS, DataKeys.NORMAL], stop=1024, dst_index_key=DataKeys.INDEX),
+            T.CopyItems(keys=DataKeys.POS, dst_keys=DataKeys.X),
         ]
     ),
 )
@@ -1256,6 +1255,7 @@ _OPENPOINTS_SEG_HPARAMS: Dict[str, Any] = dict(
     dropout=0.5,
     skip_input=True,
     fp_k=3,
+    fp_eps=1e-8,
 )
 
 
@@ -1278,9 +1278,9 @@ _OPENPOINTS_S3DIS_TRANSFORM = T.Compose(
 
 def _pointnet2_openpoints_s3dis(**hparams: Any) -> PointNet2Segmentation:
     model = PointNet2Segmentation(**hparams)
-    for fp in getattr(getattr(model, "decoder", None), "fp_blocks", ()):
+    for fp in model.decoder.fp_blocks:
+        assert isinstance(fp, PointNet2FeaturePropagation)
         fp.weighting = "inverse"
-        fp.eps = 1e-8
     return model
 
 

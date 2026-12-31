@@ -1,6 +1,7 @@
 """Abstract base classes for classification, semantic, part, instance and open-vocabulary segmentation, detection,
 registration and pretraining models."""
 
+import warnings
 from abc import ABCMeta, abstractmethod
 from typing import Any, Optional, Tuple
 
@@ -9,6 +10,37 @@ import torch.nn as nn
 from torch import Tensor
 
 from torch_pointcloud.utils.types import OptTensor
+
+
+def pos_as_features(pos: Tensor, in_channels: int) -> Tensor:
+    r"""The coordinates as the input features of a model called with `x=None`, with a `FutureWarning` if the model
+    expects features.
+
+    Args:
+        pos: Point coordinates of shape $(N, D)$.
+        in_channels: Number of feature channels the model expects, $0$ for a model that takes no features.
+
+    Returns:
+        `pos`, of shape $(N, D)$.
+
+    Raises:
+        ValueError: If the model expects features of another width than $D$.
+    """
+    if in_channels == 0:
+        return pos
+    if in_channels != pos.size(1):
+        raise ValueError(
+            f"Got `x=None` but the model expects in_channels={in_channels} features while `pos` has "
+            f"{pos.size(1)} channels; pass `x` of shape (N, {in_channels})."
+        )
+
+    warnings.warn(
+        f"Got `x=None` but the model expects in_channels={in_channels} features: `pos` is used in their place. This is "
+        "deprecated and will be an error in a future release; pass `x`, or `x=pos` for a model of the coordinates.",
+        FutureWarning,
+        stacklevel=2,
+    )
+    return pos
 
 
 class PretrainingModel(nn.Module, metaclass=ABCMeta):

@@ -102,7 +102,7 @@ def evaluate(model: Module, dataloader: DataLoader, device: str, num_classes: in
     pbar = tqdm(dataloader, total=len(dataloader), desc="Testing")
     for data in pbar:
         data = {key: value.to(device) if torch.is_tensor(value) else value for key, value in data.items()}
-        logits = model(None, data[DataKeys.POS], data[DataKeys.BATCH])
+        logits = model(data[DataKeys.POS], data[DataKeys.POS], data[DataKeys.BATCH])
         preds = logits.argmax(dim=1)
         cm += confusion_matrix(preds.cpu(), data[DataKeys.LABEL].cpu(), num_classes)
         oa = accuracy(cm)

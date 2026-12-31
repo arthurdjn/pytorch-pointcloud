@@ -326,6 +326,18 @@ def test_pointnet2_shapenetpart_hparams_set_the_reference_neighbor_ops(name: str
     assert all(fp.eps == 1e-10 for fp in model.decoder.fp_blocks)
 
 
+@pytest.mark.parametrize("name", ["pointnet2-ssg.modelnet40.xu-yan", "pointnet2-msg.modelnet40.xu-yan"])
+def test_pointnet2_modelnet40_hparams_sort_the_neighbors(name: str) -> None:
+    model = PointNet2Classification(**model_info(name)["hparams"])
+    assert all(sa.sort_neighbors for sa in model.encoder.sa_blocks)
+
+
+def test_pointnet2_s3dis_hparams_set_the_reference_neighbor_ops() -> None:
+    model = PointNet2Segmentation(**model_info("pointnet2.s3dis-area5.xu-yan")["hparams"])
+    assert all(sa.sort_neighbors for sa in model.encoder.sa_blocks)
+    assert all(fp.eps == 1e-8 for fp in model.decoder.fp_blocks)
+
+
 def test_pointnet2_msg_modelnet40_transform_feeds_the_normals() -> None:
     torch.manual_seed(0)
     info = model_info("pointnet2-msg.modelnet40.xu-yan")

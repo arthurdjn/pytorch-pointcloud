@@ -262,9 +262,10 @@ class PointConvDensityClassification(ClassificationModel):
         return self.forward_head(x, batch)
 
 
-@register_model("pointconv-density-base", task="classification")
-def pointconv_density_clf(in_channels: int, num_classes: int, **kwargs: Any) -> PointConvDensityClassification:
-    hparams: Dict[str, Any] = dict(
+@register_model(
+    "pointconv-density-base",
+    task="classification",
+    hparams=dict(
         channels=[[64, 64, 128], [128, 128, 256], [256, 512, 1024]],
         ratios=[0.5, 0.25, 0.125],
         num_neighbors=[32, 64, 128],
@@ -276,9 +277,10 @@ def pointconv_density_clf(in_channels: int, num_classes: int, **kwargs: Any) -> 
         bias=True,
         global_pool="mean",
         dropout=0.7,
-    )
-    hparams.update(kwargs)
-    return PointConvDensityClassification(in_channels=in_channels, num_classes=num_classes, **hparams)
+    ),
+)
+def pointconv_density_clf(**hparams: Any) -> PointConvDensityClassification:
+    return PointConvDensityClassification(**hparams)
 
 
 @register_model(

@@ -1510,3 +1510,71 @@ def test_registered_modelnet40_transform_keeps_the_first_points(model_name: str)
     out = transform({"pos": pos, "normal": torch.rand(2048, 3)})
 
     assert torch.equal(out["pos"], pos[:1024])
+
+
+@pytest.mark.skipif(not _PYG_LIB_AVAILABLE, reason="pyg-lib is not installed")
+@pytest.mark.parametrize(
+    "model_name",
+    [
+        pytest.param("pointnet2-msg.modelnet40.xu-yan", id="pointnet2"),
+        pytest.param("pointnext-sm-c64.modelnet40.openpoints", id="pointnext"),
+        pytest.param("pointmlp-elite.modelnet40.xu-ma", id="pointmlp"),
+        pytest.param("randlanet.semantickitti.tsung-han-wu", id="randlanet"),
+    ],
+)
+def test_missing_features_are_reported(model_name: str) -> None:
+    torch.manual_seed(0)
+    pos = torch.rand(1024, 3)
+    batch = torch.zeros(1024, dtype=torch.long)
+    model = create_model(model_name).eval()
+    with torch.no_grad(), pytest.warns(FutureWarning, match="Got `x=None` but the model expects in_channels=3"):
+        model(None, pos, batch)
+
+    model = create_model(model_name, in_channels=4).eval()
+    with pytest.raises(ValueError, match="expects in_channels=4 features while `pos` has 3 channels"):
+        model(None, pos, batch)
+
+
+@pytest.mark.skipif(not _PYG_LIB_AVAILABLE, reason="pyg-lib is not installed")
+@pytest.mark.filterwarnings("error::FutureWarning")
+@pytest.mark.parametrize(
+    "model_name",
+    [
+        pytest.param("pointnet2-ssg.modelnet40.xu-yan", id="pointnet2"),
+        pytest.param("pointnext-sm-c64.modelnet40.openpoints", id="pointnext"),
+        pytest.param("pointmlp-elite.modelnet40.xu-ma", id="pointmlp"),
+        pytest.param("randlanet.semantickitti.tsung-han-wu", id="randlanet"),
+    ],
+)
+def test_model_without_input_channels_takes_no_features(model_name: str) -> None:
+    torch.manual_seed(0)
+    model = create_model(model_name, in_channels=0, num_classes=5).eval()
+    with torch.no_grad():
+        logits = model(None, torch.rand(1024, 3), torch.zeros(1024, dtype=torch.long))
+    assert logits.shape[1] == 5
+
+
+@pytest.mark.skipif(not _PYG_LIB_AVAILABLE, reason="pyg-lib is not installed")
+@pytest.mark.parametrize(
+    "model_name",
+    [
+        "pointmlp-base.modelnet40.xu-ma",
+        "pointmlp-base.scanobjectnn-hardest.xu-ma",
+        "pointmlp-elite.modelnet40.xu-ma",
+        "pointmlp-elite.scanobjectnn-hardest.xu-ma",
+        "pointnet2.modelnet40.openpoints",
+        "pointnext-sm-c64.modelnet40.openpoints",
+        "randlanet.semantickitti.tsung-han-wu",
+    ],
+)
+def test_registered_transform_builds_the_features_from_the_coordinates(model_name: str) -> None:
+    torch.manual_seed(0)
+    transform = model_info(model_name)["transform"]
+    assert transform is not None
+    data = {
+        "pos": torch.rand(2048, 3),
+        "normal": torch.rand(2048, 3),
+        "segment": torch.zeros(2048, dtype=torch.long),
+    }
+    output = transform(data)
+    assert torch.equal(output["x"], output["pos"])

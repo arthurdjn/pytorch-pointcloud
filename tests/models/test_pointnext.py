@@ -214,6 +214,12 @@ def test_pointnext_part_segmentation_forward(
     assert logits.dtype == data["features"].dtype
 
 
+def test_pointnext_part_segmentation_act_reaches_every_layer() -> None:
+    model = create_model("pointnext-sm.shapenetpart.openpoints", task="part-segmentation", act="gelu")
+    assert any(isinstance(module, torch.nn.GELU) for module in model.modules())
+    assert not any(isinstance(module, torch.nn.ReLU) for module in model.modules())
+
+
 def test_pointnext_part_segmentation_reset_classifier(
     model_partseg: PointNeXtPartSegmentation,
     data: Dict[str, Tensor],

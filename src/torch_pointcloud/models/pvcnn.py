@@ -19,7 +19,7 @@ from torch_pointcloud.utils.conversion import ensure_tuple, ensure_tuple_size
 from torch_pointcloud.utils.data import DataKeys
 from torch_pointcloud.utils.types import FeaturesDict, OptTensor
 
-from ._base import ClassificationModel, PartSegmentationModel, SemanticSegmentationModel
+from ._base import ClassificationModel, PartSegmentationModel, SemanticSegmentationModel, pos_as_features
 from ._registry import WeightsDict, register_model
 
 
@@ -262,7 +262,7 @@ class PVCNNClassification(ClassificationModel):
     ) -> Tensor: ...
 
     def forward_features(self, x: OptTensor, pos: Tensor, batch: Tensor, return_intermediates: bool = False) -> Any:
-        x = x if x is not None else pos
+        x = x if x is not None else pos_as_features(pos, self.in_channels)
         intermediates: List[FeaturesDict] = []
         for block in self.blocks:
             x = block(x, pos, batch, return_intermediates=return_intermediates)
@@ -298,7 +298,7 @@ class PVCNNSegmentation(SemanticSegmentationModel):
     needed to recover per-point logits.
 
     Args:
-        in_channels: Number of input feature channels. Raised to `spatial_dim` when smaller.
+        in_channels: Number of input feature channels. $0$ takes the positions as features (`x=None`).
         num_classes: Number of output classes. $0$ replaces the head with `nn.Identity`.
         channels: Output feature width of each block.
         global_channels: MLP channels applied to the pooled feature. `None` skips the global MLP.
@@ -349,10 +349,10 @@ class PVCNNSegmentation(SemanticSegmentationModel):
         head_channels: Optional[Sequence[int]] = None,
         head_dropout: Union[float, Sequence[float]] = 0.0,
     ):
-        super().__init__(in_channels=max(in_channels, spatial_dim), num_classes=num_classes)
+        super().__init__(in_channels=in_channels, num_classes=num_classes)
 
         self.depths = ensure_tuple(depths)
-        self.channels = ensure_tuple_size([self.in_channels] + list(channels), size=len(self.depths) + 1)
+        self.channels = ensure_tuple_size([in_channels or spatial_dim] + list(channels), size=len(self.depths) + 1)
         self.global_channels = ensure_tuple(global_channels, none_as_empty=True)
         self.kernel_sizes = ensure_tuple_size(kernel_sizes, size=len(self.depths))
         self.resolutions = ensure_tuple_size(resolutions, size=len(self.depths))
@@ -470,7 +470,7 @@ class PVCNNSegmentation(SemanticSegmentationModel):
     ) -> Tensor: ...
 
     def forward_features(self, x: OptTensor, pos: Tensor, batch: Tensor, return_intermediates: bool = False) -> Any:
-        x = x if x is not None else pos
+        x = x if x is not None else pos_as_features(pos, self.in_channels)
         intermediates: List[FeaturesDict] = []
         for block in self.blocks:
             x = block(x, pos, batch, return_intermediates=return_intermediates)
@@ -511,7 +511,7 @@ class PVCNNPartSegmentation(PartSegmentationModel):
     head.
 
     Args:
-        in_channels: Number of input feature channels. Raised to `spatial_dim` when smaller.
+        in_channels: Number of input feature channels. $0$ takes the positions as features (`x=None`).
         num_classes: Number of output part classes. $0$ replaces the head with `nn.Identity`.
         num_categories: Number of object categories of the one-hot `category` input.
         channels: Output feature width of each block.
@@ -565,13 +565,13 @@ class PVCNNPartSegmentation(PartSegmentationModel):
         head_dropout: Union[float, Sequence[float]] = 0.0,
     ):
         super().__init__(
-            in_channels=max(in_channels, spatial_dim),
+            in_channels=in_channels,
             num_classes=num_classes,
             num_categories=num_categories,
         )
 
         self.depths = ensure_tuple(depths)
-        self.channels = ensure_tuple_size([self.in_channels] + list(channels), size=len(self.depths) + 1)
+        self.channels = ensure_tuple_size([in_channels or spatial_dim] + list(channels), size=len(self.depths) + 1)
         self.global_channels = ensure_tuple(global_channels, none_as_empty=True)
         self.kernel_sizes = ensure_tuple_size(kernel_sizes, size=len(self.depths))
         self.resolutions = ensure_tuple_size(resolutions, size=len(self.depths))
@@ -692,7 +692,7 @@ class PVCNNPartSegmentation(PartSegmentationModel):
     ) -> Tensor: ...
 
     def forward_features(self, x: OptTensor, pos: Tensor, batch: Tensor, return_intermediates: bool = False) -> Any:
-        x = x if x is not None else pos
+        x = x if x is not None else pos_as_features(pos, self.in_channels)
         intermediates: List[FeaturesDict] = []
         for block in self.blocks:
             x = block(x, pos, batch, return_intermediates=return_intermediates)

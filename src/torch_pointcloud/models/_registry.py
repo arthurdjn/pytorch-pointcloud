@@ -587,6 +587,9 @@ def model_info(name: str, task: Optional[Task] = None) -> ModelInfoDict:
     """The registry entry of a model without building it: its task, weights, transform, input keys, hparams and
     former names.
 
+    Rebuild a registered model with `create_model`, not by passing `hparams` to its class: a few entries set an option
+    of their checkpoint that is not a constructor argument.
+
     Args:
         name: Registered model name (see `list_models`).
         task: Registry the model belongs to; optional when `name` is registered under a single task.
@@ -859,8 +862,8 @@ def create_model(
 
     Registered weights load into the registered configuration, then an overridden `num_classes` rebuilds the head
     at its fresh initialization (`0` drops it). Other overrides (e.g. `in_channels`) keep the matching weights, and
-    the keys whose shape changed keep their initialization. Without an override, a key whose shape differs from the
-    model's is skipped with a warning. Model keys missing from the checkpoint raise.
+    the keys whose shape changed keep their initialization. Without an override, or with a `checkpoint_path`, a key
+    whose shape differs from the model's is skipped with a warning. Model keys missing from the checkpoint raise.
 
     Args:
         name: Registered model name (see `list_models`).
@@ -912,7 +915,7 @@ def create_model(
     # Registered weights load into the registered head; an overridden `num_classes` rebuilds it afterwards.
     rebuild_head = pretrained and task not in ("detection", "pretraining", "registration") and "num_classes" in kwargs
     overrides = {key: value for key, value in kwargs.items() if key != "num_classes"} if rebuild_head else kwargs
-    # A checkpoint is expected to differ from the model where the caller changed a registered hparam (or
+    # The registered weights are expected to differ from the model where the caller changed a registered hparam (or
     # gave one the entry leaves open, such as `in_channels`): those shape mismatches load quietly.
     overridden = any(key not in entry["hparams"] or entry["hparams"][key] != value for key, value in overrides.items())
     try:
@@ -978,7 +981,7 @@ def create_model(
         if not path.exists():
             raise FileNotFoundError(f"Checkpoint not found at {path.as_posix()}.")
 
-        load_state_dict(model, read_state_dict(path), source=path.as_posix(), allow_weights_mismatch=overridden)
+        load_state_dict(model, read_state_dict(path), source=path.as_posix())
 
     if return_info:
         info: ModelInfoDict = {

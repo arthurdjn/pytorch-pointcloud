@@ -14,14 +14,13 @@ from torch_geometric.typing import OptTensor
 import torch_pointcloud.transforms as T
 from torch_pointcloud.datasets.s3dis import S3DIS_CLASSES
 from torch_pointcloud.layers import PoolLike, create_pool
-from torch_pointcloud.layers.conv3d_blocks import Conv3dBlock
 from torch_pointcloud.layers.pointnet2_blocks import PointNet2FeaturePropagation, PointNet2SetAbstraction
 from torch_pointcloud.layers.pvcnn_blocks import PVConv
 from torch_pointcloud.utils.conversion import ensure_msg_list, ensure_msg_list_size, ensure_tuple, ensure_tuple_size
 from torch_pointcloud.utils.data import DataKeys
 from torch_pointcloud.utils.types import FeaturesDict
 
-from ._base import ClassificationModel, SemanticSegmentationModel
+from ._base import ClassificationModel, SemanticSegmentationModel, pos_as_features
 from ._registry import WeightsDict, register_model
 
 
@@ -46,6 +45,10 @@ class PVCNN2EncoderBlock(nn.Module):
         norm: Normalization function.
         norm_kwargs: Keyword arguments for the normalization function.
         sa_module: Optional set-abstraction module applied before the conv stack.
+        voxel_act: Activation of the voxel convolutions. `None` uses `act`.
+        voxel_act_kwargs: Keyword arguments for `voxel_act`. `None` uses `act_kwargs`.
+        voxel_norm_kwargs: Keyword arguments for the normalization of the voxel convolutions. `None` uses
+            `norm_kwargs`.
 
     Shape:
         - `x`: $(N, C_{in})$ point features.
@@ -72,6 +75,9 @@ class PVCNN2EncoderBlock(nn.Module):
         norm: Union[str, Callable, None] = "batch_norm",
         norm_kwargs: Optional[Dict[str, Any]] = None,
         sa_module: Optional[PointNet2SetAbstraction] = None,
+        voxel_act: Union[str, Callable, None] = None,
+        voxel_act_kwargs: Optional[Dict[str, Any]] = None,
+        voxel_norm_kwargs: Optional[Dict[str, Any]] = None,
     ):
         super().__init__()
         self.in_channels = in_channels
@@ -99,6 +105,9 @@ class PVCNN2EncoderBlock(nn.Module):
                     resolution=resolution,
                     use_se=use_se,
                     normalize=normalize,
+                    voxel_act=voxel_act,
+                    voxel_act_kwargs=voxel_act_kwargs,
+                    voxel_norm_kwargs=voxel_norm_kwargs,
                     **kwargs,  # type: ignore[arg-type]
                 )
 
@@ -143,6 +152,10 @@ class PVCNN2Encoder(nn.Module):
         act_first: Apply the activation before the normalization.
         norm: Normalization function.
         norm_kwargs: Keyword arguments for the normalization function.
+        voxel_act: Activation of the voxel convolutions. `None` uses `act`.
+        voxel_act_kwargs: Keyword arguments for `voxel_act`. `None` uses `act_kwargs`.
+        voxel_norm_kwargs: Keyword arguments for the normalization of the voxel convolutions. `None` uses
+            `norm_kwargs`.
 
     Shape:
         - `x`: $(N, C)$ point features with $C = \text{channels}[0]$.
@@ -172,6 +185,9 @@ class PVCNN2Encoder(nn.Module):
         act_first: bool = False,
         norm: Union[str, Callable, None] = "batch_norm",
         norm_kwargs: Optional[Dict[str, Any]] = None,
+        voxel_act: Union[str, Callable, None] = None,
+        voxel_act_kwargs: Optional[Dict[str, Any]] = None,
+        voxel_norm_kwargs: Optional[Dict[str, Any]] = None,
     ):
         super().__init__()
         self.depths = ensure_tuple(depths)
@@ -224,6 +240,9 @@ class PVCNN2Encoder(nn.Module):
                 act_first=act_first,
                 norm=norm,
                 norm_kwargs=norm_kwargs,
+                voxel_act=voxel_act,
+                voxel_act_kwargs=voxel_act_kwargs,
+                voxel_norm_kwargs=voxel_norm_kwargs,
                 sa_module=sa_block,
             )
 
@@ -281,6 +300,10 @@ class PVCNN2DecoderBlock(nn.Module):
         norm: Normalization function.
         norm_kwargs: Keyword arguments for the normalization function.
         fp_module: Optional feature-propagation module applied before the conv stack.
+        voxel_act: Activation of the voxel convolutions. `None` uses `act`.
+        voxel_act_kwargs: Keyword arguments for `voxel_act`. `None` uses `act_kwargs`.
+        voxel_norm_kwargs: Keyword arguments for the normalization of the voxel convolutions. `None` uses
+            `norm_kwargs`.
 
     Shape:
         - `x`: $(M, C_{in})$ point features at the coarse resolution.
@@ -305,6 +328,9 @@ class PVCNN2DecoderBlock(nn.Module):
         norm: Union[str, Callable, None] = "batch_norm",
         norm_kwargs: Optional[Dict[str, Any]] = None,
         fp_module: Optional[PointNet2FeaturePropagation] = None,
+        voxel_act: Union[str, Callable, None] = None,
+        voxel_act_kwargs: Optional[Dict[str, Any]] = None,
+        voxel_norm_kwargs: Optional[Dict[str, Any]] = None,
     ):
         super().__init__()
         self.in_channels = in_channels
@@ -332,6 +358,9 @@ class PVCNN2DecoderBlock(nn.Module):
                     resolution=resolution,
                     use_se=use_se,
                     normalize=normalize,
+                    voxel_act=voxel_act,
+                    voxel_act_kwargs=voxel_act_kwargs,
+                    voxel_norm_kwargs=voxel_norm_kwargs,
                     **kwargs,  # type: ignore[arg-type]
                 )
 
@@ -379,12 +408,16 @@ class PVCNN2Decoder(nn.Module):
         act_first: Apply the activation before the normalization.
         norm: Normalization function.
         norm_kwargs: Keyword arguments for the normalization function.
+        voxel_act: Activation of the voxel convolutions. `None` uses `act`.
+        voxel_act_kwargs: Keyword arguments for `voxel_act`. `None` uses `act_kwargs`.
+        voxel_norm_kwargs: Keyword arguments for the normalization of the voxel convolutions. `None` uses
+            `norm_kwargs`.
 
     Shape:
         - `x`: $(M, C_{in})$ encoder output features.
         - `pos`: $(M, 3)$ encoder output coordinates.
         - `batch`: $(M,)$ encoder output batch indices.
-        - `intermediates`: per-encoder-block skip dicts with `features` / `pos` / `batch` keys.
+        - `intermediates`: per-encoder-block skip dicts with `x` / `pos` / `batch` keys.
         - output: $(N, C_{out})$ features at the resolution of the first intermediate.
     """
 
@@ -404,6 +437,9 @@ class PVCNN2Decoder(nn.Module):
         act_first: bool = False,
         norm: Union[str, Callable, None] = "batch_norm",
         norm_kwargs: Optional[Dict[str, Any]] = None,
+        voxel_act: Union[str, Callable, None] = None,
+        voxel_act_kwargs: Optional[Dict[str, Any]] = None,
+        voxel_norm_kwargs: Optional[Dict[str, Any]] = None,
     ):
         super().__init__()
         self.in_channels = in_channels
@@ -447,6 +483,9 @@ class PVCNN2Decoder(nn.Module):
                 act_first=act_first,
                 norm=norm,
                 norm_kwargs=norm_kwargs,
+                voxel_act=voxel_act,
+                voxel_act_kwargs=voxel_act_kwargs,
+                voxel_norm_kwargs=voxel_norm_kwargs,
                 fp_module=fp_module,
             )
             self.blocks.append(block)
@@ -510,7 +549,7 @@ class PVCNN2Classification(ClassificationModel):
         global_pool: Pooling used to aggregate per-point features into the global embedding.
 
     Shape:
-        - `x`: $(N, C_{in})$ point features; when `None`, `pos` is used as features.
+        - `x`: $(N, C_{in})$ point features.
         - `pos`: $(N, 3)$ point coordinates.
         - `batch`: $(N,)$ batch indices.
         - output: $(B, \text{num\_classes})$ classification logits.
@@ -620,7 +659,7 @@ class PVCNN2Classification(ClassificationModel):
         batch: Tensor,
         return_intermediates: bool = False,
     ) -> Any:
-        x = x if x is not None else pos
+        x = x if x is not None else pos_as_features(pos, self.in_channels)
         return self.encoder(x, pos, batch, return_intermediates=return_intermediates)
 
     def forward_head(self, x: Tensor, batch: Tensor, pre_logits: bool = False) -> Tensor:
@@ -680,6 +719,10 @@ class PVCNN2Segmentation(SemanticSegmentationModel):
         act_first: Apply the activation before the normalization.
         norm: Normalization function.
         norm_kwargs: Keyword arguments for the normalization function.
+        voxel_act: Activation of the voxel convolutions. `None` uses `act`.
+        voxel_act_kwargs: Keyword arguments for `voxel_act`. `None` uses `act_kwargs`.
+        voxel_norm_kwargs: Keyword arguments for the normalization of the voxel convolutions. `None` uses
+            `norm_kwargs`.
         dropout: Dropout probability before the linear head. Ignored when `head_channels` is
             set: the MLP head applies its own `head_dropout`.
         head_channels: Hidden widths of the segmentation head MLP. `None` uses a single linear
@@ -687,7 +730,7 @@ class PVCNN2Segmentation(SemanticSegmentationModel):
         head_dropout: Dropout probability inside the head MLP.
 
     Shape:
-        - `x`: $(N, C_{in})$ point features; when `None`, `pos` is used as features.
+        - `x`: $(N, C_{in})$ point features, `None` when `in_channels` is $0$.
         - `pos`: $(N, 3)$ point coordinates.
         - `batch`: $(N,)$ batch indices.
         - output: $(N, \text{num\_classes})$ per-point segmentation logits.
@@ -718,13 +761,16 @@ class PVCNN2Segmentation(SemanticSegmentationModel):
         act_first: bool = False,
         norm: Union[str, Callable, None] = "batch_norm",
         norm_kwargs: Optional[Dict[str, Any]] = None,
+        voxel_act: Union[str, Callable, None] = None,
+        voxel_act_kwargs: Optional[Dict[str, Any]] = None,
+        voxel_norm_kwargs: Optional[Dict[str, Any]] = None,
         dropout: float = 0.0,
         head_channels: Optional[Sequence[int]] = None,
         head_dropout: float = 0.0,
     ):
-        super().__init__(in_channels=in_channels or 3, num_classes=num_classes)
+        super().__init__(in_channels=in_channels, num_classes=num_classes)
         self.sa_channels = ensure_msg_list(sa_channels)
-        self.encoder_channels = [self.in_channels, *list(encoder_channels)[1:]]
+        self.encoder_channels = [self.in_channels or 3, *list(encoder_channels)[1:]]
         self.ratios = ratios
         self.radii = radii
         self.num_neighbors = num_neighbors
@@ -744,6 +790,9 @@ class PVCNN2Segmentation(SemanticSegmentationModel):
         self.act_first = act_first
         self.norm = norm
         self.norm_kwargs = norm_kwargs
+        self.voxel_act = voxel_act
+        self.voxel_act_kwargs = voxel_act_kwargs
+        self.voxel_norm_kwargs = voxel_norm_kwargs
         self.head_channels = ensure_tuple(head_channels, none_as_empty=True)
         self.head_dropout = head_dropout
 
@@ -769,6 +818,9 @@ class PVCNN2Segmentation(SemanticSegmentationModel):
             act_first=self.act_first,
             norm=self.norm,
             norm_kwargs=self.norm_kwargs,
+            voxel_act=self.voxel_act,
+            voxel_act_kwargs=self.voxel_act_kwargs,
+            voxel_norm_kwargs=self.voxel_norm_kwargs,
         )
 
     def configure_decoder(self) -> PVCNN2Decoder:
@@ -782,7 +834,7 @@ class PVCNN2Segmentation(SemanticSegmentationModel):
             )
 
         skip_channels = [int(self.encoder.channels[num_blocks - 1 - i]) for i in range(num_decoder_blocks - 1)]
-        skip_channels.append(self.in_channels - 3)
+        skip_channels.append(max(self.in_channels - 3, 0))
         return PVCNN2Decoder(
             in_channels=int(self.encoder.channels[-1]),
             depths=self.decoder_depths,
@@ -798,6 +850,9 @@ class PVCNN2Segmentation(SemanticSegmentationModel):
             act_first=self.act_first,
             norm=self.norm,
             norm_kwargs=self.norm_kwargs,
+            voxel_act=self.voxel_act,
+            voxel_act_kwargs=self.voxel_act_kwargs,
+            voxel_norm_kwargs=self.voxel_norm_kwargs,
         )
 
     @property
@@ -854,7 +909,7 @@ class PVCNN2Segmentation(SemanticSegmentationModel):
         batch: Tensor,
         return_intermediates: bool = False,
     ) -> Any:
-        x = x if x is not None else pos
+        x = x if x is not None else pos_as_features(pos, self.in_channels)
         return self.encoder(x, pos, batch, return_intermediates=return_intermediates)
 
     def forward_decoder(
@@ -920,22 +975,10 @@ def _pvcnn2_s3dis_hparams(
         head_channels=head_channels,
         head_dropout=0.5,
         act="relu",
+        voxel_act="leaky_relu",
+        voxel_act_kwargs={"negative_slope": 0.1},
+        voxel_norm_kwargs={"eps": 1e-4},
     )
-
-
-def _patch_pvcnn2_segmentation_mit_han_lab(model: PVCNN2Segmentation) -> PVCNN2Segmentation:
-    """Give the voxel branch upstream's `LeakyReLU(0.1)` and `nn.BatchNorm3d` with $\\epsilon=10^{-4}$."""
-    for pv in model.modules():
-        if not isinstance(pv, PVConv):
-            continue
-
-        for block in pv.voxel_layers:
-            if isinstance(block, Conv3dBlock):
-                if isinstance(block.norm, nn.BatchNorm3d):
-                    block.norm.eps = 1e-4
-                if isinstance(block.act, nn.ReLU):
-                    block.act = nn.LeakyReLU(negative_slope=0.1, inplace=True)
-    return model
 
 
 @register_model(
@@ -959,8 +1002,7 @@ def _patch_pvcnn2_segmentation_mit_han_lab(model: PVCNN2Segmentation) -> PVCNN2S
     transform=_PVCNN2_S3DIS_TRANSFORMS,
 )
 def pvcnn2_mit_han_lab_s3dis_area5(**hparams: Any) -> PVCNN2Segmentation:
-    model = PVCNN2Segmentation(**hparams)
-    return _patch_pvcnn2_segmentation_mit_han_lab(model)
+    return PVCNN2Segmentation(**hparams)
 
 
 @register_model(
@@ -984,5 +1026,4 @@ def pvcnn2_mit_han_lab_s3dis_area5(**hparams: Any) -> PVCNN2Segmentation:
     transform=_PVCNN2_S3DIS_TRANSFORMS,
 )
 def pvcnn2_c0p5_mit_han_lab_s3dis_area5(**hparams: Any) -> PVCNN2Segmentation:
-    model = PVCNN2Segmentation(**hparams)
-    return _patch_pvcnn2_segmentation_mit_han_lab(model)
+    return PVCNN2Segmentation(**hparams)

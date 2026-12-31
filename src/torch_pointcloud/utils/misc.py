@@ -1,4 +1,4 @@
-"""Miscellaneous helpers for parallel mapping, nested attribute access and renamed arguments."""
+"""Miscellaneous helpers for parallel mapping, nested attribute access and renamed or unused arguments."""
 
 import functools
 import warnings
@@ -99,6 +99,27 @@ def _renamed_argument(former: str, name: str) -> Callable[[Callable[P, T]], Call
                     stacklevel=2,
                 )
                 kwargs[name] = kwargs.pop(former)
+            return func(*args, **kwargs)
+
+        return wrapper
+
+    return decorator
+
+
+def _unused_argument(name: str) -> Callable[[Callable[P, T]], Callable[P, T]]:
+    """Decorate a function to still take the keyword `name`, which has no effect, with a `FutureWarning`."""
+
+    def decorator(func: Callable[P, T]) -> Callable[P, T]:
+        @functools.wraps(func)
+        def wrapper(*args: P.args, **kwargs: P.kwargs) -> T:
+            if name in kwargs:
+                warnings.warn(
+                    f"`{name}` of `{func.__qualname__}` has no effect; it is deprecated and will be removed in a "
+                    "future release.",
+                    FutureWarning,
+                    stacklevel=2,
+                )
+                kwargs.pop(name)
             return func(*args, **kwargs)
 
         return wrapper

@@ -1,3 +1,4 @@
+import copy
 from pathlib import Path
 from typing import Dict, Optional
 
@@ -81,6 +82,28 @@ def test_kpconv_running_stats_are_not_buffers(data: Dict[str, Tensor]) -> None:
     assert all(name not in conv.state_dict() for name in running_names)
     assert all(name not in dict(conv.named_buffers()) for name in running_names)
     assert all(getattr(conv, name) is not None for name in running_names)
+
+
+def test_kpconv_copies_after_a_training_step(data: Dict[str, Tensor]) -> None:
+    conv = KPConv(
+        spatial_dim=3,
+        in_channels=3,
+        out_channels=32,
+        kernel_size=15,
+        kp_radius=0.1,
+        kp_sigma=0.1,
+        deformable=True,
+        modulated=True,
+    )
+    conv(data["features"], data["pos"], data["edge_index"]).sum().backward()
+
+    copied = copy.deepcopy(conv)
+
+    assert conv.running_min_d2 is not None and conv.running_min_d2.requires_grad
+    assert copied.running_min_d2 is None
+    assert copied.running_deformed_kernel is None
+    assert copied.running_offset_features is None
+    torch.testing.assert_close(copied.weight, conv.weight)
 
 
 def test_kpconv_block_layer(data: Dict[str, Tensor]) -> None:

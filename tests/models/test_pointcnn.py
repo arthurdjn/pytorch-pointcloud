@@ -3,8 +3,9 @@ from typing import Dict
 import pytest
 import torch
 from torch import Tensor
+from torch_geometric.nn import BatchNorm, GraphNorm, InstanceNorm, LayerNorm
 
-from torch_pointcloud.models.pointcnn import PointCNNClassification, PointCNNSegmentation
+from torch_pointcloud.models.pointcnn import PointCNNClassification, PointCNNDecoderBlock, PointCNNSegmentation
 from torch_pointcloud.utils.imports import _PYG_LIB_AVAILABLE
 
 # See: https://docs.pytest.org/en/stable/how-to/skipping.html#summary
@@ -192,3 +193,46 @@ def test_pointcnn_segmentation_num_classes_zero_head_is_identity() -> None:
         dilations=[1, 1, 1],
     )
     assert isinstance(model.head, torch.nn.Identity)
+
+
+@pytest.mark.parametrize("norm", ["batch_norm", "layer_norm", "instance_norm", "graph_norm"])
+def test_pointcnn_classification_forward_with_norm(norm: str, data: Dict[str, Tensor]) -> None:
+    model = PointCNNClassification(
+        in_channels=6,
+        num_classes=10,
+        channels=[32, 64, 128],
+        kernel_sizes=[8, 8, 8],
+        ratios=[0.0, 0.5, 0.5],
+        hidden_channels=[16, 32, 64],
+        dilations=[1, 1, 1],
+        norm=norm,
+    )
+    logits = model(data["x"], data["pos"], data["batch"])
+    assert logits.shape == (2, 10)
+
+
+@pytest.mark.parametrize(
+    "norm, norm_cls",
+    [
+        pytest.param("batch_norm", BatchNorm, id="batch-norm"),
+        pytest.param("layer_norm", LayerNorm, id="layer-norm"),
+        pytest.param("instance_norm", InstanceNorm, id="instance-norm"),
+        pytest.param("graph_norm", GraphNorm, id="graph-norm"),
+    ],
+)
+def test_pointcnn_segmentation_forward_with_norm(norm: str, norm_cls: type, data: Dict[str, Tensor]) -> None:
+    model = PointCNNSegmentation(
+        in_channels=6,
+        num_classes=10,
+        channels=[32, 64, 128],
+        kernel_sizes=[8, 8, 8],
+        ratios=[0.0, 0.5, 0.5],
+        hidden_channels=[16, 32, 64],
+        dilations=[1, 1, 1],
+        norm=norm,
+    )
+    logits = model(data["x"], data["pos"], data["batch"])
+    assert logits.shape == (data["pos"].shape[0], 10)
+    for block in model.decoder.blocks:
+        assert isinstance(block, PointCNNDecoderBlock)
+        assert isinstance(block.fuse.norms[0], norm_cls)

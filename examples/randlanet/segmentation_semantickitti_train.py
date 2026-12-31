@@ -189,7 +189,7 @@ def train_one_epoch(
     total_loss = 0.0
     for data in tqdm(loader, desc="Training", leave=False):
         data = {key: value.to(device) if isinstance(value, Tensor) else value for key, value in data.items()}
-        loss = criterion(model(None, data[DataKeys.POS], data[DataKeys.BATCH]), data[DataKeys.SEGMENT])
+        loss = criterion(model(data[DataKeys.POS], data[DataKeys.POS], data[DataKeys.BATCH]), data[DataKeys.SEGMENT])
 
         optimizer.zero_grad(set_to_none=True)
         loss.backward()
@@ -207,7 +207,7 @@ def evaluate(model: nn.Module, loader: DataLoader, device: str, seed: int) -> di
     confusion = torch.zeros(NUM_CLASSES, NUM_CLASSES, dtype=torch.long, device=device)
     for data in tqdm(loader, desc="Evaluating", leave=False):
         data = {key: value.to(device) if isinstance(value, Tensor) else value for key, value in data.items()}
-        preds = model(None, data[DataKeys.POS], data[DataKeys.BATCH]).argmax(dim=1)
+        preds = model(data[DataKeys.POS], data[DataKeys.POS], data[DataKeys.BATCH]).argmax(dim=1)
         target = data[DataKeys.SEGMENT]
         confusion += confusion_matrix(preds, target, NUM_CLASSES, ignore_index=IGNORE_INDEX)
 

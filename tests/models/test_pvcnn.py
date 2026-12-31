@@ -79,6 +79,35 @@ def test_pvcnn_segmentation_forward(model_seg: PVCNNSegmentation, data: Dict[str
     assert logits.dtype == data["x"].dtype
 
 
+@pytest.mark.filterwarnings("error::FutureWarning")
+@pytest.mark.parametrize("in_channels", [pytest.param(0, id="pos"), 1, 2, 3, 4])
+@pytest.mark.parametrize(
+    "model_cls, model_kwargs",
+    [
+        pytest.param(PVCNNSegmentation, {}, id="semantic"),
+        pytest.param(PVCNNPartSegmentation, {"num_categories": 4}, id="part"),
+    ],
+)
+def test_pvcnn_segmentation_takes_any_number_of_channels(
+    model_cls: type, model_kwargs: Dict[str, Any], in_channels: int, data: Dict[str, Tensor]
+) -> None:
+    model = model_cls(
+        in_channels=in_channels,
+        num_classes=10,
+        channels=[16, 32],
+        global_channels=[16],
+        depths=[1, 1],
+        kernel_sizes=[3, 3],
+        resolutions=[4, 4],
+        **model_kwargs,
+    )
+    x = data["x"][:, :in_channels] if in_channels > 0 else None
+    category = [torch.eye(4)[:2]] if model_kwargs else []
+    logits = model(x, data["pos"], data["batch"], *category)
+    assert model.in_channels == in_channels
+    assert logits.shape == (data["pos"].shape[0], 10)
+
+
 def test_pvcnn_classification_forward_features_and_head(
     model_clf: PVCNNClassification,
     data: Dict[str, Tensor],
