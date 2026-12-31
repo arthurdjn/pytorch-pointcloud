@@ -1,6 +1,6 @@
 import math
 import warnings
-from typing import Any, Callable
+from typing import Any, Callable, Tuple
 from unittest.mock import sentinel
 
 import pytest
@@ -196,6 +196,35 @@ def test_rescale_min_sphere_unit_radius() -> None:
     pos = torch.rand(200, 3) * 5.0
     out = F.rescale(pos, eps=0.0, method="min_sphere")
     assert math.isclose(torch.norm(out, dim=1).max().item(), 1.0, abs_tol=1e-5)
+
+
+@pytest.mark.parametrize(
+    "method",
+    [
+        pytest.param("centroid"),
+        pytest.param("bbox"),
+        pytest.param("centroid_extent"),
+        pytest.param("min_sphere"),
+    ],
+)
+@pytest.mark.parametrize(
+    "shape",
+    [
+        pytest.param((2, 50, 3), id="batched"),
+        pytest.param((3, 3, 3), id="as-many-clouds-as-points"),
+        pytest.param((2, 4, 50, 3), id="two-leading-dims"),
+    ],
+)
+def test_rescale_batched(method: scaling.RescaleMethod, shape: Tuple[int, ...]) -> None:
+    torch.manual_seed(0)
+    offsets = 10 * torch.rand(*shape[:-2], 1, 3)
+    out = F.rescale(torch.rand(shape) + offsets, method=method)
+
+    assert out.shape == shape
+    if method == "bbox":
+        box_centers = (out.amin(dim=-2) + out.amax(dim=-2)) / 2
+        assert torch.allclose(box_centers, torch.zeros_like(box_centers), atol=1e-5)
+        assert out.abs().max().item() == pytest.approx(1.0, abs=1e-5)
 
 
 def test_rescale_invalid_method_raises() -> None:
