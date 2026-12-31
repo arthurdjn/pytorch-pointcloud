@@ -214,7 +214,9 @@ class InstanceToBox(DictTransform):
 
 
 def points_in_oriented_box(pos: Tensor, box: Tensor) -> Tensor:
-    r"""Deprecated: use `torch_pointcloud.ops.box3d.points_in_boxes`, which takes full extents.
+    r"""Deprecated: use `torch_pointcloud.ops.box3d.points_in_boxes(pos, boxes)[:, 0]`.
+
+    There, `boxes` has shape $(1, 7)$ and full extents, twice the half extents of `box`.
 
     Args:
         pos: Coordinate tensor of shape $(N, 3)$.
@@ -225,7 +227,8 @@ def points_in_oriented_box(pos: Tensor, box: Tensor) -> Tensor:
     """
     warnings.warn(
         "`points_in_oriented_box` is deprecated and will be removed in a future release; use "
-        "`torch_pointcloud.ops.box3d.points_in_boxes`, which takes full extents, instead.",
+        "`torch_pointcloud.ops.box3d.points_in_boxes(pos, boxes)[:, 0]` instead, with `boxes` of shape (1, 7) and "
+        "full extents (twice the half extents).",
         FutureWarning,
         stacklevel=2,
     )

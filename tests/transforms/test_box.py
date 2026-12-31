@@ -58,8 +58,12 @@ def test_translate_boxes_centers_only() -> None:
 def test_points_in_oriented_box_is_deprecated() -> None:
     box = torch.tensor([1.0, 0.5, 0.3, 0.4, 0.3, 0.2, math.pi / 2])  # half extents
     pos = torch.tensor([[1.2, 0.8, 0.3], [1.35, 0.5, 0.3]])
-    with pytest.warns(FutureWarning, match="points_in_boxes"):
-        assert F.points_in_oriented_box(pos, box).tolist() == [True, False]
+    with pytest.warns(FutureWarning, match=r"points_in_boxes\(pos, boxes\)\[:, 0\].*twice the half extents"):
+        mask = F.points_in_oriented_box(pos, box)
+    assert mask.tolist() == [True, False]
+
+    boxes = torch.tensor([[1.0, 0.5, 0.3, 0.8, 0.6, 0.4, math.pi / 2]])  # full extents
+    assert torch.equal(points_in_boxes(pos, boxes)[:, 0], mask)
 
 
 def test_random_flip_boxes_preserves_membership() -> None:
