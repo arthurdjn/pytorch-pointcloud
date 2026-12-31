@@ -22,6 +22,7 @@ neither are marked as such.
 | KadirYilmaz/Volt (Hugging Face)                 | `kadir-yilmaz`   | MIT          | 8     | Copyright (c) 2026 Kadir Yilmaz                                                                                            |
 | Pang-Yatian/Point-MAE                           | `yatian-pang`    | MIT          | 7     | Copyright (c) 2022 PANG-Yatian, YUAN-Li                                                                                    |
 | open-mmlab/OpenPCDet                            | `openpcdet`      | Apache-2.0   | 10    | not stated upstream                                                                                                        |
+| Pointcept/Pointcept                             | `pointcept`      | MIT          | 7     | Copyright (c) 2023 Pointcept                                                                                               |
 | prs-eth/LitePT                                  | `prs-eth`        | MIT          | 6     | Copyright (c) 2025 Photogrammetry and Remote Sensing Lab                                                                   |
 | Pointcept/Concerto                              | `pointcept`      | CC BY-NC 4.0 | 8     | not stated upstream                                                                                                        |
 | ZrrSkywalker/Point-M2AE                         | `renrui-zhang`   | MIT          | 5     | Copyright (c) 2022 Renrui Zhang                                                                                            |
@@ -29,14 +30,19 @@ neither are marked as such.
 | zeliu98/Group-Free-3D                           | `ze-liu`         | MIT          | 5     | Copyright (c) 2021 Ze Liu                                                                                                  |
 | HuguesTHOMAS/KPConv-PyTorch                     | `hugues-thomas`  | MIT          | 4     | Copyright (c) 2019 HuguesTHOMAS                                                                                            |
 | ma-xu/pointMLP-pytorch                          | `xu-ma`          | Apache-2.0   | 4     | not stated upstream                                                                                                        |
-| Pointcept/Pointcept                             | `pointcept`      | MIT          | 5     | Copyright (c) 2023 Pointcept                                                                                               |
+| CVMI-Lab/PLA (branch `regionplc`)               | `cvmi-lab`       | Apache-2.0   | 4     | not stated upstream                                                                                                        |
 | octree-nn/octformer                             | `octree-nn`      | MIT          | 3     | Copyright (c) 2023 Peng-Shuai Wang                                                                                         |
 | yanx27/Pointnet_Pointnet2_pytorch               | `xu-yan`         | MIT          | 4     | Copyright (c) 2019 benny                                                                                                   |
 | facebookresearch/3detr                          | `fair`           | Apache-2.0   | 4     | Copyright (c) Facebook, Inc. and its affiliates                                                                            |
 | Pointcept/Utonia                                | `pointcept`      | CC BY-NC 4.0 | 4     | not stated upstream                                                                                                        |
 | facebookresearch/sonata                         | `fair`           | CC BY-NC 4.0 | 3     | Copyright (c) Meta Platforms, Inc. and affiliates                                                                          |
+| pengsongyou/openscene                           | `songyou-peng`   | Apache-2.0   | 3     | not stated upstream                                                                                                        |
+| qinzheng93/GeoTransformer                       | `zheng-qin`      | MIT          | 3     | Copyright (c) 2022 Zheng Qin                                                                                               |
+| prs-eth/OverlapPredator                         | `prs-eth`        | MIT          | 3     | Copyright (c) 2021 Shengyu Huang, Zan Gojcic                                                                               |
 | facebookresearch/votenet                        | `fair`           | MIT          | 2     | Copyright (c) Facebook, Inc. and its affiliates                                                                            |
+| labelmaker/PTv3-ARKit-LabelMaker (Hugging Face) | `labelmaker`     | MIT          | 2     | not stated upstream                                                                                                        |
 | tiangexiang/CurveNet                            | `tiange-xiang`   | MIT          | 2     | Copyright (c) 2022 Tiange Xiang                                                                                            |
+| yewzijian/RegTR                                 | `zi-jian-yew`    | MIT          | 2     | Copyright (c) 2022 Zi Jian Yew                                                                                             |
 | DylanWusee/pointconv_pytorch                    | `wenxuan-wu`     | MIT          | 1     | Copyright (c) 2019 Wenxuan Wu                                                                                              |
 | tsunghan-wu/RandLA-Net-pytorch                  | `tsung-han-wu`   | MIT          | 1     | Copyright (c) 2020 Tsunghan Wu                                                                                             |
 | Strawberry-Eat-Mango/PCT_Pytorch                | `strawberry-eat-mango` | MIT    | 1     | Copyright (c) 2021 Strawberry-Eat-Mango                                                                                    |
@@ -44,6 +50,11 @@ neither are marked as such.
 | happinesslz/LION                                | `zhe-liu`        | Apache-2.0   | 1     | not stated upstream                                                                                                        |
 | jayakumarpujar/Ptv3 (Hugging Face)              | `jayakumar-pujar` | MIT         | 1     | not stated upstream                                                                                                        |
 | heig-vd-geo/PTv3_GridNet-HD_baseline (Hugging Face) | `heig-vd-geo` | MIT         | 1     | not stated upstream                                                                                                        |
+| sunjiahao1999/SPFormer                          | `jiahao-sun`     | MIT          | 1     | Copyright (c) 2022 Jiahao Sun                                                                                              |
+| SmartForest-no/SegmentAnyTree                   | `nibio`          | MIT          | 1     | Copyright (c) 2025 NIBIO                                                                                                   |
+| prs-eth/ForAINet                                | `prs-eth`        | BSD-3-Clause | 1     | Copyright (c) 2024-2026, PRS-ETH                                                                                           |
+| RayYoh/SGIFormer (Hugging Face)                 | `lei-yao`        | MIT          | 3     | Copyright (c) 2024 RayYoh                                                                                                  |
+| thangvubk/SoftGroup                             | `thang-vu`       | MIT          | 1     | Copyright (c) 2022                                                                                                         |
 | cardwing/Codes-for-PVKD                         | `yuenan-hou`     | MIT          | 1     | Copyright (c) 2022 HOU Yuenan                                                                                              |
 | xinge008/Cylinder3D                             | `xinge-zhu`      | Apache-2.0   | 1     | Copyright 2020-2021 Xinge ZHU                                                                                              |
 | qizekun/ReCon                                   | `zekun-qi`       | MIT          | 7     | Copyright (c) 2022-2023 Zekun Qi                                                                                           |
@@ -51,6 +62,7 @@ neither are marked as such.
 | aHapBean/PCP-MAE                                | `xiangdong-zhang` | MIT          | 5     | Copyright (c) 2024 Xiangdong Zhang                                                                                         |
 | karimknaebel/point2vec                          | `karim-knaebel`  | MIT          | 4     | Copyright (c) 2023 Karim Knaebel                                                                                           |
 | jiawei-ren/ModelNet-C                           | `jiawei-ren`     | Apache-2.0   | 1     | not stated upstream                                                                                                        |
+| ziqi-ma/Find3D                                  | `ziqi-ma`        | MIT          | 1     | Copyright (c) 2024 Ziqi Ma                                                                                                 |
 
 ## Training data
 
@@ -58,21 +70,25 @@ Licenses of the datasets the checkpoints were trained on.
 
 | dataset                                         | terms                                                     | checkpoints |
 | ----------------------------------------------- | --------------------------------------------------------- | ----------- |
-| S3DIS (Stanford 2D-3D-S)                        | academic research agreement                               | 42          |
-| ScanObjectNN                                    | terms of use, research only                               | 24          |
-| ModelNet40                                      | academic research only                                    | 23          |
-| SemanticKITTI                                   | CC BY-NC-SA 4.0                                           | 23          |
-| ShapeNet, ShapeNetPart                          | non-commercial research and educational use               | 14          |
-| ScanNet                                         | terms of use, non-commercial research and educational use | 27          |
-| nuScenes                                        | CC BY-NC-SA 4.0                                           | 8           |
-| ScanNet++, ARKitScenes (joint training)         | non-commercial                                            | 4           |
-| Structured3D                                    | terms of use, non-commercial research and educational use | 3           |
-| KITTI                                           | CC BY-NC-SA 3.0                                           | 3           |
-| SUN RGB-D                                       | research use                                              | 3           |
+| S3DIS (Stanford 2D-3D-S)                        | academic research agreement                               | 53          |
+| ScanNet                                         | terms of use, non-commercial research and educational use | 45          |
+| ScanObjectNN                                    | terms of use, research only                               | 35          |
+| ModelNet40                                      | academic research only                                    | 34          |
+| SemanticKITTI                                   | CC BY-NC-SA 4.0                                           | 22          |
+| ShapeNet, ShapeNetPart                          | non-commercial research and educational use               | 30          |
+| nuScenes                                        | CC BY-NC-SA 4.0                                           | 16          |
+| Structured3D                                    | terms of use, non-commercial research and educational use | 7           |
+| ScanNet++, ARKitScenes (joint training)         | non-commercial                                            | 6           |
+| KITTI                                           | CC BY-NC-SA 3.0                                           | 16          |
+| SUN RGB-D                                       | research use                                              | 7           |
 | DALES                                           | CC BY 3.0, non-commercial                                 | 1           |
 | FRACTAL (IGN LiDAR HD)                          | Licence Ouverte 2.0 (Etalab-2.0)                          | 1           |
+| 3DMatch (PREDATOR release)                      | non-commercial and CC BY-NC-SA 4.0, by source scene       | 3           |
 | GridNet-HD                                      | CC BY 4.0                                                 | 1           |
-| HM3D, ArkitScenes (self-supervised pretraining) | non-commercial                                            | 6           |
+| Objaverse (Find3D data engine labels)           | ODC-By 1.0, per-object Creative Commons licenses          | 1           |
+| FOR-instance                                    | CC BY 4.0                                                 | 2           |
+| NIBIO_MLS                                       | AGPL-3.0-or-later                                         | 1           |
+| HM3D, ArkitScenes (self-supervised pretraining) | non-commercial                                            | 12          |
 
 ## Source code
 
@@ -82,7 +98,7 @@ Files adapted from other implementations, with the copyright notice each source 
 | source                            | license    | files                                                                                                                                                                      | copyright                                                                     |
 | --------------------------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
 | open-mmlab/OpenPCDet              | Apache-2.0 | `models/pointpillars.py`, `models/pointrcnn.py`, `models/second.py`, `models/voxelnext.py`, `models/voxel_mamba.py`, `models/transfusion.py`, `layers/transfusion_head.py` | not stated upstream                                                           |
-| facebookresearch/3detr            | Apache-2.0 | `models/threedetr.py`                                                                                                                                                      | Copyright (c) Facebook, Inc. and its affiliates                               |
+| facebookresearch/3detr            | Apache-2.0 | `models/threedetr.py`, `layers/positional_encoding.py`                                                                                                                     | Copyright (c) Facebook, Inc. and its affiliates                               |
 | facebookresearch/votenet          | MIT        | `models/votenet.py`, `lightning/callbacks.py`                                                                                                                              | Copyright (c) Facebook, Inc. and its affiliates                               |
 | zeliu98/Group-Free-3D             | MIT        | `models/groupfree3d.py`, `losses/groupfree3d.py`                                                                                                                           | Copyright (c) 2021 Ze Liu                                                     |
 | Pointcept/Pointcept               | MIT        | `models/point_transformer_v3.py`, `ops/hilbert.py`                                                                                                                         | Copyright (c) 2023 Pointcept                                                  |
@@ -96,7 +112,15 @@ Files adapted from other implementations, with the copyright notice each source 
 | happinesslz/LION                  | Apache-2.0 | `models/lion.py`                                                                                                                                                           | not stated upstream                                                           |
 | gwenzhang/Voxel-Mamba             | Apache-2.0 | `models/voxel_mamba.py`, `layers/vfe.py`                                                                                                                                   | not stated upstream                                                           |
 | JIA-Lab-research/VoxelNeXt        | Apache-2.0 | `models/voxelnext.py`                                                                                                                                                      | not stated upstream                                                           |
-| sunjiahao1999/SPFormer            | MIT        | `models/spformer_unet.py`                                                                                                                                                  | Copyright (c) 2022 Jiahao Sun                                                 |
+| sunjiahao1999/SPFormer            | MIT        | `models/spformer_unet.py`, `models/spformer.py`, `layers/masked_query_decoder_layer.py`, `losses/spformer.py`, `losses/mask.py`                                            | Copyright (c) 2022 Jiahao Sun                                                 |
+| SmartForest-no/SegmentAnyTree     | MIT        | `models/forainet.py`, `inferers/cylinder.py`                                                                                                                               | Copyright (c) 2025 NIBIO                                                      |
+| prs-eth/ForAINet                  | BSD-3-Clause | `models/forainet.py`, `inferers/cylinder.py`                                                                                                                             | Copyright (c) 2024-2026, PRS-ETH                                              |
+| nicolas-chaulet/torch-points3d    | BSD-3-Clause | `models/forainet.py`, `inferers/cylinder.py`                                                                                                                             | Copyright (c) 2020, Principia Labs Ltd                                        |
+| torch-points3d/torch-points-kernels | MIT        | `ops/cluster.py`                                                                                                                                                         | Copyright (c) 2020 Nicolas Chaulet                                            |
+| scikit-learn/scikit-learn         | BSD-3-Clause | `ops/cluster.py`                                                                                                                                                         | Copyright (c) 2007-2024 The scikit-learn developers                           |
+| RayYoh/SGIFormer                  | MIT        | `models/sgiformer.py`                                                                                                                                                      | Copyright (c) 2024 RayYoh                                                     |
+| thangvubk/SoftGroup               | MIT        | `models/softgroup.py`                                                                                                                                                      | Copyright (c) 2022                                                            |
+| open-mmlab/mmdetection            | Apache-2.0 | `ops/mask.py`                                                                                                                                                              | Copyright 2018-2023 OpenMMLab                                                 |
 | Julie-tang00/Point-BERT           | MIT        | `models/point_bert.py`                                                                                                                                                     | Copyright (c) 2021 Xumin Yu                                                   |
 | Pang-Yatian/Point-MAE             | MIT        | `models/point_mae.py`                                                                                                                                                      | Copyright (c) 2022 PANG-Yatian, YUAN-Li                                       |
 | ZrrSkywalker/Point-M2AE           | MIT        | `models/point_m2ae.py`                                                                                                                                                     | Copyright (c) 2022 Renrui Zhang                                               |

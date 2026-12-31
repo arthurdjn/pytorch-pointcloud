@@ -4,7 +4,9 @@ import pytest
 import torch
 from torch import Tensor
 
+from torch_pointcloud.layers import PositionEmbeddingFourier
 from torch_pointcloud.models import create_model, list_models
+from torch_pointcloud.models.threedetr import PositionEmbeddingFourier as FormerPositionEmbeddingFourier
 from torch_pointcloud.models.threedetr import ThreeDETRDetection, ThreeDETROutput
 from torch_pointcloud.utils.imports import _PYG_LIB_AVAILABLE
 
@@ -134,6 +136,19 @@ def test_threedetr_reset_classifier() -> None:
         out = model(None, data["pos"], data["batch"])
     assert out["sem_cls_logits"].shape[-1] == 10
     assert out["sem_cls_prob"].shape[-1] == 9
+
+
+def test_threedetr_position_embedding_fourier_keeps_the_former_layout() -> None:
+    """The deprecated alias takes `(B, N, 3)` positions with `(B, 3)` corners and returns `(B, d, N)`."""
+    pos = torch.rand(2, 5, 3)
+    lo, hi = pos.amin(dim=1), pos.amax(dim=1)
+
+    with pytest.warns(FutureWarning, match="layers.PositionEmbeddingFourier"):
+        former = FormerPositionEmbeddingFourier(d_pos=8, d_in=3)
+    embed = PositionEmbeddingFourier(8)
+    embed.load_state_dict(former.state_dict())
+
+    assert torch.equal(former(pos, (lo, hi)), embed(pos, (lo[:, None], hi[:, None])).transpose(1, 2))
 
 
 def test_threedetr_bad_encoder_type() -> None:

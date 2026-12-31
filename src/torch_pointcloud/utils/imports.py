@@ -334,6 +334,7 @@ _AVAILABILITY_FLAGS: Dict[str, Callable[[], bool]] = {
     "_SPCONV_AVAILABLE": partial(module_available, "spconv.pytorch"),
     "_SPTR_AVAILABLE": partial(module_available, "sptr"),
     "_TORCHSPARSE_AVAILABLE": partial(module_available, "torchsparse"),
+    "_TRANSFORMERS_AVAILABLE": partial(module_available, "transformers"),
 }
 
 
