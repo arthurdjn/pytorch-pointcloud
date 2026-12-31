@@ -1,7 +1,7 @@
 """Evaluation metrics for 3D detection, instance segmentation, and part segmentation."""
 
 import math
-from typing import TYPE_CHECKING, Any, Dict, List, Mapping, Optional, Sequence
+from typing import TYPE_CHECKING, Any, Dict, List, Mapping, Optional, Sequence, Tuple, Union
 
 import numpy as np
 import torch
@@ -24,19 +24,53 @@ from torch_pointcloud.utils.types import Boxes3D, Detection3D, OptTensor
 
 if TYPE_CHECKING:
     from torchmetrics import Metric
+    from torchmetrics.utilities.data import dim_zero_cat
 else:
     Metric, _ = optional_import("torchmetrics", "Metric", url=_TORCHMETRICS_GITHUB_URL)
+    dim_zero_cat, _ = optional_import("torchmetrics.utilities.data", "dim_zero_cat", url=_TORCHMETRICS_GITHUB_URL)
 
 
-class BoxMeanAveragePrecision(Metric):
+class _MatchesMetric(Metric):
+    r"""Base of the metrics that score one record of 1-D tensors per update.
+
+    A `torchmetrics` state holds tensors only, so each of the `_fields` of the record is a list state of its own.
+    `sizes` holds the length of every field, shape $(1, F)$ per update, which cuts the states back into records
+    once they are concatenated across processes.
+    """
+
+    _fields: Tuple[str, ...]
+    sizes: List[Tensor]
+
+    def __init__(self, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        for name in (*self._fields, "sizes"):
+            self.add_state(name, default=[], dist_reduce_fx="cat")
+
+    def _append(self, match: Mapping[str, Any]) -> None:
+        for name in self._fields:
+            getattr(self, name).append(match[name].to(self.device))
+        self.sizes.append(torch.tensor([[match[name].numel() for name in self._fields]], device=self.device))
+
+    @property
+    def matches(self) -> List[Any]:
+        """The record of every update, as CPU tensors."""
+        if len(self.sizes) == 0:
+            return []
+
+        sizes = dim_zero_cat(self.sizes).t().tolist()
+        columns = [dim_zero_cat(getattr(self, name)).cpu().split(size) for name, size in zip(self._fields, sizes)]
+        return [dict(zip(self._fields, record)) for record in zip(*columns)]
+
+
+class BoxMeanAveragePrecision(_MatchesMetric):
     r"""Packed 3D-detection mean average precision as a `torchmetrics` metric.
 
     A stateful wrapper of `box_average_precision`: each `update` reduces one batch's packed predictions
     and ground truth to its compact `box_matches` record, and `compute` returns `{"mAP@t": ...}` (averaged
     over the classes present in the targets) for each IoU threshold. An `ignore_mask` passed to `update`
     is used as the predictions' `ignore_mask` entry, excluding the flagged predictions from scoring
-    entirely (the KITTI min-height rule). The state is a per-process list of records (not gathered across
-    processes), so run detection validation on a single device.
+    entirely (the KITTI min-height rule). `compute` scores the records of every process. A distributed sampler may
+    repeat scenes, so report benchmark scores from a single device.
 
     Args:
         iou_thresholds: IoU thresholds at which `mAP@t` is reported.
@@ -45,7 +79,7 @@ class BoxMeanAveragePrecision(Metric):
         kwargs: Forwarded to `torchmetrics.Metric`.
     """
 
-    matches: List[BoxMatches]
+    _fields = tuple(BoxMatches.__annotations__)
     higher_is_better = True
     full_state_update = False
 
@@ -59,7 +93,6 @@ class BoxMeanAveragePrecision(Metric):
         super().__init__(**kwargs)
         self.iou_thresholds = tuple(iou_thresholds)
         self.interpolation: Interpolation = interpolation
-        self.add_state("matches", default=[], dist_reduce_fx=None)
 
     def update(self, preds: Detection3D, target: Boxes3D, ignore_mask: OptTensor = None) -> None:
         r"""Reduce one batch's packed predictions and ground truth to its `box_matches` record and append it.
@@ -73,21 +106,22 @@ class BoxMeanAveragePrecision(Metric):
         if ignore_mask is not None:
             preds = {**preds, "ignore_mask": ignore_mask}
 
-        self.matches.append(box_matches(preds, target))
+        self._append(box_matches(preds, target))
 
     def compute(self) -> Dict[str, float]:
         """Score the accumulated batches and return one `mAP@t` entry per IoU threshold."""
+        matches = self.matches
         out: Dict[str, float] = {}
         for threshold in self.iou_thresholds:
             out[f"mAP@{threshold:g}"] = box_average_precision(
-                self.matches,
+                matches,
                 iou_threshold=threshold,
                 interpolation=self.interpolation,
             )
         return out
 
 
-class BoxAveragePrecision(Metric):
+class BoxAveragePrecision(_MatchesMetric):
     r"""Packed 3D-detection per-class average precision as a `torchmetrics` metric.
 
     A stateful wrapper of `box_average_precision`: each `update` reduces one batch's packed predictions and
@@ -96,8 +130,8 @@ class BoxAveragePrecision(Metric):
     convention, e.g. Car@0.7 and Pedestrian/Cyclist@0.5). Targets may carry an `ignore_mask` so predictions
     overlapping an ignore region are not counted as false positives. An `ignore_mask` passed to `update`
     is used as the predictions' `ignore_mask` entry, excluding the flagged predictions from scoring
-    entirely (the KITTI min-height rule). The state is a per-process list of records (not gathered across
-    processes), so run detection validation on a single device.
+    entirely (the KITTI min-height rule). `compute` scores the records of every process. A distributed sampler may
+    repeat scenes, so report benchmark scores from a single device.
 
     Args:
         iou_per_class: Mapping of class index to the IoU threshold used to match its boxes. Keys are
@@ -108,7 +142,7 @@ class BoxAveragePrecision(Metric):
         kwargs: Forwarded to `torchmetrics.Metric`.
     """
 
-    matches: List[BoxMatches]
+    _fields = tuple(BoxMatches.__annotations__)
     higher_is_better = True
     full_state_update = False
 
@@ -124,7 +158,6 @@ class BoxAveragePrecision(Metric):
         self.iou_per_class = {int(key): float(value) for key, value in iou_per_class.items()}
         self.class_names = list(class_names) if class_names is not None else None
         self.interpolation: Interpolation = interpolation
-        self.add_state("matches", default=[], dist_reduce_fx=None)
 
     def update(self, preds: Detection3D, target: Boxes3D, ignore_mask: OptTensor = None) -> None:
         r"""Reduce one batch's packed predictions and ground truth to its `box_matches` record and append it.
@@ -139,12 +172,13 @@ class BoxAveragePrecision(Metric):
         if ignore_mask is not None:
             preds = {**preds, "ignore_mask": ignore_mask}
 
-        self.matches.append(box_matches(preds, target))
+        self._append(box_matches(preds, target))
 
     def compute(self) -> Dict[str, float]:
         """Score the accumulated batches and return one `AP/<class>` entry per class plus their `mAP`."""
+        matches = self.matches
         per_class = box_average_precision(
-            self.matches,
+            matches,
             iou_threshold=self.iou_per_class,
             average="none",
             interpolation=self.interpolation,
@@ -154,7 +188,7 @@ class BoxAveragePrecision(Metric):
             name = self.class_names[label] if self.class_names is not None else str(label)
             out[f"AP/{name}"] = float(per_class[label])
         out["mAP"] = box_average_precision(
-            self.matches,
+            matches,
             iou_threshold=self.iou_per_class,
             interpolation=self.interpolation,
         )
@@ -170,9 +204,9 @@ class NuScenesDetection(Metric):
     `NDS`). The predictions' `velocity` entry and the `velocity` argument are appended to the boxes as
     $(v_x, v_y)$ columns, the $(M, 9)$ layout the functional scores; prediction attributes are derived
     from the accumulated prediction velocities in `compute` with the standard speed heuristic
-    (`nuscenes_velocity_attributes`). Sample indices are offset per update by the number of samples seen
-    so far (read off the batch tensors), so scenes of different updates never collide. The state is a
-    per-process list of batches (not gathered across processes), so run detection validation on a
+    (`nuscenes_velocity_attributes`). `compute` scores the batches of every process and offsets the sample
+    indices of each batch by the number of samples before it (read off the batch tensors), so scenes of
+    different updates never collide. A distributed sampler may repeat scenes, so report benchmark scores from a
     single device.
 
     Args:
@@ -197,7 +231,7 @@ class NuScenesDetection(Metric):
     gt_num_points: List[Tensor]
     gt_attributes: List[Tensor]
     origin: List[Tensor]
-    num_samples: Tensor
+    sizes: List[Tensor]
     higher_is_better = True
     full_state_update = False
 
@@ -222,10 +256,11 @@ class NuScenesDetection(Metric):
         self.min_recall = min_recall
         self.min_precision = min_precision
         for state in ("pred_boxes", "pred_scores", "pred_labels", "pred_batch"):
-            self.add_state(state, default=[], dist_reduce_fx=None)
+            self.add_state(state, default=[], dist_reduce_fx="cat")
         for state in ("gt_boxes", "gt_labels", "gt_batch", "gt_num_points", "gt_attributes", "origin"):
-            self.add_state(state, default=[], dist_reduce_fx=None)
-        self.add_state("num_samples", default=torch.tensor(0), dist_reduce_fx="sum")
+            self.add_state(state, default=[], dist_reduce_fx="cat")
+        # Predictions, ground-truth boxes and samples of every update, shape (1, 3) each.
+        self.add_state("sizes", default=[], dist_reduce_fx="cat")
 
     def update(
         self,
@@ -276,7 +311,6 @@ class NuScenesDetection(Metric):
                     f"`{name}` must be passed on every update or on none; got it on {count} of {num_updates} updates."
                 )
 
-        offset = int(self.num_samples.item())
         boxes = preds["boxes"]
         pred_velocity = preds.get("velocity")
         if pred_velocity is not None:
@@ -284,13 +318,13 @@ class NuScenesDetection(Metric):
         self.pred_boxes.append(boxes)
         self.pred_scores.append(preds["scores"])
         self.pred_labels.append(preds["labels"])
-        self.pred_batch.append(preds["batch"] + offset)
+        self.pred_batch.append(preds["batch"])
         boxes = target["boxes"]
         if velocity is not None:
             boxes = torch.cat([boxes, velocity], dim=1)
         self.gt_boxes.append(boxes)
         self.gt_labels.append(target["labels"])
-        self.gt_batch.append(target["batch"] + offset)
+        self.gt_batch.append(target["batch"])
         if num_points is not None:
             if num_radar_points is not None:
                 num_points = num_points + num_radar_points
@@ -303,15 +337,22 @@ class NuScenesDetection(Metric):
         if ego_pos is not None:
             num_samples = max(num_samples, ego_pos.shape[0])
             self.origin.append(ego_pos)
-        self.num_samples += num_samples
+        sizes = [[preds["batch"].numel(), target["batch"].numel(), num_samples]]
+        self.sizes.append(torch.tensor(sizes, device=preds["batch"].device))
 
     def compute(self) -> Dict[str, float]:
         """Score the accumulated samples and return the official nuScenes metrics, `NDS` included."""
-        device = self.num_samples.device
-        empty_boxes = torch.zeros((0, 7), device=device)
-        empty_ids = torch.zeros((0,), dtype=torch.long, device=device)
-        pred_boxes = torch.cat(self.pred_boxes) if self.pred_boxes else empty_boxes
-        pred_labels = torch.cat(self.pred_labels) if self.pred_labels else empty_ids
+        empty_boxes = torch.zeros((0, 7), device=self.device)
+        empty_ids = torch.zeros((0,), dtype=torch.long, device=self.device)
+
+        def cat(state: Union[Tensor, List[Tensor]], empty: OptTensor = None) -> Any:
+            # A state without rows is an empty list, or an empty tensor once gathered across processes.
+            return dim_zero_cat(state) if len(state) > 0 else empty
+
+        num_preds, num_gts, num_samples = cat(self.sizes, empty_ids.view(0, 3)).unbind(1)
+        offset = num_samples.cumsum(0) - num_samples
+        pred_boxes = cat(self.pred_boxes, empty_boxes)
+        pred_labels = cat(self.pred_labels, empty_ids)
         pred_attributes = None
         if pred_boxes.shape[1] >= 9:
             pred_attributes = nuscenes_velocity_attributes(
@@ -321,20 +362,20 @@ class NuScenesDetection(Metric):
         return nuscenes_detection_metrics(
             {
                 "boxes": pred_boxes,
-                "scores": torch.cat(self.pred_scores) if self.pred_scores else empty_boxes.new_zeros((0,)),
+                "scores": cat(self.pred_scores, empty_boxes[:, 0]),
                 "labels": pred_labels,
-                "batch": torch.cat(self.pred_batch) if self.pred_batch else empty_ids,
+                "batch": cat(self.pred_batch, empty_ids) + offset.repeat_interleave(num_preds),
             },
             {
-                "boxes": torch.cat(self.gt_boxes) if self.gt_boxes else empty_boxes,
-                "labels": torch.cat(self.gt_labels) if self.gt_labels else empty_ids,
-                "batch": torch.cat(self.gt_batch) if self.gt_batch else empty_ids,
+                "boxes": cat(self.gt_boxes, empty_boxes),
+                "labels": cat(self.gt_labels, empty_ids),
+                "batch": cat(self.gt_batch, empty_ids) + offset.repeat_interleave(num_gts),
             },
             class_names=self.class_names,
-            gt_num_points=torch.cat(self.gt_num_points) if self.gt_num_points else None,
+            gt_num_points=cat(self.gt_num_points),
             pred_attributes=pred_attributes,
-            gt_attributes=torch.cat(self.gt_attributes) if self.gt_attributes else None,
-            origin=torch.cat(self.origin) if self.origin else None,
+            gt_attributes=cat(self.gt_attributes),
+            origin=cat(self.origin),
             class_ranges=self.class_ranges,
             dist_thresholds=self.dist_thresholds,
             tp_threshold=self.tp_threshold,
@@ -344,14 +385,14 @@ class NuScenesDetection(Metric):
         )
 
 
-class InstanceAveragePrecision(Metric):
+class InstanceAveragePrecision(_MatchesMetric):
     r"""Point-mask instance-segmentation AP as a `torchmetrics` metric.
 
     A stateful wrapper of `instance_average_precision`: each `update` appends the `instance_matches` record of a
     scene or a packed batch (the compact reduction of predicted masks against ground-truth instances), and
     `compute` returns `{"AP/<class>": ..., "mAP": ..., "mAP@0.5": ..., "mAP@0.25": ...}`
-    following the standard indoor instance-segmentation protocol. The state is a per-process list of
-    records (not gathered across processes), so run instance validation on a single device.
+    following the standard indoor instance-segmentation protocol. `compute` scores the records of every process. A
+    distributed sampler may repeat scenes, so report benchmark scores from a single device.
 
     Args:
         num_classes: Number of instance classes.
@@ -361,7 +402,7 @@ class InstanceAveragePrecision(Metric):
         kwargs: Forwarded to `torchmetrics.Metric`.
     """
 
-    matches: List[InstanceMatches]
+    _fields = tuple(InstanceMatches.__annotations__)
     higher_is_better = True
     full_state_update = False
 
@@ -377,7 +418,6 @@ class InstanceAveragePrecision(Metric):
         self.num_classes = num_classes
         self.class_names = list(class_names) if class_names is not None else None
         self.min_points = min_points
-        self.add_state("matches", default=[], dist_reduce_fx=None)
 
     def update(self, match: InstanceMatches) -> None:
         r"""Append the `instance_matches` record of a scene or a packed batch.
@@ -386,12 +426,13 @@ class InstanceAveragePrecision(Metric):
             match: The record returned by `instance_matches` (per-instance counts, labels, scores and same-class
                 pairwise intersections).
         """
-        self.matches.append(match)
+        self._append(match)
 
     def compute(self) -> Dict[str, float]:
         """Score the accumulated scene records and return the per-class average precisions and their mean."""
+        matches = self.matches
         per_class = instance_average_precision(
-            self.matches,
+            matches,
             average="none",
             num_classes=self.num_classes,
             min_points=self.min_points,
@@ -407,7 +448,7 @@ class InstanceAveragePrecision(Metric):
         out["mAP"] = float(np.mean(list(out.values()))) if out else 0.0
         for threshold in (0.5, 0.25):
             out[f"mAP@{threshold:g}"] = instance_average_precision(
-                self.matches,
+                matches,
                 iou_threshold=threshold,
                 num_classes=self.num_classes,
                 min_points=self.min_points,

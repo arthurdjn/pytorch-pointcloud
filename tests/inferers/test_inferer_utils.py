@@ -11,6 +11,7 @@ from torch_pointcloud.inferers._utils import (
     gaussian_weights,
     index_select_dict,
     split_chunks,
+    split_clouds,
 )
 
 
@@ -132,3 +133,45 @@ def test_apply_transform_rejects_a_row_change_without_a_map() -> None:
         apply_transform(sample, drop_last, pos_key="pos", inverse_key=None)
     with pytest.raises(ValueError, match="row count \\(5 -> 4\\)"):
         apply_transform(sample, drop_last, pos_key="pos", inverse_key="inverse")
+
+
+def test_split_clouds_yields_the_rows_of_each_cloud() -> None:
+    """Ids are not contiguous: the second cloud takes the second row of a per-cloud tensor."""
+    data: Dict[str, Any] = {
+        "pos": torch.arange(5.0).view(5, 1),
+        "batch": torch.tensor([4, 1, 4, 1, 1]),
+        "category": torch.tensor([10, 20]),
+        "category_name": ["chair", "lamp"],
+        "scale": torch.tensor(0.5),
+    }
+    cloud_keys = ("category", "category_name")
+    clouds = list(split_clouds(data, cloud_keys=cloud_keys, pos_key="pos", batch_key="batch"))
+    assert [b for b, _, _ in clouds] == [1, 4]
+    assert [idx.tolist() for _, idx, _ in clouds] == [[1, 3, 4], [0, 2]]
+    assert [cloud["pos"].flatten().tolist() for _, _, cloud in clouds] == [[1.0, 3.0, 4.0], [0.0, 2.0]]
+    assert [cloud["batch"].tolist() for _, _, cloud in clouds] == [[0, 0, 0], [0, 0]]
+    assert [cloud["category"].tolist() for _, _, cloud in clouds] == [[10], [20]]
+    assert [cloud["category_name"] for _, _, cloud in clouds] == [["chair"], ["lamp"]]
+    assert all(cloud["scale"] is data["scale"] for _, _, cloud in clouds)
+
+
+@pytest.mark.parametrize(
+    "category",
+    [
+        pytest.param(torch.zeros(3, 4), id="tensor"),
+        pytest.param(["chair", "lamp", "mug"], id="list"),
+    ],
+)
+def test_split_clouds_rejects_cloud_keys_without_one_row_per_cloud(category: Any) -> None:
+    """The cloud 1 has no points, so the rows cannot be matched to the clouds."""
+    data: Dict[str, Any] = {"pos": torch.rand(5, 3), "batch": torch.tensor([0, 0, 0, 2, 2]), "category": category}
+    with pytest.raises(ValueError, match="has 3 for 2"):
+        next(split_clouds(data, cloud_keys="category", pos_key="pos", batch_key="batch"))
+
+
+def test_split_clouds_passes_a_tensor_with_as_many_rows_as_clouds_through() -> None:
+    """Two boxes over two clouds match the number of clouds by chance."""
+    data: Dict[str, Any] = {"pos": torch.rand(5, 3), "batch": torch.tensor([0, 0, 0, 1, 1]), "box": torch.zeros(2, 7)}
+    with pytest.warns(UserWarning, match="Add 'box' to `cloud_keys`"):
+        clouds = list(split_clouds(data, cloud_keys=(), pos_key="pos", batch_key="batch"))
+    assert all(cloud["box"] is data["box"] for _, _, cloud in clouds)

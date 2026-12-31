@@ -10,8 +10,9 @@ from tqdm import tqdm
 
 from torch_pointcloud.ops.voxelization import voxel_grid_fnv
 from torch_pointcloud.utils.data import DataKeys, collate
+from torch_pointcloud.utils.types import KeyCollection
 
-from ._utils import apply_transform, check_batch_alignment, index_select_dict
+from ._utils import apply_transform, check_batch_alignment, index_select_dict, split_clouds
 from .inferer import Inferer
 
 
@@ -58,6 +59,8 @@ class VoxelPartitionSegmentationInferer(Inferer[Tensor]):
             number of calls the instance has made: repeated calls (e.g. `TTASegmentationInferer` views) draw
             different shuffles, and a fresh instance replays the same sequence.
         progress: If `True`, show a `tqdm` progress bar per batch element.
+        cloud_keys: Keys of per-cloud tensors of shape $(B, \ldots)$, such as a one-hot `category`. Every sub-cloud of
+            cloud $b$ gets row $b$, of shape $(1, \ldots)$, which collation concatenates once per sub-cloud.
 
     Example:
         ```python
@@ -91,6 +94,7 @@ class VoxelPartitionSegmentationInferer(Inferer[Tensor]):
         inverse_key: Optional[str] = None,
         seed: Optional[int] = None,
         progress: bool = False,
+        cloud_keys: KeyCollection = (),
     ) -> None:
         if voxel_size <= 0.0:
             raise ValueError(f"`voxel_size` must be > 0, got {voxel_size}.")
@@ -111,6 +115,7 @@ class VoxelPartitionSegmentationInferer(Inferer[Tensor]):
         self.inverse_key = inverse_key
         self.seed = seed
         self.progress = progress
+        self.cloud_keys = cloud_keys
         self._num_calls = 0
 
     @torch.no_grad()
@@ -138,12 +143,12 @@ class VoxelPartitionSegmentationInferer(Inferer[Tensor]):
         counts: Optional[Tensor] = None
         out_dtype: Optional[torch.dtype] = None
 
-        for b in torch.unique(batch).tolist():
-            idx_b = torch.where(batch == b)[0]
+        clouds = split_clouds(data, cloud_keys=self.cloud_keys, pos_key=self.pos_key, batch_key=self.batch_key)
+        for b, idx_b, data_b in clouds:
             n_b = int(idx_b.numel())
-            data_b = index_select_dict(data, idx_b, n)
+            pos_b = data_b[self.pos_key]
 
-            _, inverse, count = voxel_grid_fnv(pos[idx_b], self.voxel_size, return_inverse=True, return_counts=True)
+            _, inverse, count = voxel_grid_fnv(pos_b, self.voxel_size, return_inverse=True, return_counts=True)
             idx_sort = torch.argsort(inverse, stable=True)
             starts = torch.cumsum(count, dim=0) - count
             k = int(count.max())

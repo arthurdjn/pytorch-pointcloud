@@ -1,5 +1,5 @@
 from functools import partial
-from typing import Any, Dict, Iterator, Tuple
+from typing import Any, Dict, Iterator, Optional, Sequence, Tuple
 from unittest.mock import Mock
 
 import pytest
@@ -21,7 +21,7 @@ from torch_pointcloud.metrics import box_average_precision, box_matches
 from torch_pointcloud.models import ClassificationModel, DetectionModel, SemanticSegmentationModel, register_model
 from torch_pointcloud.models._registry import _REGISTERED_MODELS, Task
 from torch_pointcloud.ops.box3d import projected_ignore_mask
-from torch_pointcloud.utils.data import DataKeys
+from torch_pointcloud.utils.data import DataKeys, collate
 from torch_pointcloud.utils.types import Boxes3D, Detection3D
 
 pytest.importorskip("lightning.pytorch")
@@ -1162,3 +1162,38 @@ def test_detection_nms_rotated_threaded_into_eval_nms(monkeypatch: pytest.Monkey
         monkeypatch.setattr(module.model, "decode", Mock(return_value=dict(decoded)))
         out = module.validation_step(batch, batch_idx=0)
         assert out["preds"]["boxes"].shape[0] == expected_boxes
+
+
+@pytest.mark.parametrize(
+    "stack_keys, match",
+    [
+        pytest.param((), r"got \(6, 4\) and \(4,\)", id="none"),
+        pytest.param(("calib",), r"got \(2, 3, 4\) and \(4,\)", id="calib_only"),
+        pytest.param(("calib", "image_shape"), None, id="both"),
+    ],
+)
+def test_detection_ignore_mask_needs_one_calibration_per_scene(
+    stack_keys: Sequence[str], match: Optional[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    module = LitDetectionModel(name="dummy.detection")
+    decoded = {
+        "boxes": torch.tensor([[10.0, 0.0, 0.0, 2.0, 2.0, 1.0, 0.0], [2.0, 0.0, 0.0, 2.0, 2.0, 1.0, 0.0]]),
+        "scores": torch.tensor([0.9, 0.8]),
+        "labels": torch.tensor([0, 0]),
+        "batch": torch.tensor([0, 1]),
+    }
+    monkeypatch.setattr(module, "detect", Mock(return_value=decoded))
+    sample = {
+        "pos": torch.zeros(4, 3),
+        "box": torch.zeros(1, 7),
+        "label": torch.tensor([0]),
+        "calib": torch.tensor([[50.0, -100.0, 0.0, 0.0], [50.0, 0.0, -100.0, 0.0], [1.0, 0.0, 0.0, 0.0]]),
+        "image_shape": torch.tensor([100, 200]),
+    }
+    batch = collate([sample, sample], stack_keys=stack_keys, cat_keys=["box"])
+    if match is None:
+        assert module.validation_step(batch, 0)["preds"]["ignore_mask"].tolist() == [True, False]
+        return
+
+    with pytest.raises(ValueError, match=match):
+        module.validation_step(batch, 0)

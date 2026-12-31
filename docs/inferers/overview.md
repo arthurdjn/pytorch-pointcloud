@@ -22,6 +22,8 @@ inferer = SlidingWindowSegmentationInferer(block_size=5.0, softmax=True)
 scores = inferer(scene, predictor=lambda d: model(d["x"], d["pos"], d["batch"]))
 ```
 
+Inferers that split a scene give a fragment its rows of the per-point tensors. For a batch of several clouds, list the tensors with one row per cloud, such as the `category` of a part segmentation model, in `cloud_keys`: each fragment gets the row of its cloud.
+
 | Inferer                                                                     | Description                                                      |
 | --------------------------------------------------------------------------- | ---------------------------------------------------------------- |
 | [`SlidingWindowSegmentationInferer`](../api/inferers/sliding_window.md)     | Blocks on a regular grid                                         |

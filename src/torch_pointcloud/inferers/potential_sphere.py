@@ -15,8 +15,9 @@ from tqdm import tqdm
 
 from torch_pointcloud.ops.voxelization import voxel_grid_fnv
 from torch_pointcloud.utils.data import DataKeys, collate
+from torch_pointcloud.utils.types import KeyCollection
 
-from ._utils import apply_transform, check_batch_alignment, index_select_dict
+from ._utils import apply_transform, check_batch_alignment, index_select_dict, split_clouds
 from .inferer import Inferer
 
 
@@ -59,6 +60,7 @@ def potential_sphere_segmentation_inference(
     inverse_key: Optional[str] = None,
     progress: bool = False,
     seed: Optional[int] = None,
+    cloud_keys: KeyCollection = (),
 ) -> Tensor:
     r"""Potential-driven sphere voting for large-scale point cloud segmentation.
 
@@ -106,6 +108,8 @@ def potential_sphere_segmentation_inference(
         progress: If `True`, show a `tqdm` progress bar per batch element.
         seed: RNG seed for the initial potentials and the center jitter. `None` draws from the global generator, so
             `torch.manual_seed` seeds the inferer together with the transforms.
+        cloud_keys: Keys of per-cloud tensors of shape $(B, \ldots)$, such as a one-hot `category`. Every sphere of
+            cloud $b$ gets row $b$, of shape $(1, \ldots)$, which collation concatenates once per sphere.
 
     Returns:
         Per-point score tensor of shape $(N, C)$: the EMA of softmax probabilities over the spheres covering
@@ -144,11 +148,9 @@ def potential_sphere_segmentation_inference(
     rng = None if seed is None else torch.Generator(device=device).manual_seed(int(seed))
 
     output: Optional[Tensor] = None
-    for b in torch.unique(batch).tolist():
-        idx_b = torch.where(batch == b)[0]
+    for b, idx_b, data_b in split_clouds(data, cloud_keys=cloud_keys, pos_key=pos_key, batch_key=batch_key):
         n_b = int(idx_b.numel())
-        pos_b = pos[idx_b]
-        data_b = index_select_dict(data, idx_b, n)
+        pos_b = data_b[pos_key]
 
         _, cell = voxel_grid_fnv(pos_b, potential_size, return_inverse=True)
         coarse_pos = scatter(pos_b, cell, dim=0, reduce="mean")
@@ -267,6 +269,7 @@ class PotentialSphereSegmentationInferer(Inferer[Tensor]):
         inverse_key: Optional[str] = None,
         progress: bool = False,
         seed: Optional[int] = None,
+        cloud_keys: KeyCollection = (),
     ) -> None:
         self.radius = radius
         self.num_votes = num_votes
@@ -281,6 +284,7 @@ class PotentialSphereSegmentationInferer(Inferer[Tensor]):
         self.inverse_key = inverse_key
         self.progress = progress
         self.seed = seed
+        self.cloud_keys = cloud_keys
         self._num_calls = 0
 
     def forward(
@@ -306,6 +310,7 @@ class PotentialSphereSegmentationInferer(Inferer[Tensor]):
             inverse_key=self.inverse_key,
             progress=self.progress,
             seed=seed,
+            cloud_keys=self.cloud_keys,
         )
 
 

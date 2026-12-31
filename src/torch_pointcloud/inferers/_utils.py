@@ -1,9 +1,13 @@
 """Shared inferer helpers: dict indexing, per-fragment transforms, chunk splitting, and Gaussian distance weighting."""
 
-from typing import Any, Callable, Dict, List, Optional, Tuple, Union
+import warnings
+from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple, Union
 
 import torch
 from torch import Tensor
+
+from torch_pointcloud.utils.conversion import ensure_tuple
+from torch_pointcloud.utils.types import KeyCollection
 
 
 def index_select_dict(data: Dict[str, Any], idx: Tensor, n_points: int) -> Dict[str, Any]:
@@ -19,6 +23,55 @@ def index_select_dict(data: Dict[str, Any], idx: Tensor, n_points: int) -> Dict[
         else:
             out[key] = value
     return out
+
+
+def split_clouds(
+    data: Dict[str, Any],
+    *,
+    cloud_keys: KeyCollection,
+    pos_key: str,
+    batch_key: str,
+) -> Iterator[Tuple[int, Tensor, Dict[str, Any]]]:
+    r"""Yield the batch id, the point indices and the data dict of every cloud of a packed batch.
+
+    The dict of a cloud holds its rows of the per-point tensors, a `batch_key` index of zeros, and its row of the
+    `cloud_keys` entries, of length 1. The other entries are passed through untouched, with a warning for a tensor
+    that has as many rows as there are clouds.
+
+    Args:
+        data: Packed-batch dict.
+        cloud_keys: Keys of the per-cloud tensors and lists, one row per cloud in the order of the batch ids.
+        pos_key: Dict key for the position tensor, whose row count defines the per-point tensors.
+        batch_key: Dict key for the per-point batch index.
+
+    Raises:
+        ValueError: If a `cloud_keys` entry does not have one row per cloud.
+    """
+    cloud_keys = ensure_tuple(cloud_keys)
+    n_points = data[pos_key].size(0)
+    batch = data[batch_key]
+    clouds = torch.unique(batch).tolist()
+    for key in cloud_keys:
+        if clouds and len(data[key]) != len(clouds):
+            raise ValueError(
+                f"`cloud_keys` needs one row per cloud: `data[{key!r}]` has {len(data[key])} for {len(clouds)}."
+            )
+
+    for key, value in data.items():
+        rows = value.size(0) if torch.is_tensor(value) and value.dim() > 0 else None
+        if len(clouds) > 1 and key not in cloud_keys and rows == len(clouds) != n_points:
+            warnings.warn(
+                f"`data[{key!r}]` looks like one row per cloud ({rows}) and reaches every fragment whole. Add {key!r} "
+                "to `cloud_keys` to give each fragment the row of its cloud.",
+                stacklevel=2,
+            )
+
+    for rank, b in enumerate(clouds):
+        idx = torch.where(batch == b)[0]
+        # A single cloud is the whole batch: no copy of every per-point tensor.
+        cloud = data if len(clouds) == 1 else index_select_dict(data, idx, n_points)
+        rows_b = {key: data[key][rank : rank + 1] for key in cloud_keys}
+        yield b, idx, {**cloud, **rows_b, batch_key: torch.zeros_like(idx)}
 
 
 def apply_transform(

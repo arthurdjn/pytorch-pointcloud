@@ -54,7 +54,8 @@ class TTASegmentationInferer(Inferer[Tensor]):
         transforms: Single callable (re-sampled each pass), a sequence of
             callables for fixed views, or `None` for un-augmented passes. Any
             `Dict[str, Any] -> Dict[str, Any]` callable works, including
-            `Compose`. When a sequence is given, `num_passes` is ignored.
+            `Compose`. Per-point outputs are aggregated row by row, so a view keeps
+            the points and their order. When a sequence is given, `num_passes` is ignored.
         num_passes: Number of TTA passes when `transforms` is a single callable
             or `None`. Must be $\geq 1$.
         include_identity: If `True`, run one extra pass on the un-augmented input

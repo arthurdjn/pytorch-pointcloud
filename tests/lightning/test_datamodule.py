@@ -209,3 +209,40 @@ def test_setup_threads_transform_through_repeat_and_concat_wrappers() -> None:
     assert inner.transform is transform
     assert first.transform is transform
     assert second.transform is transform
+
+
+def _setup(dm: Any, transform: Optional[Callable[..., Any]]) -> None:
+    dm.trainer = Mock(lightning_module=Mock(transform=transform))
+    dm.setup("test")
+
+
+@pytest.mark.parametrize(
+    "transform",
+    [
+        pytest.param(Mock(), id="with_transform"),
+        pytest.param(None, id="without_transform"),
+    ],
+)
+@pytest.mark.parametrize("new_datamodule", [pytest.param(False, id="same"), pytest.param(True, id="new")])
+def test_setup_replaces_the_transform_of_an_earlier_model(
+    transform: Optional[Callable[..., Any]], new_datamodule: bool
+) -> None:
+    """The second model gets its own transform, through the same data module or a new one over the same dataset."""
+    from torch_pointcloud.lightning import PointCloudDataModule
+
+    dataset = DummySegmentationDataset(2)
+    dm = PointCloudDataModule(test_dataset=dataset)
+    _setup(dm, Mock())
+    _setup(PointCloudDataModule(test_dataset=dataset) if new_datamodule else dm, transform)
+    assert dataset.transform is transform
+
+
+def test_setup_keeps_a_transform_set_between_two_models() -> None:
+    from torch_pointcloud.lightning import PointCloudDataModule
+
+    dataset = DummySegmentationDataset(2)
+    dm = PointCloudDataModule(test_dataset=dataset)
+    _setup(dm, Mock())
+    dataset.transform = own = Mock()
+    _setup(dm, Mock())
+    assert dataset.transform is own

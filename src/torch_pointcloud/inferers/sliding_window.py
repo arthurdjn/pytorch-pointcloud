@@ -28,11 +28,17 @@ import torch
 from torch import Tensor
 from tqdm import tqdm
 
-from torch_pointcloud.utils.conversion import ensure_tuple
 from torch_pointcloud.utils.data import DataKeys, collate
 from torch_pointcloud.utils.types import KeyCollection
 
-from ._utils import apply_transform, check_batch_alignment, gaussian_weights, index_select_dict, split_chunks
+from ._utils import (
+    apply_transform,
+    check_batch_alignment,
+    gaussian_weights,
+    index_select_dict,
+    split_chunks,
+    split_clouds,
+)
 from .inferer import Inferer
 
 WindowMode = Literal["constant", "gaussian"]
@@ -270,14 +276,11 @@ def _build_window(
     n_b: int,
     transform: Optional[Callable[[Dict[str, Any]], Dict[str, Any]]],
     pos_key: str,
-    batch_key: str,
     block_bbox_key: str,
     inverse_key: Optional[str],
 ) -> Tuple[Dict[str, Any], Optional[Tensor]]:
     """Slice one block out of `data_b` and run `transform` over it, returning it and its inverse map."""
-    n_block = int(point_ids.numel())
     window = index_select_dict(data_b, point_ids, n_b)
-    window[batch_key] = torch.zeros(n_block, device=point_ids.device, dtype=torch.long)
     window[block_bbox_key] = bbox
     window, inverse_map = apply_transform(window, transform, pos_key=pos_key, inverse_key=inverse_key)
     window.pop(block_bbox_key, None)
@@ -342,8 +345,9 @@ def sliding_window_segmentation_inference(
     Args:
         data: Dict of per-point tensors. Must contain `pos` (shape $(N, D)$)
             and `batch` (shape $(N,)$). Extra per-point tensors are sliced to
-            the active block automatically. Non-tensor entries and tensors with
-            a different leading dim flow through unchanged, except `cloud_keys`.
+            the active block automatically and `cloud_keys` to its cloud. The
+            other entries reach every block whole, with a warning for a tensor
+            that has as many rows as there are clouds.
         predictor: Callable taking a per-block data dict and returning logits
             of shape $(M, C_\text{out})$, where $M$ is the number of points in
             the block. The output channel count $C_\text{out}$ is inferred from
@@ -477,16 +481,9 @@ def sliding_window_segmentation_inference(
     rng = None if seed is None else torch.Generator(device=device).manual_seed(int(seed))
     apply_softmax = softmax or aggregate != "mean"
 
-    for rank, b in enumerate(torch.unique(batch).tolist()):
-        idx_b = torch.where(batch == b)[0]
+    for b, idx_b, data_b in split_clouds(data, cloud_keys=cloud_keys, pos_key=pos_key, batch_key=batch_key):
         n_b = int(idx_b.numel())
-        if n_b == 0:
-            continue
-
-        # A single batch element is the whole scene: no copy of every per-point tensor.
-        pos_b = pos if n_b == n_total else pos[idx_b]
-        data_b = data if n_b == n_total else index_select_dict(data, idx_b, n_total)
-        data_b = {**data_b, **{key: data[key][rank : rank + 1] for key in ensure_tuple(cloud_keys)}}
+        pos_b = data_b[pos_key]
 
         if block_size is None:
             point_groups = [torch.arange(n_b, device=device)]
@@ -527,7 +524,6 @@ def sliding_window_segmentation_inference(
                     n_b=n_b,
                     transform=transform,
                     pos_key=pos_key,
-                    batch_key=batch_key,
                     block_bbox_key=block_bbox_key,
                     inverse_key=inverse_key,
                 )
