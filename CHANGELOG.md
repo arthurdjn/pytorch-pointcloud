@@ -15,7 +15,7 @@ All notable changes to this project are documented in this file. The format is b
 - Added `TorchSparseConvConfig`, settings for a `torchsparse` convolution that can be copied and pickled with the model.
 - Fixed SPVCNN on large LiDAR batches, negative coordinates and clouds of a few voxels, where it lost voxels or crashed; the `kmap_mode` of `torchsparse` no longer has to be set.
 - Fixed `TorchSparseResidualBlock(drop_path=...)` dropping the skip connection instead of the residual branch.
-- Fixed `TorchSparseResidualBlock(stride=2)` failing on its skip connection.
+- Changed the strided `TorchSparseConvBlock` and `TorchSparseResidualBlock` to center their kernel and return one voxel per occupied cell of the coarser grid; `TorchSparseResidualBlock(stride=2)` no longer fails.
 - Renamed the segmentation inferers to `*SegmentationInferer` (`SlidingWindowInferer` to `SlidingWindowSegmentationInferer`, ...) and their functions to `*_segmentation_inference`; the former names still work with a `FutureWarning` and will be removed in a future release.
 - Added `TTADetectionInferer` and `utils.data.decollate`; `LitDetectionModel` runs its `inferer` on test batches.
 - Added the `instance-segmentation` task with SPFormer (`spformer.scannet.jiahao-sun`), its loss and its ScanNet benchmark and train scripts.
