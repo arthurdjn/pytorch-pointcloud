@@ -15,6 +15,7 @@ from torch_pointcloud.datasets import ScanNet, ScanNet20, ScanNet200
 from torch_pointcloud.datasets.scannet import (
     SCANNET20_CLASSES,
     SCANNET20_LABELS,
+    SCANNET200_CLASSES,
     SCANNET200_LABELS,
     SCANNET_DETECTION_CLASSES,
     SCANNET_DETECTION_MEAN_SIZES,
@@ -583,8 +584,7 @@ def test_scannet200_classes_from_fixture(datasets_dir_factory: Callable[..., Pat
     datasets_dir = datasets_dir_factory("ScanNet/raw/**/*")
 
     dataset = ScanNet200(root=datasets_dir, split="train", show_progress=False)
-    assert len(dataset.classes) == len(SCANNET200_LABELS)
-    assert dataset.classes[0] == SCANNET_UNK_CLS
+    assert dataset.classes == [SCANNET_UNK_CLS, *SCANNET200_CLASSES]
     assert dataset.classes[1] == "wall"  # TSV id 1
     assert dataset.classes[2] == "chair"  # TSV id 2
     assert dataset.classes[3] == "floor"  # TSV id 3

@@ -202,16 +202,28 @@ def test_nuscenes_dataset_transform(datasets_dir_factory: Callable[..., Path]) -
     assert transform.call_count == len(dataset)
 
 
-def test_nuscenes_dataset_cache_meta_mismatch_raises(datasets_dir_factory: Callable[..., Path]) -> None:
-    """A processed cache written with different classes raises instead of serving mislabeled boxes."""
+def test_nuscenes_dataset_class_subset_reads_the_full_cache(datasets_dir_factory: Callable[..., Path]) -> None:
+    """A subset selects the boxes of its classes from the cache of every class, labeled in the order of `classes`."""
     datasets_dir = datasets_dir_factory("NuScenesMini/**/*")
-    _ = NuScenesMini(root=datasets_dir, classes=("pedestrian", "car"), show_progress=False)
+    whole = NuScenesMini(root=datasets_dir, show_progress=False)
+    subset = NuScenesMini(root=datasets_dir, classes=("pedestrian", "car"), show_progress=False)
 
-    with pytest.raises(RuntimeError, match="force_process=True"):
-        _ = NuScenesMini(root=datasets_dir, show_progress=False)
-
-    dataset = NuScenesMini(root=datasets_dir, show_progress=False, force_process=True)
-    assert dataset.classes == NUSCENES_DETECTION_CLASSES
+    num_boxes = 0
+    for index in range(len(whole)):
+        sample, selected = whole[index], subset[index]
+        names = [whole.classes[label] for label in sample[DataKeys.LABEL].tolist()]
+        rows = [row for row, name in enumerate(names) if name in subset.classes]
+        assert [subset.classes[label] for label in selected[DataKeys.LABEL].tolist()] == [names[row] for row in rows]
+        for key in (
+            DataKeys.BOX,
+            DataKeys.VELOCITY,
+            DataKeys.NUM_POINTS,
+            DataKeys.NUM_RADAR_POINTS,
+            DataKeys.ATTRIBUTE,
+        ):
+            assert torch.equal(selected[key], sample[key][rows])
+        num_boxes += len(rows)
+    assert num_boxes > 0
 
 
 def test_nuscenes_dataset_stale_format_version_raises(datasets_dir_factory: Callable[..., Path]) -> None:

@@ -489,7 +489,7 @@ SCANNET200_CLASSES = [
     "divider",
     "laundry detergent",
     "bathroom counter",
-    "stick",
+    "object",
     "bathroom vanity",
     "closet wall",
     "laundry hamper",
@@ -961,7 +961,7 @@ class ScanNet(PointCloudDataset):
             `scans/<scene>/<scene>_vh_clean_2.0.010000.segs.json` mesh segmentation (requires the raw scans).
         block_size: If set, split each scene into ground-plane blocks of this size (meters) for training.
         block_stride: Stride between adjacent blocks when `block_size` is set.
-        num_nodes: Number of points sampled per block (when `block_size` is set) or per scene.
+        num_nodes: Number of points sampled per block when `block_size` is set.
         min_num_nodes: Skip blocks with fewer than this many points.
         transform: A callable that transforms the data when retrieved from the dataset.
         download: Whether to download the raw data. Only the files missing from the raw tree are fetched, so an
@@ -1433,19 +1433,15 @@ class ScanNet(PointCloudDataset):
             total=len(scene_paths),
             disable=not show_progress,
         ):
-            scene = self.read_scene(path)
-            if block_size is not None and block_size > 0:
-                blocks = tile_scannet_scene(
-                    scene,
-                    block_size=block_size,
-                    block_stride=block_stride,
-                    num_nodes=num_nodes,
-                    min_num_nodes=min_num_nodes,
-                    scene_index=scene_idx,
-                )
-                self.data.extend(blocks)
-            else:
-                self.data.append(scene)
+            blocks = tile_scannet_scene(
+                self.read_scene(path),
+                block_size=block_size,
+                block_stride=block_stride,
+                num_nodes=num_nodes,
+                min_num_nodes=min_num_nodes,
+                scene_index=scene_idx,
+            )
+            self.data.extend(blocks)
             self.scene_boundaries.append(len(self.data))
 
     def _load_superpoint(self, scene_id: str, num_points: int) -> Tensor:
@@ -1557,7 +1553,7 @@ class ScanNet20(ScanNet):
             `scans/<scene>/<scene>_vh_clean_2.0.010000.segs.json` mesh segmentation (requires the raw scans).
         block_size: If set, split each scene into ground-plane blocks of this size (meters) for training.
         block_stride: Stride between adjacent blocks when `block_size` is set.
-        num_nodes: Number of points sampled per block (when `block_size` is set) or per scene.
+        num_nodes: Number of points sampled per block when `block_size` is set.
         min_num_nodes: Skip blocks with fewer than this many points.
         transform: A callable that transforms the data when retrieved from the dataset.
         download: Whether to download the raw data. Only the files missing from the raw tree are fetched, so an
@@ -1691,7 +1687,7 @@ class ScanNet200(ScanNet):
             `scans/<scene>/<scene>_vh_clean_2.0.010000.segs.json` mesh segmentation (requires the raw scans).
         block_size: If set, split each scene into ground-plane blocks of this size (meters) for training.
         block_stride: Stride between adjacent blocks when `block_size` is set.
-        num_nodes: Number of points sampled per block (when `block_size` is set) or per scene.
+        num_nodes: Number of points sampled per block when `block_size` is set.
         min_num_nodes: Skip blocks with fewer than this many points.
         transform: A callable that transforms the data when retrieved from the dataset.
         download: Whether to download the raw data. Only the files missing from the raw tree are fetched, so an

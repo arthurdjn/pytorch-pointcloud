@@ -19,12 +19,11 @@ from torch_pointcloud.utils.io import save_ply
 
 # Must match generate.py's `--num-points` default.
 NUM_POINTS_PER_SCAN = 1024
-ALL_SPLITS = ["train", "val", "test", "trainval", "all"]
+ALL_SPLITS = ["train", "val", "test", "all"]
 SPLIT_TO_FILES = {
     "train": {"L001", "L003", "L004"},
     "val": {"L002"},
     "test": {"L002"},
-    "trainval": {"L001", "L002", "L003", "L004"},
     "all": {"L001", "L002", "L003", "L004"},
 }
 
@@ -102,6 +101,14 @@ def test_toronto3d_dataset_files_match_split(datasets_dir_factory: Callable[...,
     dataset = Toronto3D(root=datasets_dir, split=split)
     file_stems = {Path(f).stem for f in dataset.files}
     assert file_stems == SPLIT_TO_FILES[split]
+
+
+def test_toronto3d_dataset_trainval_split_is_deprecated(datasets_dir_factory: Callable[..., Path]) -> None:
+    """`trainval` holds the test file, so it warns."""
+    datasets_dir = datasets_dir_factory("Toronto3D/raw/**/*")
+    with pytest.warns(FutureWarning, match="trainval"):
+        dataset = Toronto3D(root=datasets_dir, split="trainval")
+    assert len(dataset) == 4
 
 
 def test_toronto3d_dataset_custom_files_override_split(datasets_dir_factory: Callable[..., Path]) -> None:

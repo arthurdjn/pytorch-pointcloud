@@ -3,13 +3,14 @@
 {{ paper("2003.08284") }}
 
 :arxiv: [Toronto-3D: A Large-scale Mobile LiDAR Dataset for Semantic Segmentation of Urban Roadways](https://arxiv.org/abs/2003.08284)
-by Tan, Ma, Liu, Bobkov, Pukhalskaya, Eichenberger, Tatarchenko, Kosinka, et al.
+by Tan, Qin, Ma, Li, Du, Cai, Yang and Li.
 
 The dataset contains four large-scale outdoor mobile LiDAR scans (`L001.ply`,
 `L002.ply`, `L003.ply`, `L004.ply`) covering ~1 km of Toronto roadways. The
 official benchmark uses `L002.ply` as the held-out test split.
 """
 
+import warnings
 from pathlib import Path
 from typing import Any, Callable, Dict, Literal, Optional, Sequence, Tuple, get_args
 
@@ -117,9 +118,9 @@ class Toronto3D(PointCloudDataset):
 
     Args:
         root: Dataset root. Files are read from `<root>/Toronto3D/raw/<file>.ply`.
-        split: One of `"train"` (the default) / `"val"` / `"test"` / `"trainval"` / `"all"`.
+        split: One of `"train"` (the default) / `"val"` / `"test"` / `"all"`.
             Test labels are publicly available so val and test are the same file
-            (`L002.ply`).
+            (`L002.ply`). `"trainval"` is deprecated: it holds the test file, like `"all"`.
         files: Optional explicit list of file names. Overrides `split`.
         utm_offset: 3-vector subtracted from raw UTM `(x, y, z)` to keep
             coordinates in a small numerical range. Defaults to
@@ -156,6 +157,14 @@ class Toronto3D(PointCloudDataset):
         self.split = split
         self.utm_offset = tuple(utm_offset)
         self.transform = transform
+
+        if files is None and split == "trainval":
+            warnings.warn(
+                "The `trainval` split of Toronto3D holds the test file `L002.ply`: it is deprecated and will be removed "
+                'in a future release. Train on `split="train"`, or pass `split="all"` for the four files.',
+                FutureWarning,
+                stacklevel=2,
+            )
 
         if files is not None:
             self.files: Tuple[str, ...] = ensure_tuple(files)

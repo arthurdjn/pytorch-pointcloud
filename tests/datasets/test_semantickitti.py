@@ -3,6 +3,7 @@ from pathlib import Path
 from typing import Callable
 from unittest.mock import Mock
 
+import numpy as np
 import pytest
 import torch
 
@@ -47,6 +48,21 @@ def test_load_semantickitti_labels(datasets_dir: Path) -> None:
     # Sanity: every semantic id is one of the documented raw labels.
     valid_ids = set(SEMANTIC_KITTI_LABEL_NAMES.keys())
     assert set(int(v) for v in segment.unique().tolist()).issubset(valid_ids)
+
+
+def test_load_semantickitti_labels_gives_one_instance_id_per_object(tmp_path: Path) -> None:
+    """Points without an object are -1, and a car and a person with the same raw id stay two objects."""
+    car, person, road = 10, 30, 40
+    raw = [road, car | 1 << 16, person | 1 << 16, car | 1 << 16, car | 2 << 16]
+    label_path = tmp_path / "000000.label"
+    np.array(raw, dtype=np.uint32).tofile(label_path)
+
+    segment, instance = load_semantickitti_labels(label_path)
+    assert segment.tolist() == [road, car, person, car, car]
+    assert instance[0] == -1 and (instance[1:] > 0).all()
+    assert instance[1] == instance[3]
+    assert instance.unique().numel() == 4
+    assert (instance >> 16).clamp(min=0).tolist() == [0, 1, 1, 1, 2]
 
 
 @pytest.mark.parametrize("split", ALL_SPLITS)

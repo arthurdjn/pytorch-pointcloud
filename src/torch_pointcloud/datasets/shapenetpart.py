@@ -87,7 +87,9 @@ class ShapeNetPart(PointCloudDataset):
     Args:
         root: Dataset root directory.
         split: One of `"train"` (the default), `"val"`, `"test"`.
-        categories: Which categories to expose. Defaults to all 16.
+        categories: Which categories to expose. Defaults to all 16. The `category` and `segment` of a sample keep
+            their index among the 16 categories and 50 parts whatever the subset; `category_to_id` and `seg_to_id`
+            give the index within the subset.
         transform: Callable applied to each sample in `__getitem__`.
         force_process: Re-pack raw data even if processed files exist.
         show_progress: Show a progress bar during processing.
