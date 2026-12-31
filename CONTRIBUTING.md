@@ -39,7 +39,7 @@ To develop `torch-pointcloud` on your machine, here are some tips:
    uses one of these libraries.
 
    ```bash
-   uv pip install pyg-lib -f https://data.pyg.org/whl/torch-${TORCH}+${CUDA}.html
+   uv pip install pyg-lib --no-index -f https://data.pyg.org/whl/torch-${TORCH}+${CUDA}.html
    ```
 
    where `${TORCH}` should be replaced by your PyTorch version (*e.g.*, `2.10.0`), and `${CUDA}` should be replaced by

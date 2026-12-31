@@ -7,7 +7,7 @@ import sys
 import urllib.error
 import urllib.request
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List
 
 import pytest
 import torch
@@ -898,7 +898,6 @@ def data_factory() -> Callable[[int, int], Dict[str, Any]]:
         spatial_dim: int = 3,
         num_categories: int = 0,
         lengths: tuple = (512, 768),
-        voxel_size: Optional[float] = None,
     ) -> Dict[str, Any]:
         torch.manual_seed(42)
         lengths_tensor = torch.tensor(list(lengths))
@@ -919,9 +918,6 @@ def data_factory() -> Callable[[int, int], Dict[str, Any]]:
             octree.construct_all_neigh()
             x = octree.features[octree.depth]
 
-        if voxel_size is not None:
-            pos = (pos - pos.min(dim=0).values) / voxel_size
-
         return dict(
             x=x,
             pos=pos,
@@ -935,10 +931,6 @@ def data_factory() -> Callable[[int, int], Dict[str, Any]]:
 
     return create_data
 
-
-# SPVCNN takes `pos` in voxel units and strides down to 16 voxels. Its synthetic cloud spans hundreds of voxels:
-# on one spanning only a few strides, two torchsparse forwards of the same model differ.
-SPVCNN_VOXEL_SIZE = 0.005
 
 # The Point-MAE / Point-M2AE part-segmentation heads require a uniform number of points per sample
 # (ragged packed batches raise ValueError), so they get a uniform synthetic cloud.
@@ -986,7 +978,6 @@ def test_model_forward(model_name: str, task: str, data_factory: Callable) -> No
         spatial_dim=getattr(model, "spatial_dim", 3),
         num_categories=getattr(model, "num_categories", 0),
         lengths=(512, 512) if model_name in UNIFORM_POINT_MODELS else (512, 768),
-        voxel_size=SPVCNN_VOXEL_SIZE if model_name.startswith("spvcnn") else None,
     )
     expected_rows = int(data["batch"].max().item()) + 1 if task == "classification" else data["pos"].shape[0]
 
@@ -1035,7 +1026,6 @@ def test_model_headless_forward_returns_features(model_name: str, task: str, dat
         spatial_dim=getattr(model, "spatial_dim", 3),
         num_categories=getattr(model, "num_categories", 0),
         lengths=(512, 512) if model_name in UNIFORM_POINT_MODELS else (512, 768),
-        voxel_size=SPVCNN_VOXEL_SIZE if model_name.startswith("spvcnn") else None,
     )
     expected_rows = int(data["batch"].max().item()) + 1 if task == "classification" else data["pos"].shape[0]
 
@@ -1325,7 +1315,6 @@ def test_model_forward_features_intermediates(model_name: str, task: str, data_f
         spatial_dim=getattr(model, "spatial_dim", 3),
         num_categories=getattr(model, "num_categories", 0),
         lengths=(512, 512) if model_name in UNIFORM_POINT_MODELS else (512, 768),
-        voxel_size=SPVCNN_VOXEL_SIZE if model_name.startswith("spvcnn") else None,
     )
     kwargs = {a: data[a] for a in sig.parameters if a != "self" and a in data}
     kwargs = {k: v.to(device) if hasattr(v, "to") else v for k, v in kwargs.items()}
@@ -1372,7 +1361,6 @@ def test_model_pre_logits_matches_headless_forward(
         spatial_dim=getattr(model, "spatial_dim", 3),
         num_categories=getattr(model, "num_categories", 0),
         lengths=(512, 512) if model_name in UNIFORM_POINT_MODELS else (512, 768),
-        voxel_size=SPVCNN_VOXEL_SIZE if model_name.startswith("spvcnn") else None,
     )
     sig = inspect.signature(model.forward)
     kwargs = {a: data[a] for a in sig.parameters if a != "self" and a in data}
