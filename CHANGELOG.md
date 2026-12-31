@@ -29,7 +29,7 @@ All notable changes to this project are documented in this file. The format is b
 - Fixed the docs on the detector inputs, the models that need `spconv` or a CUDA device, the ignore index of the checkpoints and the keys and terms of use of the datasets.
 - Fixed `sparse_voxelize`, `voxel_grid_fnv`, `quantize` and `VoxelGridPool(origin="grid")` putting a point on a cell boundary in another voxel on CUDA than on the CPU.
 - Fixed FCAF3D and TR3D building other voxels on the CPU than on CUDA.
-- Changed `sparse_voxelize(origin="min")`, the default, to start the grid of each cloud at its own minimum instead of the minimum of the batch.
+- Changed `sparse_voxelize(origin="min")`, the default, to start the grid of each cloud at its own minimum instead of the minimum of the batch: pass `origin="grid"` for one grid shared by the batch.
 - Fixed `sparse_voxelize` rounding float64 positions to float32 before it computes the voxels.
 - Fixed the registered transforms of `centerpoint-pillar02.nuscenes.mmdet3d`, `pointpillars-multihead.nuscenes.openpcdet` and `second-multihead.nuscenes.openpcdet`: they shuffle the points before voxelizing instead of feeding the sweeps in time order (NDS 58.85 to 59.82, 57.07 to 58.26 and 61.90 to 62.32).
 - Fixed the reference scores of `centerpoint-voxel0075.nuscenes.mmdet3d` (56.54 mAP) and `centerpoint-pillar02.nuscenes.mmdet3d` (48.70 mAP) in the model tables.

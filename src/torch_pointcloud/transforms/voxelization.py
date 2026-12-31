@@ -8,7 +8,13 @@ from torch_geometric.nn.pool import voxel_grid
 from torch_geometric.nn.pool.consecutive import consecutive_cluster
 from torch_geometric.utils import scatter
 
-from torch_pointcloud.ops.voxelization import dynamic_voxelize, first_permutation, hard_voxelize, voxel_grid_fnv
+from torch_pointcloud.ops.voxelization import (
+    _divide_by_size,
+    dynamic_voxelize,
+    first_permutation,
+    hard_voxelize,
+    voxel_grid_fnv,
+)
 from torch_pointcloud.utils.conversion import ensure_tuple, ensure_tuple_size
 from torch_pointcloud.utils.data import DataKeys
 from torch_pointcloud.utils.random import Randomizable, generator_device
@@ -502,16 +508,12 @@ class DynamicVoxelize(DictTransform):
 
 def _voxel_cluster(pos: Tensor, size: float, origin: VoxelOrigin, method: VoxelMethod) -> Tuple[Tensor, Tensor]:
     """Return the consecutive voxel index of every point and its integer grid cell, counted from the lowest one."""
-    # CUDA divides by a Python number as a product with its inverse, which moves points on a cell boundary to another
-    # voxel than on CPU: a tensor on the device divides the same way on both.
-    dtype = pos.dtype if pos.is_floating_point() else torch.get_default_dtype()
-    step = torch.as_tensor(size, dtype=dtype, device=pos.device)
     start = pos.min(dim=0).values
     if origin == "grid":
-        start = torch.floor(start / step) * step
+        start = torch.floor(_divide_by_size(start, size)) * size
     # The points are grouped by the integer cells the voxel coordinates are read from, so that no two voxels share
     # their coordinates.
-    cells = torch.trunc((pos - start) / step)
+    cells = torch.trunc(_divide_by_size(pos - start, size))
     cells -= cells.min(dim=0).values
 
     if method == "fnv":

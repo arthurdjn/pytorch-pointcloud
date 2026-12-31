@@ -196,17 +196,25 @@ def test_sparse_voxelize_keeps_the_precision_of_map_coordinates(origin: Literal[
 
 
 @pytest.mark.skipif(not _CUDA_AVAILABLE, reason="the cells are compared between the CPU and CUDA")
-def test_voxels_are_the_same_on_cuda() -> None:
+@pytest.mark.parametrize(
+    ("dtype", "unit", "size"),
+    [
+        pytest.param(torch.float32, 1000, 0.05, id="float32"),
+        pytest.param(torch.float16, 1000, 0.05, id="float16"),
+        pytest.param(torch.int64, 1, 14.0, id="int64"),
+    ],
+)
+def test_voxels_are_the_same_on_cuda(dtype: torch.dtype, unit: int, size: float) -> None:
     torch.manual_seed(0)
-    # Millimetre coordinates: many lie on a cell boundary, where the rounding decides the cell.
-    pos = torch.randint(-3000, 3000, (5000, 3)).float() / 1000.0
-    batch = torch.arange(2).repeat_interleave(2500)
-    _, voxels, _ = sparse_voxelize(pos, pos, batch, 0.05, origin="grid")
-    _, voxels_cuda, _ = sparse_voxelize(pos.cuda(), pos.cuda(), batch.cuda(), 0.05, origin="grid")
+    # Many coordinates lie on a cell boundary, where the rounding decides the cell.
+    pos = (torch.randint(-3000, 3000, (5000, 3)) / unit).to(dtype)
+    x, batch = torch.rand(5000, 1), torch.arange(2).repeat_interleave(2500)
+    _, voxels, _ = sparse_voxelize(x, pos, batch, size, origin="grid")
+    _, voxels_cuda, _ = sparse_voxelize(x.cuda(), pos.cuda(), batch.cuda(), size, origin="grid")
     assert torch.equal(voxels, voxels_cuda.cpu())
-    assert torch.equal(voxel_grid_fnv(pos, 0.05), voxel_grid_fnv(pos.cuda(), 0.05).cpu())
-    start = torch.tensor([0.001, 0.002, 0.003])
-    assert torch.equal(voxel_grid_fnv(pos, 0.05, start), voxel_grid_fnv(pos.cuda(), 0.05, start.cuda()).cpu())
+    assert torch.equal(voxel_grid_fnv(pos, size), voxel_grid_fnv(pos.cuda(), size).cpu())
+    start = pos.min(dim=0).values
+    assert torch.equal(voxel_grid_fnv(pos, size, start), voxel_grid_fnv(pos.cuda(), size, start.cuda()).cpu())
 
 
 def test_sparse_voxelize_grid_origin_reduces_the_points_of_a_cell() -> None:

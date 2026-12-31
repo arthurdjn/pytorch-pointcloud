@@ -298,10 +298,23 @@ def test_quantize_matches_voxelize_grid_representatives() -> None:
 
 @pytest.mark.skipif(not _CUDA_AVAILABLE, reason="the cells are compared between the CPU and CUDA")
 @pytest.mark.parametrize("rounding", [pytest.param("floor"), pytest.param("nearest")])
-def test_quantize_gives_the_same_cells_on_cuda(rounding: Literal["floor", "nearest"]) -> None:
+@pytest.mark.parametrize(
+    ("dtype", "unit", "size"),
+    [
+        pytest.param(torch.float32, 1000, 0.02, id="float32"),
+        pytest.param(torch.float16, 1000, 0.02, id="float16"),
+        pytest.param(torch.int64, 1, 14.0, id="int64"),
+    ],
+)
+def test_quantize_gives_the_same_cells_on_cuda(
+    dtype: torch.dtype,
+    unit: int,
+    size: float,
+    rounding: Literal["floor", "nearest"],
+) -> None:
     torch.manual_seed(0)
-    pos = torch.randint(-3000, 3000, (5000, 3)).float() / 1000.0
-    assert torch.equal(F.quantize(pos, 0.02, rounding), F.quantize(pos.cuda(), 0.02, rounding).cpu())
+    pos = (torch.randint(-3000, 3000, (5000, 3)) / unit).to(dtype)
+    assert torch.equal(F.quantize(pos, size, rounding), F.quantize(pos.cuda(), size, rounding).cpu())
 
 
 def test_quantize_empty_and_invalid_size() -> None:
