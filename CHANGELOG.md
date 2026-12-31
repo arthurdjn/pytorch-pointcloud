@@ -21,7 +21,7 @@ All notable changes to this project are documented in this file. The format is b
 - Changed the strided `TorchSparseConvBlock` and `TorchSparseResidualBlock` to center their kernel and return one voxel per occupied cell of the coarser grid; `TorchSparseResidualBlock(stride=2)` no longer fails.
 - Renamed the segmentation inferers to `*SegmentationInferer` (`SlidingWindowInferer` to `SlidingWindowSegmentationInferer`, ...) and their functions to `*_segmentation_inference`; the former names still work with a `FutureWarning` and will be removed in a future release.
 - Added `TTADetectionInferer` and `utils.data.decollate`; `LitDetectionModel` runs its `inferer` on test batches.
-- Fixed the gradients of `SerializedAttention` and `PackedAttention` with flash attention and no loss scale: training in float32 or bfloat16 now attends in bfloat16 instead of float16.
+- Fixed the gradients of `SerializedAttention` and `PackedAttention` with flash attention and no loss scale: they attend in bfloat16 for bfloat16 features, and for float32 features when gradients are recorded.
 - Fixed `SerializedAttention`, `SerializedAttentionRoPE` and `SerializedAttentionRPE` without flash attention counting some points several times in a cloud smaller than the patch.
 - Fixed `ops.serialization.serialize` and `serialize_pos` mixing the samples of an `int32` batch index.
 - Changed `PointTransformerV3Encoder` and `PointTransformerV3Decoder` to raise a `ValueError` for an unknown `pooling` or `stem_type`.
