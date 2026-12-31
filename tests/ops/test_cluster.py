@@ -1,4 +1,4 @@
-from typing import Literal
+from typing import Callable, List, Literal
 from unittest.mock import Mock, patch, sentinel
 
 import pytest
@@ -323,6 +323,56 @@ def test_radius_graph_keeps_edges_inside_each_sample() -> None:
     assert edge_index.size(1) == int(expected.sum())
 
 
+@pytest.mark.skipif(not _PYG_LIB_AVAILABLE, reason="pyg-lib is not installed")
+@pytest.mark.parametrize(
+    "search",
+    [
+        pytest.param(lambda pos, batch: knn(pos, pos, 4, batch, batch), id="knn"),
+        pytest.param(lambda pos, batch: knn_graph(pos, 4, batch), id="knn_graph"),
+        pytest.param(lambda pos, batch: torch.stack(radius(pos, pos, 0.5, batch, batch)), id="radius"),
+        pytest.param(lambda pos, batch: torch.stack(radius(pos, pos, 0.5, batch, batch, sort=True)), id="radius-sort"),
+        pytest.param(lambda pos, batch: radius_graph(pos, 0.5, batch), id="radius_graph"),
+        pytest.param(lambda pos, batch: fps(pos, batch, num_nodes=8, random_start=False), id="fps"),
+    ],
+)
+def test_cluster_ops_take_the_columns_of_a_table(search: Callable[[Tensor, Tensor], Tensor]) -> None:
+    table = torch.rand(60, 7, generator=torch.Generator().manual_seed(0))
+    indices = torch.stack([torch.arange(60) // 20, torch.arange(60), torch.arange(60)], dim=1)
+    pos, batch = table[:, :3], indices[:, 0]
+    assert torch.equal(search(pos, batch), search(pos.contiguous(), batch.contiguous()))
+
+
+@pytest.mark.skipif(not _PYG_LIB_AVAILABLE, reason="pyg-lib is not installed")
+@pytest.mark.parametrize(
+    ("scenes_x", "scenes_y"),
+    [pytest.param([0, 1], [0], id="no-query-in-the-last"), pytest.param([0], [0, 1], id="no-source-in-the-last")],
+)
+def test_neighbor_search_with_a_sample_on_one_side_only(scenes_x: List[int], scenes_y: List[int]) -> None:
+    pos = torch.rand(10, 3, generator=torch.Generator().manual_seed(0))
+    x, batch_x = pos.repeat(len(scenes_x), 1), torch.tensor(scenes_x).repeat_interleave(10)
+    y, batch_y = pos.repeat(len(scenes_y), 1), torch.tensor(scenes_y).repeat_interleave(10)
+
+    assert _edge_set(knn(x, y, 3, batch_x, batch_y)) == _edge_set(knn(pos, pos, 3))
+    for sort in (False, True):
+        edges = torch.stack(radius(x, y, 0.5, batch_x, batch_y, sort=sort))
+        assert _edge_set(edges) == _edge_set(torch.stack(radius(pos, pos, 0.5)))
+
+
+@pytest.mark.skipif(not _PYG_LIB_AVAILABLE, reason="pyg-lib is not installed")
+@pytest.mark.parametrize("sort", [pytest.param(False, id="plain"), pytest.param(True, id="sort")])
+def test_radius_drops_the_points_at_exactly_the_radius(sort: bool) -> None:
+    pos = torch.cartesian_prod(torch.arange(3.0), torch.arange(3.0), torch.arange(3.0))
+    row, col = radius(pos, pos, r=1.0, sort=sort)
+    assert torch.equal(row, torch.arange(27)) and torch.equal(col, row)
+
+
+@pytest.mark.parametrize("sort", [pytest.param(False, id="plain"), pytest.param(True, id="sort")])
+def test_radius_without_points_returns_no_edge(sort: bool) -> None:
+    pos, empty = torch.rand(5, 3), torch.zeros(0, 3)
+    assert [index.shape for index in radius(empty, pos, r=1.0, sort=sort)] == [(0,), (0,)]
+    assert [index.shape for index in radius(pos, empty, r=1.0, sort=sort)] == [(0,), (0,)]
+
+
 def test_cluster_ops_reject_padded_input() -> None:
     """A padded $(B, N, D)$ tensor must raise a packed-layout error, not fail deep inside the kernel."""
     padded = torch.randn(2, 8, 3)
@@ -393,6 +443,7 @@ def test_radius_sort_cuda_matches_cpu_selection() -> None:
     assert torch.equal(key_cpu, key_gpu)
 
 
+@pytest.mark.skipif(not _PYG_LIB_AVAILABLE, reason="pyg-lib is not installed")
 def test_radius_sort_keeps_smallest_source_indices() -> None:
     # All 6 sources fall inside every ball; with k=3 and sort=True the 3 smallest
     # per-batch source indices are kept for every query.

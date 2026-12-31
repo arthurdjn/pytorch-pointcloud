@@ -9,6 +9,8 @@ All notable changes to this project are documented in this file. The format is b
 - Added the `open-vocabulary-segmentation` task, its `OpenVocabularySegmentationModel` base class (prompts by default, fixed classes with `num_classes`) and the `text_model`, `text_revision` and `prompt_template` fields of `WeightsDict`.
 - Added `OpenSceneOpenVocabularySegmentation` (Apache-2.0) with the `openscene-openseg.scannet20.songyou-peng`, `openscene-lseg.scannet20.songyou-peng` and `openscene-openseg.nuscenes.songyou-peng` pretrained weights, and their ScanNet and nuScenes benchmarks.
 - Added the `down_channels` option of `SparseUNetEncoder`.
+- Fixed wrong neighbors and crashes of `ops.cluster` with torch-geometric 2.8 when the positions or the `batch` are columns of a table (PV-RCNN, Voxel R-CNN), or when the last samples have no query or no source.
+- Fixed `ops.cluster.radius(sort=True)` and `region_grow` on the CPU: they drop the points at exactly the radius, as on CUDA, no longer build the distance matrix, and need `pyg-lib` like the other searches.
 - Added `Find3DOpenVocabularySegmentation` (MIT) with the `find3d.objaverse.ziqi-ma` pretrained weights, and its Objaverse part segmentation benchmark.
 - Added `RegionPLCOpenVocabularySegmentation` (Apache-2.0) with four annotation-free ScanNet checkpoints, `regionplc-sparseunet{16,32}[-openscene].scannet20.cvmi-lab`, and their benchmark.
 - Added the `ObjaverseGeneral` dataset and `utils.io.load_pcd`.
