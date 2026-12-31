@@ -1,5 +1,6 @@
 """torchsparse convolution blocks: a conv + norm + act block and a residual block over `SparseTensor`s."""
 
+from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, Callable, Dict, Optional, Union
 
 import torch.nn as nn
@@ -14,6 +15,20 @@ if TYPE_CHECKING:
     from torchsparse.tensor import SparseTensor
 
 spnn, _ = optional_import("torchsparse.nn", url=_TORCHSPARSE_GITHUB_URL)
+
+
+class _ConvConfig(SimpleNamespace):
+    """Settings of the `torchsparse` convolutions, in a class that can be copied and pickled with the model.
+
+    The `hashmap_on_the_fly` kernel maps, the default of `torchsparse`, lose the voxels of most scans in a large batch.
+    """
+
+    def __init__(self) -> None:
+        super().__init__(**spnn.functional.conv_config.get_default_conv_config())
+        self.kmap_mode = "hashmap"
+
+    def __getitem__(self, key: str) -> Any:
+        return getattr(self, key)
 
 
 class TorchSparseConvBlock(nn.Module):
@@ -46,6 +61,7 @@ class TorchSparseConvBlock(nn.Module):
             dilation=dilation,
             stride=stride,
             transposed=transposed,
+            config=_ConvConfig(),
         )
         self.norm = create_norm(norm, out_channels, **norm_kwargs) or nn.Identity()
         self.act = create_act(act, **act_kwargs) or nn.Identity()
@@ -79,15 +95,37 @@ class TorchSparseResidualBlock(nn.Module):
         act_kwargs = act_kwargs or {}
         norm_kwargs = norm_kwargs or {}
 
-        self.conv1 = spnn.Conv3d(in_channels, out_channels, kernel_size=kernel_size, dilation=dilation, stride=stride)
+        config = _ConvConfig()
+        self.conv1 = spnn.Conv3d(
+            in_channels,
+            out_channels,
+            kernel_size=kernel_size,
+            dilation=dilation,
+            stride=stride,
+            config=config,
+        )
         self.norm1 = create_norm(norm, out_channels, **norm_kwargs) or nn.Identity()
-        self.conv2 = spnn.Conv3d(out_channels, out_channels, kernel_size=kernel_size, dilation=dilation, stride=1)
+        self.conv2 = spnn.Conv3d(
+            out_channels,
+            out_channels,
+            kernel_size=kernel_size,
+            dilation=dilation,
+            stride=1,
+            config=config,
+        )
         self.norm2 = create_norm(norm, out_channels, **norm_kwargs) or nn.Identity()
 
         self.conv_skip: Optional[nn.Module] = None
         self.norm_skip: Optional[nn.Module] = None
         if in_channels != out_channels or stride != 1:
-            self.conv_skip = spnn.Conv3d(in_channels, out_channels, kernel_size=1, dilation=1, stride=stride)
+            self.conv_skip = spnn.Conv3d(
+                in_channels,
+                out_channels,
+                kernel_size=1,
+                dilation=1,
+                stride=stride,
+                config=config,
+            )
             self.norm_skip = create_norm(norm, out_channels, **norm_kwargs) or nn.Identity()
 
         self.act = create_act(act, **act_kwargs) or nn.Identity()

@@ -1,3 +1,6 @@
+import copy
+import pickle
+
 import pytest
 import torch
 
@@ -48,3 +51,30 @@ def test_torchsparse_residual_block_drop_path_drops_the_residual_branch() -> Non
 
     assert torch.equal(out.F, features.relu())
     assert torch.equal(x.F, features)
+
+
+def test_torchsparse_conv_block_matches_single_scans_on_a_batch_of_large_scans() -> None:
+    from torchsparse import SparseTensor
+
+    torch.manual_seed(0)
+    block = TorchSparseConvBlock(8, 16, kernel_size=2, stride=2, norm=None).cuda()
+    pos = torch.randint(0, 2048, (16, 512, 3), dtype=torch.int32)
+    x = torch.randn(16, 512, 8).cuda()
+    batch = torch.arange(16, dtype=torch.int32).view(16, 1, 1).expand(-1, 512, -1)
+    coords = torch.cat([batch, pos], dim=2).cuda()
+
+    out = block(SparseTensor(feats=x.flatten(0, 1), coords=coords.flatten(0, 1)))
+
+    for i in range(16):
+        single_coords = torch.cat([torch.zeros_like(coords[i, :, :1]), coords[i, :, 1:]], dim=1)
+        single = block(SparseTensor(feats=x[i], coords=single_coords))
+        torch.testing.assert_close(out.F[out.C[:, 0] == i], single.F)
+
+
+def test_torchsparse_residual_block_can_be_copied_and_pickled() -> None:
+    x = _sparse_tensor()
+    block = TorchSparseResidualBlock(8, 16, kernel_size=3).cuda().eval()
+    expected = block(x).F
+
+    assert torch.equal(copy.deepcopy(block)(x).F, expected)
+    assert torch.equal(pickle.loads(pickle.dumps(block))(x).F, expected)
