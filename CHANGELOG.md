@@ -18,6 +18,10 @@ All notable changes to this project are documented in this file. The format is b
 - Added `ops.superpoint`, the dice and mask score losses, `mask_matching_cost`, the `MaskedQueryDecoderLayer` layer and the `RandomLinearJitter` transform.
 - Changed `instance_matches` to take a model's `decode` output (sparse masks, optional `ignore_mask`) and a `batch` to score a packed batch, and to count the points without an instance as void; the dense-mask call, by position, is deprecated and will be removed in a future release.
 - Added a `sigma` option to `RandomColorShift` for normal per-channel offsets.
+- Fixed `LitDetectionModel` multiplying the scores of the anchor heads twice: their `decode` returns the per-class scores as `class_scores` instead of `class_probs`, which holds the class probabilities to multiply with the objectness in every detector.
+- Fixed the detection losses: a box label outside the classes raises a `ValueError`, a box centered outside the range gets no target, a NaN or missing velocity adds nothing (`VoxelNeXtHeadLoss` asks for the velocity columns, as `CenterHeadLoss`), and `dir_limit_offset` of `AnchorHeadLoss`, which has no effect, is deprecated.
+- Fixed LION training from scratch: its state-space layers start with the decay rates and step sizes of Mamba. `LIONDetection` and `VoxelMambaDetection` decode any number of classes, with a new `iou_rectifier` argument.
+- Changed `MultiGroupAnchorHead` to reject class groups out of order, and Voxel Mamba a grid larger than its Hilbert curves.
 - Changed the `select_inputs` error for a missing `batch_<key>` input to name the `cat_keys` to collate with.
 - Fixed the docs on the detector inputs, the models that need `spconv` or a CUDA device, the ignore index of the checkpoints and the keys and terms of use of the datasets.
 - Fixed the registered transforms of `centerpoint-pillar02.nuscenes.mmdet3d`, `pointpillars-multihead.nuscenes.openpcdet` and `second-multihead.nuscenes.openpcdet`: they shuffle the points before voxelizing instead of feeding the sweeps in time order (NDS 58.85 to 59.82, 57.07 to 58.26 and 61.90 to 62.32).
