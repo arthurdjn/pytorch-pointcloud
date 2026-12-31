@@ -237,7 +237,8 @@ def test_point_m2ae_segmentation_reset_classifier_zero() -> None:
     assert isinstance(model.head, torch.nn.Identity)
 
 
-def test_point_m2ae_segmentation_takes_clouds_of_different_sizes() -> None:
+@pytest.mark.parametrize("dtype", [pytest.param(torch.int64, id="int64"), pytest.param(torch.int32, id="int32")])
+def test_point_m2ae_segmentation_takes_clouds_of_different_sizes(dtype: torch.dtype) -> None:
     torch.manual_seed(0)
     model = PointM2AEPartSegmentation(
         in_channels=0,
@@ -252,7 +253,7 @@ def test_point_m2ae_segmentation_takes_clouds_of_different_sizes() -> None:
     )
     model.eval()
     pos = torch.randn(160, 3)
-    batch = torch.tensor([0] * 100 + [1] * 60)
+    batch = torch.tensor([0] * 100 + [1] * 60, dtype=dtype)
     category = torch.nn.functional.one_hot(torch.tensor([0, 3]), 16).float()
 
     with torch.no_grad():
@@ -287,7 +288,6 @@ def _mae_encoder() -> HierarchicalEncoderMAE:
     return HierarchicalEncoderMAE(
         encoder_depths=(1, 1, 1),
         encoder_dims=(24, 48, 96),
-        local_radius=(0.32, 0.64, 1.28),
         num_heads=4,
         mask_ratio=0.75,
     )
@@ -329,6 +329,22 @@ def test_hierarchical_encoder_mae_ignores_the_padding() -> None:
             torch.testing.assert_close(
                 x[stage][i][visible[stage][i]], x_alone[stage][0][visible_alone[stage][0]], atol=1e-5, rtol=1e-4
             )
+
+
+def test_hierarchical_encoder_mae_is_finite_in_half_precision() -> None:
+    torch.manual_seed(0)
+    encoder = _mae_encoder().eval().half()
+    neighborhoods, centers, idxs = multi_scale_group(*_packed(4, 256), (32, 16, 8), (8, 4, 2))
+
+    x, visible, _ = encoder(
+        [n.half() for n in neighborhoods],
+        [c.half() for c in centers],
+        idxs,
+        bool_masked_pos_top=random_mask(4, 8, 0.75),
+    )
+
+    assert not visible[0].all()
+    assert all(torch.isfinite(stage).all() for stage in x)
 
 
 def test_point_m2ae_mae_basic() -> None:
