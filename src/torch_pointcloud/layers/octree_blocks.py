@@ -85,11 +85,10 @@ class OctreeConvBlock(nn.Module):
 
     def forward(self, x: Tensor, octree: Octree, depth: int) -> Tensor:
         x = self.conv(x, octree, depth)
-        if self.act is not None and self.act_first:
+        if self.act_first:
             x = self.act(x)
-        if self.norm is not None:
-            x = self.norm(x)
-        if self.act is not None and not self.act_first:
+        x = self.norm(x)
+        if not self.act_first:
             x = self.act(x)
         return x
 
@@ -158,10 +157,9 @@ class OctreeDeconvBlock(nn.Module):
 
     def forward(self, x: Tensor, octree: Octree, depth: int) -> Tensor:
         x = self.deconv(x, octree, depth)
-        if self.act is not None and self.act_first:
+        if self.act_first:
             x = self.act(x)
-        if self.norm is not None:
-            x = self.norm(x)
-        if self.act is not None and not self.act_first:
+        x = self.norm(x)
+        if not self.act_first:
             x = self.act(x)
         return x
