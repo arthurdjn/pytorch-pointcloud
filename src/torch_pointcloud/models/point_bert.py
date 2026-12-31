@@ -392,8 +392,9 @@ class PointBERTPretraining(PretrainingModel):
     token-classification head (`lm_head`, predicting dVAE codebook ids) and a contrastive class
     head (`cls_head`). In eval mode no tokens are masked. The objective is the cross entropy of the
     masked `logits` against codebook ids: the `argmax` of `PointBERTDiscreteVAE.group_logits` on the
-    returned `neighborhood` and `center`. The MoCo / cutmix machinery of the full pretraining objective
-    is omitted; this module is the reusable encoder that downstream finetuning loads.
+    returned `neighborhood` and `center`; it gives `cls_head` no gradient, so `DistributedDataParallel` needs
+    `find_unused_parameters=True`. The MoCo / cutmix machinery of the full pretraining objective is omitted;
+    this module is the reusable encoder that downstream finetuning loads.
 
     Args:
         in_channels: The number of per-point feature channels concatenated to the coordinates ($0$ for coordinates only).
