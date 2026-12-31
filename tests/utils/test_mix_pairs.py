@@ -1,8 +1,11 @@
+from typing import Any, Dict
+
+import pytest
 import torch
 from torch.utils.data import Dataset
 
 import torch_pointcloud.transforms as T
-from torch_pointcloud.utils.data import PointCloudDataLoader, mix_pairs
+from torch_pointcloud.utils.data import PointCloudDataLoader, collate, mix_pairs
 from torch_pointcloud.utils.random import Randomizable
 
 
@@ -48,7 +51,20 @@ def test_dataloader_mixes_batches_before_collation() -> None:
     assert int(plain["batch"].max()) == 3
 
 
-class _SeedDataset(Dataset):
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        pytest.param({}, id="default-collate"),
+        pytest.param({"collate_fn": collate}, id="given-collate"),
+    ],
+)
+def test_dataloader_mixes_every_batch_by_default(kwargs: Dict[str, Any]) -> None:
+    mix = T.Mix3D(keys=("pos", "segment"), instance_key=None)
+    batch = next(iter(PointCloudDataLoader(_Dataset(), batch_size=4, mix=mix, **kwargs)))
+    assert batch["batch"].tolist() == [0] * 30 + [1] * 70
+
+
+class DummySeededDataset(Dataset):
     def __init__(self) -> None:
         self.transform = T.RandomJitter(keys="pos", seed=0)
 
@@ -60,7 +76,7 @@ class _SeedDataset(Dataset):
         return {"pos": torch.zeros(1, 3), "seeds": torch.tensor([self.transform.R.initial_seed()])}
 
 
-class _SeedMix(Randomizable):
+class DummySeededMix(Randomizable):
     def __init__(self) -> None:
         self.set_random_state(seed=0)
 
@@ -69,13 +85,10 @@ class _SeedMix(Randomizable):
         return {"pos": data["pos"], "seeds": torch.cat([data["seeds"], torch.tensor([self.R.initial_seed()])])}
 
 
-def test_dataloader_reseeds_a_seeded_mix_per_worker_and_epoch() -> None:
-    """The mix has its own stream in every worker and epoch, apart from the streams of the dataset's transforms."""
-    loader = PointCloudDataLoader(_SeedDataset(), batch_size=4, num_workers=2, mix=_SeedMix(), mix_prob=1.0)
-    epochs = []
+def test_dataloader_seeds_the_mix_per_worker_and_epoch() -> None:
+    loader = PointCloudDataLoader(DummySeededDataset(), batch_size=4, num_workers=2, mix=DummySeededMix())
     torch.manual_seed(0)
-    for _ in range(2):
-        epochs.append(torch.cat([batch["seeds"] for batch in loader]))
+    epochs = [torch.cat([batch["seeds"] for batch in loader]) for _ in range(2)]
     assert torch.cat(epochs).unique().numel() == 2 * 2 * 2  # epochs x workers x (dataset, mix)
 
     torch.manual_seed(0)
