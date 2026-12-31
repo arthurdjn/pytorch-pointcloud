@@ -12,6 +12,7 @@ All notable changes to this project are documented in this file. The format is b
 - Added `Find3DOpenVocabularySegmentation` (MIT) with the `find3d.objaverse.ziqi-ma` pretrained weights, and its Objaverse part segmentation benchmark.
 - Added `RegionPLCOpenVocabularySegmentation` (Apache-2.0) with four annotation-free ScanNet checkpoints, `regionplc-sparseunet{16,32}[-openscene].scannet20.cvmi-lab`, and their benchmark.
 - Added the `ObjaverseGeneral` dataset and `utils.io.load_pcd`.
+- Added `TorchSparseConvConfig`, settings for a `torchsparse` convolution that can be copied and pickled with the model.
 - Fixed SPVCNN on large LiDAR batches, negative coordinates and clouds of a few voxels, where it lost voxels or crashed; the `kmap_mode` of `torchsparse` no longer has to be set.
 - Fixed `TorchSparseResidualBlock(drop_path=...)` dropping the skip connection instead of the residual branch.
 - Fixed `TorchSparseResidualBlock(stride=2)` failing on its skip connection.

@@ -1,4 +1,4 @@
-"""torchsparse convolution blocks: a conv + norm + act block and a residual block over `SparseTensor`s."""
+"""torchsparse convolutions: their settings, a conv + norm + act block and a residual block over `SparseTensor`s."""
 
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, Callable, Dict, Optional, Union
@@ -17,11 +17,29 @@ if TYPE_CHECKING:
 spnn, _ = optional_import("torchsparse.nn", url=_TORCHSPARSE_GITHUB_URL)
 
 
-class _ConvConfig(SimpleNamespace):
-    """Settings of the `torchsparse` convolutions, in a class that can be copied and pickled with the model.
+class TorchSparseConvConfig(SimpleNamespace):
+    """Settings of a `torchsparse` convolution, for its `config` argument.
 
-    The `hashmap_on_the_fly` kernel maps, the default of `torchsparse`, lose the voxels of most scans in a large batch.
-    The `minkowski` downsampling keeps the same voxels for every kernel size.
+    They are the defaults of `torchsparse`, except for two:
+
+    - `kmap_mode="hashmap"`: the default, `"hashmap_on_the_fly"`, loses the voxels of most scans in a large batch.
+    - `downsample_mode="minkowski"`: a strided convolution keeps the same voxels for every kernel size.
+
+    Every setting is an attribute and can be changed. Unlike the config class of `torchsparse`, an instance can be copied
+    and pickled, and so can the model that holds it.
+
+    Example:
+        ```python
+        import torch
+        import torchsparse.nn as spnn
+        from torchsparse import SparseTensor
+        from torch_pointcloud.layers import TorchSparseConvConfig
+
+        conv = spnn.Conv3d(8, 16, kernel_size=2, stride=2, config=TorchSparseConvConfig()).cuda()
+        coords = torch.cat([torch.zeros(500, 1), torch.randint(0, 32, (500, 3))], dim=1).int().unique(dim=0).cuda()
+        x = SparseTensor(torch.randn(len(coords), 8).cuda(), coords)
+        conv(x).F.shape  # (V, 16)
+        ```
     """
 
     def __init__(self) -> None:
@@ -63,7 +81,7 @@ class TorchSparseConvBlock(nn.Module):
             dilation=dilation,
             stride=stride,
             transposed=transposed,
-            config=_ConvConfig(),
+            config=TorchSparseConvConfig(),
         )
         self.norm = create_norm(norm, out_channels, **norm_kwargs) or nn.Identity()
         self.act = create_act(act, **act_kwargs) or nn.Identity()
@@ -97,7 +115,7 @@ class TorchSparseResidualBlock(nn.Module):
         act_kwargs = act_kwargs or {}
         norm_kwargs = norm_kwargs or {}
 
-        config = _ConvConfig()
+        config = TorchSparseConvConfig()
         self.conv1 = spnn.Conv3d(
             in_channels,
             out_channels,

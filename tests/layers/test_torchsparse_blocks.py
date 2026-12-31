@@ -4,7 +4,11 @@ import pickle
 import pytest
 import torch
 
-from torch_pointcloud.layers.torchsparse_blocks import TorchSparseConvBlock, TorchSparseResidualBlock
+from torch_pointcloud.layers.torchsparse_blocks import (
+    TorchSparseConvBlock,
+    TorchSparseConvConfig,
+    TorchSparseResidualBlock,
+)
 from torch_pointcloud.utils.imports import _CUDA_AVAILABLE, _TORCHSPARSE_AVAILABLE
 
 pytestmark = pytest.mark.skipif(
@@ -80,6 +84,14 @@ def test_torchsparse_residual_block_stride_keeps_every_parent_voxel(out_channels
 
     assert out.F.shape == (len(parents), out_channels)
     assert torch.equal(out.C, parents)
+
+
+def test_torchsparse_conv_config_can_be_copied_and_pickled() -> None:
+    config = TorchSparseConvConfig()
+    config.kmap_mode = "hashmap_on_the_fly"
+
+    assert copy.deepcopy(config) == config
+    assert pickle.loads(pickle.dumps(config)) == config
 
 
 def test_torchsparse_residual_block_can_be_copied_and_pickled() -> None:
