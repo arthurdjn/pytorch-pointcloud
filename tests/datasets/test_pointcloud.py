@@ -117,6 +117,22 @@ def test_pointcloud_dataset_cache_without_stamp_is_served(tmp_path: Path) -> Non
     assert Path(dataset.processed_dir, "data.txt").read_text() == "legacy"
 
 
+def test_pointcloud_dataset_cache_without_stamp_is_refused_by_a_later_format(tmp_path: Path) -> None:
+    dataset = DummyCachedDataset(root=tmp_path)
+    dataset.format_version = 2
+    Path(dataset.raw_dir).mkdir(parents=True)
+    Path(dataset.processed_dir).mkdir(parents=True)
+    Path(dataset.processed_dir, "data.txt").write_text("legacy")
+
+    with pytest.raises(RuntimeError, match="force_process=True"):
+        dataset.process()
+    assert Path(dataset.processed_dir, "data.txt").read_text() == "legacy"
+
+    dataset.process(force=True)
+    dataset.process()
+    assert len(dataset.stamps_during_build) == 1
+
+
 def test_pointcloud_dataset_forced_rebuild_without_raw_files_keeps_the_stamp(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

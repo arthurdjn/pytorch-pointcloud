@@ -15,6 +15,7 @@ from torch_pointcloud.datasets import ScanNet, ScanNet20, ScanNet200
 from torch_pointcloud.datasets.scannet import (
     SCANNET20_CLASSES,
     SCANNET20_LABELS,
+    SCANNET200_CLASSES,
     SCANNET200_LABELS,
     SCANNET_DETECTION_CLASSES,
     SCANNET_DETECTION_MEAN_SIZES,
@@ -301,15 +302,15 @@ def test_scannet_dataset_process_writes_completion_marker(datasets_dir_factory: 
 
 
 @pytest.mark.filterwarnings("ignore::RuntimeWarning")
-def test_scannet_dataset_legacy_cache_without_marker_loads(datasets_dir_factory: Callable[..., Path]) -> None:
-    """A complete cache without a completion marker (legacy layout) still loads"""
+def test_scannet_dataset_cache_without_stamp_raises(datasets_dir_factory: Callable[..., Path]) -> None:
+    """A complete cache without a stamp predates the current format and is refused."""
     datasets_dir = datasets_dir_factory("ScanNet/raw/**/*")
 
     dataset = ScanNet(root=datasets_dir, split="train", show_progress=False)
     (Path(dataset.processed_dir) / "train" / "meta.json").unlink()
 
-    reloaded = ScanNet(root=datasets_dir, split="train", show_progress=False)
-    assert len(reloaded) == len(dataset)
+    with pytest.raises(RuntimeError, match="force_process=True"):
+        _ = ScanNet(root=datasets_dir, split="train", show_progress=False)
 
 
 @pytest.mark.filterwarnings("ignore::RuntimeWarning")
@@ -583,8 +584,7 @@ def test_scannet200_classes_from_fixture(datasets_dir_factory: Callable[..., Pat
     datasets_dir = datasets_dir_factory("ScanNet/raw/**/*")
 
     dataset = ScanNet200(root=datasets_dir, split="train", show_progress=False)
-    assert len(dataset.classes) == len(SCANNET200_LABELS)
-    assert dataset.classes[0] == SCANNET_UNK_CLS
+    assert dataset.classes == [SCANNET_UNK_CLS, *SCANNET200_CLASSES]
     assert dataset.classes[1] == "wall"  # TSV id 1
     assert dataset.classes[2] == "chair"  # TSV id 2
     assert dataset.classes[3] == "floor"  # TSV id 3
@@ -594,27 +594,6 @@ def test_scannet200_classes_from_fixture(datasets_dir_factory: Callable[..., Pat
 
     for data in dataset:
         assert data["segment"].max() < len(dataset.classes)
-
-
-@pytest.mark.filterwarnings("ignore::RuntimeWarning")
-def test_scannet200_legacy_cache_relabels_raw_ids(datasets_dir_factory: Callable[..., Path]) -> None:
-    """A cache without a marker holds raw TSV ids and is relabeled with the raw-id table"""
-    datasets_dir = datasets_dir_factory("ScanNet/raw/**/*")
-
-    split_file = datasets_dir / "ScanNet" / "raw" / "metadata" / "scannetv2_train.txt"
-    scene_ids = sorted(line.strip() for line in split_file.read_text().splitlines() if line.strip())
-    raw_ids = np.array([0, 1, 2, 1163], dtype=np.int32)
-    for scene_id in scene_ids:
-        scene_dir = datasets_dir / "ScanNet" / "processed_200" / "train" / scene_id
-        scene_dir.mkdir(parents=True)
-        np.save(scene_dir / "pos.npy", np.zeros((4, 3), dtype=np.float32))
-        np.save(scene_dir / "color.npy", np.zeros((4, 3), dtype=np.float32))
-        np.save(scene_dir / "normal.npy", np.zeros((4, 3), dtype=np.float32))
-        np.save(scene_dir / "segment.npy", raw_ids)
-
-    dataset = ScanNet200(root=datasets_dir, split="train", show_progress=False)
-    expected = [0, SCANNET200_LABELS.index(1), SCANNET200_LABELS.index(2), SCANNET200_LABELS.index(1163)]
-    assert dataset[0]["segment"].tolist() == expected
 
 
 @pytest.mark.filterwarnings("ignore::RuntimeWarning")
