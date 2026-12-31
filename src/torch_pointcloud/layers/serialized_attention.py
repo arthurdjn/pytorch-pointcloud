@@ -107,16 +107,20 @@ def patch_layout(batch: Tensor, patch_size: int, mode: PadMode) -> PatchLayout:
     )
     offset = batch_to_offset(split_batch(padded_batch, patch_size))
     cu_seqlens = torch.cat([offset.new_zeros(1), offset]).int()
-    # The padding of a sample of several patches copies the slots exactly one patch earlier: only the copies inside the
-    # single patch of a smaller sample are nearer to their original.
-    slots = torch.arange(padded_indices.numel(), device=batch.device)
-    repeated = (slots - unpadded_indices[padded_indices]) % patch_size > 0
+    repeated: OptTensor = None
+    if mode != "above":
+        # The padding of a sample of several patches copies the slots exactly one patch earlier: only the copies inside
+        # the single patch of a smaller sample are nearer to their original.
+        slots = torch.arange(padded_indices.numel(), device=batch.device)
+        copies = (slots - unpadded_indices[padded_indices]) % patch_size > 0
+        repeated = copies if copies.any() else None
+
     return {
         "padded_indices": padded_indices,
         "unpadded_indices": unpadded_indices,
         "padded_batch": padded_batch,
         "cu_seqlens": cu_seqlens,
-        "repeated": repeated if repeated.any() else None,
+        "repeated": repeated,
     }
 
 
