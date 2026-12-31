@@ -83,7 +83,7 @@ function initInstallSelector() {
       lines.push("  -f https://nvidia-kaolin.s3.us-east-2.amazonaws.com/torch-" + v + "_" + tag + ".html");
     }
     if (state.extras.lightning) {
-      lines.push("", pipish + " lightning torchmetrics");
+      lines.push("", pipish + ' "torch-pointcloud[lightning]"');
     }
     return lines.join("\n");
   }
