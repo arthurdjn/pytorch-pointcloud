@@ -14,6 +14,7 @@ import pytest
 import torch
 from torch import Tensor, nn
 
+import torch_pointcloud.transforms as T
 from torch_pointcloud.datasets import ModelNet40Hdf5
 from torch_pointcloud.utils.data import DataKeys, collate
 from torch_pointcloud.utils.imports import (
@@ -1756,6 +1757,28 @@ def test_kpconv_s3dis_training_decays_every_parameter_group(monkeypatch: pytest.
     optimizer, _ = module.configure_optimizers(module.parse_args(), model)
     assert [group["weight_decay"] for group in optimizer.param_groups] == [1e-3, 1e-3]
     assert [group["lr"] for group in optimizer.param_groups] == [1e-2, 1e-3]
+
+
+@pytest.mark.parametrize(
+    ("model", "rotates"),
+    [
+        pytest.param("pointnext-sm", False, id="pointnext-sm"),
+        pytest.param("pointnext-base", True, id="pointnext-base"),
+        pytest.param("pointnext-lg", True, id="pointnext-lg"),
+        pytest.param("pointnext-xl", True, id="pointnext-xl"),
+        pytest.param("pointnet2", False, id="pointnet2"),
+    ],
+)
+def test_pointnext_s3dis_training_rotates_the_rooms_of_the_larger_models(
+    model: str,
+    rotates: bool,
+    examples_datasets_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    module = _import("pointnext/segmentation_s3dis_train.py")
+    monkeypatch.setattr(sys, "argv", ["train", "--model", model, "--root", str(examples_datasets_dir)])
+    train_dataset, _ = module.configure_datasets(module.parse_args())
+    assert isinstance(train_dataset.dataset.transform.transforms[-1], T.RandomRotate) == rotates
 
 
 def test_readme_commands_parse(monkeypatch: pytest.MonkeyPatch) -> None:

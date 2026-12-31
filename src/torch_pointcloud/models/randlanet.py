@@ -802,10 +802,9 @@ class RandLANetSegmentation(SemanticSegmentationModel):
 )
 def randlanet_tsunghanwu_semantickitti_seg(**hparams: Any) -> RandLANetSegmentation:
     model = RandLANetSegmentation(**hparams)
-    # Upstream `tsunghan-wu/RandLA-Net-pytorch` uses BN `eps=1e-6` (vs PyTorch's 1e-5)
-    # and `momentum=0.99` (BNMomentumScheduler default, vs PyTorch's 0.1). The eps
-    # affects per-channel scaling at inference and so must match the training-time value
-    # to reproduce the upstream logits.
+    # Upstream `tsunghan-wu/RandLA-Net-pytorch` uses BN `eps=1e-6` (vs PyTorch's 1e-5) and `momentum=0.99` (vs 0.1).
+    # The eps scales the channels at inference, so it must match to reproduce the upstream logits. The momentum acts in
+    # training only: the running statistics are then 99% those of the last batch.
     for m in model.modules():
         if isinstance(m, (nn.BatchNorm1d, nn.BatchNorm2d, nn.BatchNorm3d)):
             m.eps = 1e-6
