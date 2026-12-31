@@ -267,9 +267,9 @@ class DictTransform(Transform, metaclass=ABCMeta):
     Note:
         `allow_missing_keys` covers the keys a transform can do without: `self.keys`, iterated by `iter_keys`, and
         its optional inputs (e.g. `vector_keys` in `RandomRotate`, `box_key` in `RandomFlip`, `feature_key` in
-        `HardVoxelize`). With `True`, an absent key is skipped; with `False`, it raises a `KeyError`. A key the
-        transform cannot run without (`pos_key` in `HardVoxelize`, `mask_key` in `MaskedFill`) raises whatever the
-        flag.
+        `HardVoxelize`, `mask_key` in `ApplyMask`). With `True`, an absent key is skipped; with `False`, it raises a
+        `KeyError`. A key the transform cannot run without (`pos_key` in `HardVoxelize`, `mask_key` in `MaskedFill`)
+        raises whatever the flag.
 
     Args:
         keys: The keys to apply the transform to.

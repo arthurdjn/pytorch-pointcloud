@@ -122,7 +122,6 @@ def test_allow_missing_keys_false_raises(transform: T.DictTransform) -> None:
 @pytest.mark.parametrize(
     "transform",
     [
-        pytest.param(T.ApplyMask("pos", mask_key="absent", allow_missing_keys=True), id="ApplyMask"),
         pytest.param(T.RemoveNearOrigin("absent", allow_missing_keys=True), id="RemoveNearOrigin"),
         pytest.param(T.FarthestPointSample("absent", num_samples=2, allow_missing_keys=True), id="FarthestPointSample"),
         pytest.param(T.SphereCrop("absent", radius=1.0, allow_missing_keys=True), id="SphereCrop"),

@@ -80,10 +80,9 @@ def test_apply_mask_missing_key_raises() -> None:
 
 
 def test_apply_mask_missing_key_allowed() -> None:
-    data = {"pos": torch.tensor([[1.0], [2.0]]), "mask": torch.tensor([True, False])}
-    result = T.ApplyMask(keys=["pos", "color"], mask_key="mask", allow_missing_keys=True)(data)
-    assert set(result) == {"pos", "mask"}
-    assert result["pos"].tolist() == [[1.0]]
+    data = {"pos": torch.tensor([[1.0], [2.0]])}
+    result = T.ApplyMask(keys=["pos"], mask_key="mask", allow_missing_keys=True)(data)
+    assert torch.equal(result["pos"], data["pos"])
 
 
 def test_cube_mask() -> None:

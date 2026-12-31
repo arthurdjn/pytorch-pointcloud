@@ -415,7 +415,8 @@ class ApplyMask(DictTransform):
         dst_index_key: Key for the output-to-input row map (see the module docs on sampling keys); `None` (the
             default) disables it. Leave it unset when `dst_keys` differ from `keys`, since the map would describe
             the `dst_keys` rows.
-        allow_missing_keys: If `True`, silently skip absent `keys`. `mask_key` is always required.
+        allow_missing_keys: If `True`, silently skip absent `keys`, and return the data unchanged when `mask_key` is
+            missing (e.g. a mask made from the labels, on a cloud without labels).
     """
 
     def __init__(
@@ -434,6 +435,9 @@ class ApplyMask(DictTransform):
     def transform(self, data: Dict[str, Any]) -> Dict[str, Any]:
         d = dict(data)
         if self.mask_key not in data:
+            if self.allow_missing_keys:
+                return d
+
             raise KeyError(f"Mask key {self.mask_key!r} not found in data.")
 
         mask = d[self.mask_key]
