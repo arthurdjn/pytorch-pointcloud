@@ -117,9 +117,9 @@ def select_detections(det: Detection3D) -> Detection3D:
     # A multi-level head ranks the anchors of every pyramid level apart.
     group = det["batch"] if "level" not in det else det["batch"] * (int(det["level"].max()) + 1) + det["level"]
     index = top_per_group(det["scores"], group, NMS_PRE)
-    anchor, labels = (det["class_probs"][index] > SCORE_THRESHOLD).nonzero(as_tuple=True)
+    anchor, labels = (det["class_scores"][index] > SCORE_THRESHOLD).nonzero(as_tuple=True)
     index = index[anchor]
-    scores = det["class_probs"][index, labels]
+    scores = det["class_scores"][index, labels]
     boxes, batch = det["boxes"][index], det["batch"][index]
     keep = nms3d(boxes, scores, NMS_IOU, labels=labels, batch=batch, rotated=True, max_keep=MAX_DETECTIONS)
     return {

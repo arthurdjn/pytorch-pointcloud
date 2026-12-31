@@ -127,8 +127,8 @@ def test_anchor_head_shares_templates_across_classes_and_decodes_velocity() -> N
     det = head.decode(out)
     assert out["batch_cls"].shape == (2, 64, 3) and out["batch_box"].shape == (2, 64, 9)
     assert torch.equal(det["velocity"], out["batch_box"][..., 7:9].reshape(-1, 2))
-    assert torch.equal(det["class_probs"], out["batch_cls"].sigmoid().reshape(-1, 3))
-    assert torch.equal(det["scores"], det["class_probs"].max(dim=1).values)
+    assert torch.equal(det["class_scores"], out["batch_cls"].sigmoid().reshape(-1, 3))
+    assert torch.equal(det["scores"], det["class_scores"].max(dim=1).values)
 
 
 def test_anchor_head_without_dir_offset_warns_and_keeps_the_former_default() -> None:
@@ -217,7 +217,7 @@ def test_multi_level_anchor_head_scales_the_templates_of_every_level() -> None:
     assert out["batch_box"].shape == (2, fine + coarse, 9)
     det = head.decode(out)
     assert det["boxes"].shape == (2 * (fine + coarse), 7)
-    assert torch.equal(det["class_probs"], out["batch_cls"].sigmoid().reshape(-1, 3))
+    assert torch.equal(det["class_scores"], out["batch_cls"].sigmoid().reshape(-1, 3))
     # Scene by scene, finest level first.
     level = torch.cat([torch.zeros(fine, dtype=torch.long), torch.ones(coarse, dtype=torch.long)])
     assert torch.equal(det["level"], level.repeat(2))

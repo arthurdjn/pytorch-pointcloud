@@ -53,10 +53,11 @@ class Detection3D(Boxes3D):
         ignore_mask: Per-box ignore mask, shape $(N,)$.
         scores: Per-box confidence score, shape $(N,)$.
         class_scores: Per-box final score of every class, shape $(N, C)$, emitted by detectors whose eval protocol
-            thresholds and suppresses every (box, class) pair on its own score (e.g. FCAF3D / TR3D); `scores` is
-            its maximum.
-        class_probs: Per-box class probabilities, shape $(N, C)$, emitted by detectors whose eval protocol
-            expands every kept box across all classes (e.g. VoteNet / 3DETR, the anchor heads).
+            thresholds and suppresses every (box, class) pair on its own score (e.g. FCAF3D / TR3D, the anchor
+            heads); `scores` is its maximum.
+        class_probs: Per-box class probabilities, shape $(N, C)$, emitted by detectors whose eval protocol expands
+            every kept box across all classes (e.g. VoteNet / 3DETR); `scores` is the objectness, and the score of a
+            class is its product with the class probability.
         velocity: Per-box BEV velocity $(v_x, v_y)$, shape $(N, 2)$, emitted by detectors whose head
             regresses velocity (the nuScenes heads).
         level: Per-box feature-pyramid level, shape $(N,)$, emitted by the multi-level anchor heads.

@@ -147,9 +147,9 @@ def top_per_group(scores: Tensor, group: Tensor, k: int) -> Tensor:
 def select_detections(det: Detection3D) -> Detection3D:
     """The `NMS_PRE` best anchors of every scene, each in every class it scores above the threshold, per-class NMS."""
     index = top_per_group(det["scores"], det["batch"], NMS_PRE)
-    anchor, labels = (det["class_probs"][index] > SCORE_THRESHOLD).nonzero(as_tuple=True)
+    anchor, labels = (det["class_scores"][index] > SCORE_THRESHOLD).nonzero(as_tuple=True)
     index = index[anchor]
-    scores = det["class_probs"][index, labels]
+    scores = det["class_scores"][index, labels]
     boxes, batch = det["boxes"][index], det["batch"][index]
     keep = nms3d(boxes, scores, NMS_IOU, labels=labels, batch=batch, rotated=True, max_keep=MAX_DETECTIONS)
     return {"boxes": boxes[keep], "scores": scores[keep], "labels": labels[keep], "batch": batch[keep]}

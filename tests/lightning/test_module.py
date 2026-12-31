@@ -10,6 +10,7 @@ from torch.utils.data import Dataset
 from torch_geometric.utils import scatter
 
 from torch_pointcloud.inferers import SimpleInferer, TTADetectionInferer
+from torch_pointcloud.layers.anchors import AnchorHead, AnchorHeadOutput
 from torch_pointcloud.lightning import (
     LitClassificationModel,
     LitDetectionModel,
@@ -920,6 +921,42 @@ def test_detection_class_probs_expands_boxes_per_class(monkeypatch: pytest.Monke
     assert torch.allclose(out["preds"]["scores"], (probs * torch.tensor([[0.9], [0.8]])).reshape(-1))
     assert out["preds"]["labels"].tolist() == [0, 1, 2, 0, 1, 2]
     assert out["preds"]["batch"].tolist() == [0, 0, 0, 1, 1, 1]
+
+
+def test_detection_keeps_the_class_scores_of_an_anchor_head(monkeypatch: pytest.MonkeyPatch) -> None:
+    head = AnchorHead(
+        8,
+        2,
+        (2, 2),
+        (-8.0, -8.0, -3.0, 8.0, 8.0, 1.0),
+        anchor_sizes=[[4.0, 2.0, 1.5]],
+        anchor_bottom_heights=[0.0],
+        anchor_rotations=[0.0],
+        feature_map_stride=1,
+        dir_offset=0.78539,
+    )
+    batch_cls = torch.full((1, 4, 2), -10.0)
+    batch_cls[0, 0] = torch.tensor([0.9, 0.2]).logit()
+    output: AnchorHeadOutput = {
+        "cls": batch_cls,
+        "box": torch.zeros(1, 4, 7),
+        "dir_cls": torch.zeros(1, 4, 2),
+        "batch_cls": batch_cls,
+        "batch_box": head.anchors[None],
+    }
+    module = _make_det_module()
+    monkeypatch.setattr(module, "forward", Mock(return_value={}))
+    monkeypatch.setattr(module.model, "decode", Mock(return_value=head.decode(output)))
+    batch = {
+        "pos": torch.zeros(4, 3),
+        "batch": torch.zeros(4, dtype=torch.long),
+        "box": torch.tensor([[0.0, 0.0, 0.0, 4.0, 2.0, 1.5, 0.0]]),
+        "batch_box": torch.tensor([0]),
+        "label": torch.tensor([0]),
+    }
+    out = module.validation_step(batch, batch_idx=0)
+    scores = dict(zip(out["preds"]["labels"].tolist(), out["preds"]["scores"].tolist()))
+    assert scores == pytest.approx({0: 0.9, 1: 0.2})
 
 
 def test_detection_class_scores_suppress_every_class_on_its_own_score(monkeypatch: pytest.MonkeyPatch) -> None:
