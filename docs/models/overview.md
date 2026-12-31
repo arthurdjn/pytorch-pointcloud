@@ -1,7 +1,8 @@
 # Models
 
-:pytorch-pointcloud-mini: `torch-pointcloud` ships architectures for point cloud classification, semantic and part
-segmentation, object detection and self-supervised pretraining, behind one :pytorch: timm-style factory:
+:pytorch-pointcloud-mini: `torch-pointcloud` ships architectures for point cloud classification, semantic, part,
+instance and open-vocabulary segmentation, object detection, pairwise registration and self-supervised pretraining,
+behind one :pytorch: timm-style factory:
 
 ```{.python notest}
 import torch_pointcloud as tp
@@ -33,9 +34,21 @@ and a few are restricted to non-commercial use: see
 
     Category-conditioned part labels and the ShapeNetPart protocol.
 
+-   :material-select-group: __[Instance segmentation](instance-segmentation.md)__
+
+    One mask per object: superpoints, decoded masks, mask AP.
+
 -   :material-cube-scan: __[Object detection](detection.md)__
 
     Oriented boxes: decode, filter with NMS, score with mAP.
+
+-   :material-text-search: __[Open vocabulary](open-vocabulary.md)__
+
+    Per-point text embeddings: label a scene or the parts of an object with any prompt, no class list.
+
+-   :material-vector-combine: __[Registration](registration.md)__
+
+    Align two scans: correspondences, a rigid transform, registration recall.
 
 -   :material-palette-swatch: __[Feature maps](features.md)__
 
@@ -70,11 +83,31 @@ Best for **object parts** (ShapeNetPart). Inputs are single objects and their ca
 
 {{ architecture_table("part-segmentation") }}
 
+### Instance segmentation
+
+Separate **every object of a scene**: indoor objects (ScanNet, ScanNet200) or individual trees (FOR-instance). Inputs are
+large scenes, outputs are one point mask, class and score per object.
+
+{{ architecture_table("instance-segmentation") }}
+
+### Open-vocabulary segmentation
+
+Label **any word** (ScanNet, nuScenes) or **any part of an object** (Objaverse): per-point embeddings in the text space
+of CLIP or SigLIP, compared with the prompts of the user's choice.
+
+{{ architecture_table("open-vocabulary-segmentation") }}
+
 ### Detection
 
 Predict **3D bounding boxes** for indoor scenes (ScanNet, SUN RGB-D) or driving scenes (KITTI, nuScenes, Waymo).
 
 {{ architecture_table("detection") }}
+
+### Registration
+
+Estimate the **rigid transform between two scans** (3DMatch, 3DLoMatch, KITTI odometry, ModelNet40 pairs). Inputs are a source and a reference cloud, outputs are point correspondences and a $4 \times 4$ transform.
+
+{{ architecture_table("registration") }}
 
 ### Self-supervised pretraining
 

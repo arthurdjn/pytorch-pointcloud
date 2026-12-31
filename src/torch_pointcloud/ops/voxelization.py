@@ -278,11 +278,11 @@ def sparse_voxelize(
     pos: Tensor,
     batch: Tensor,
     voxel_size: float,
-    reduce: str,
-    return_inverse: Literal[True],
+    reduce: str = "mean",
+    return_inverse: Literal[False] = False,
     *,
     origin: Literal["min", "grid"] = ...,
-) -> Tuple[Tensor, IntTensor, Tensor, Tensor]: ...
+) -> Tuple[Tensor, IntTensor, Tensor]: ...
 
 
 @overload
@@ -292,10 +292,10 @@ def sparse_voxelize(
     batch: Tensor,
     voxel_size: float,
     reduce: str = "mean",
-    return_inverse: Literal[False] = False,
+    return_inverse: Literal[True] = ...,
     *,
     origin: Literal["min", "grid"] = ...,
-) -> Tuple[Tensor, IntTensor, Tensor]: ...
+) -> Tuple[Tensor, IntTensor, Tensor, Tensor]: ...
 
 
 def sparse_voxelize(
@@ -336,9 +336,13 @@ def sparse_voxelize(
         pos_voxel, batch_voxel = voxels[:, 1:].int(), voxels[:, 0]
     else:
         start = pos.min(0)[0]
-        cluster = voxel_grid(pos, batch=batch, size=voxel_size, start=start)
+        # The points are grouped by the integer cells the voxel coordinates are read from, so that no two voxels
+        # share their coordinates. A tensor on the device divides the same way on CPU and CUDA.
+        step = torch.as_tensor(voxel_size, dtype=pos.dtype, device=pos.device)
+        cells = torch.div(pos - start, step, rounding_mode="trunc")
+        cluster = voxel_grid(cells, batch=batch, size=1.0, start=0.0)
         cluster, perm = consecutive_cluster(cluster)
-        pos_voxel = torch.div(pos[perm] - start, voxel_size, rounding_mode="trunc").int()
+        pos_voxel = cells[perm].int()
         batch_voxel = batch[perm]
 
     if reduce == "first":

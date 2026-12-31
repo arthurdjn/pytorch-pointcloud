@@ -385,17 +385,20 @@ div > div.n {
   --tp-task-classification: #2a78d6;
   --tp-task-part-segmentation: #eb6834;
   --tp-task-semantic-segmentation: #1baf7a;
+  --tp-task-open-vocabulary-segmentation: #c2338b;
   --tp-task-detection: #4a3aa7;
 }
 [data-md-color-scheme="slate"] {
   --tp-task-classification: #3f93ee;
   --tp-task-part-segmentation: #d95926;
   --tp-task-semantic-segmentation: #199e70;
+  --tp-task-open-vocabulary-segmentation: #e85fb0;
   --tp-task-detection: #5b3fd4;
 }
 .md-typeset [data-task="classification"] { --tp-task: var(--tp-task-classification); }
 .md-typeset [data-task="part-segmentation"] { --tp-task: var(--tp-task-part-segmentation); }
 .md-typeset [data-task="semantic-segmentation"] { --tp-task: var(--tp-task-semantic-segmentation); }
+.md-typeset [data-task="open-vocabulary-segmentation"] { --tp-task: var(--tp-task-open-vocabulary-segmentation); }
 .md-typeset [data-task="detection"] { --tp-task: var(--tp-task-detection); }
 
 /* Parity plot */

@@ -26,22 +26,29 @@ from torch_pointcloud.utils.imports import _PYG_LIB_AVAILABLE
 
 def test_functional_reexports_every_tensor_function() -> None:
     expected = {
+        "assignment_negative_log_likelihood",
         "box_iou_loss",
         "center_regression_loss",
         "chamfer_distance",
         "corner_loss",
+        "dice_loss",
         "gaussian_focal_loss",
         "hungarian_match",
         "hungarian_match_batched",
         "iou_prediction_loss",
         "kpconv_deform_regularizer",
         "lovasz_softmax",
+        "mask_matching_cost",
+        "mask_score_loss",
         "one_hot_foreground",
+        "pairwise_binary_cross_entropy_with_logits",
+        "pairwise_dice_loss",
         "poly1_focal_loss",
         "roi_box_loss",
         "roi_head_loss",
         "sigmoid_focal_loss",
         "tnet_orthogonality_regularizer",
+        "weighted_circle_loss",
     }
     assert set(LF.__all__) == expected
     assert all(callable(getattr(LF, name)) for name in expected)

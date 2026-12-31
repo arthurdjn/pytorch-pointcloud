@@ -10,15 +10,18 @@ from torch.utils.data import Dataset
 from torch_pointcloud.datasets import (
     DALES,
     S3DIS,
+    FORinstance,
     GridNetHD,
     ModelNet40,
     ModelNetNormalResampled,
     NuScenesMini,
+    ObjaverseGeneral,
     S3DISHdf5,
     ScanNet20,
     ScanObjectNN,
     SemanticKITTI,
     ShapeNetPart,
+    ThreeDMatch,
 )
 from torch_pointcloud.utils.imports import _SPCONV_GITHUB_URL, optional_import
 
@@ -92,6 +95,17 @@ def scannet20_dataset(transform: Optional[Callable] = None) -> ScanNet20:
     )
 
 
+def scannet20_superpoint_dataset(transform: Optional[Callable] = None) -> ScanNet20:
+    return ScanNet20(
+        root=DATASETS_DIR,
+        split="val",
+        use_axis_alignment=False,
+        return_superpoint=True,
+        show_progress=False,
+        transform=transform,
+    )
+
+
 def scannet20_blocks_dataset(transform: Optional[Callable] = None) -> ScanNet20:
     # tile_scannet_scene samples points per block with torch RNG; seed so the snapshot stays reproducible.
     torch.manual_seed(0)
@@ -119,6 +133,10 @@ def dales_dataset(transform: Optional[Callable] = None) -> DALES:
     return DALES(root=DATASETS_DIR, train=False, transform=transform)
 
 
+def forinstance_dataset(transform: Optional[Callable] = None) -> FORinstance:
+    return FORinstance(root=DATASETS_DIR, train=False, transform=transform)
+
+
 def nuscenes_lidarseg_dataset(root: Path, transform: Optional[Callable] = None) -> NuScenesMini:
     """Keyframes of a copy of the `NuScenesMini` fixture under `root`, where the dataset writes its cache."""
     shutil.copytree(DATASETS_DIR / "NuScenesMini" / "raw", root / "NuScenesMini" / "raw")
@@ -132,8 +150,16 @@ def nuscenes_lidarseg_dataset(root: Path, transform: Optional[Callable] = None) 
     )
 
 
+def threedmatch_dataset(transform: Optional[Callable] = None) -> ThreeDMatch:
+    return ThreeDMatch(root=DATASETS_DIR, split="test", benchmark="3DMatch", show_progress=False, transform=transform)
+
+
 def gridnethd_dataset(transform: Optional[Callable] = None) -> GridNetHD:
     return GridNetHD(root=DATASETS_DIR, split="val", transform=transform)
+
+
+def objaverse_general_dataset(transform: Optional[Callable] = None) -> ObjaverseGeneral:
+    return ObjaverseGeneral(root=DATASETS_DIR, transform=transform)
 
 
 @pytest.fixture
@@ -148,10 +174,14 @@ def dataset_factory(tmp_path: Path) -> Callable[..., Dataset]:
         "s3dis_hdf5": s3dis_hdf5_dataset,
         "scannet20": scannet20_dataset,
         "scannet20_blocks": scannet20_blocks_dataset,
+        "scannet20_superpoint": scannet20_superpoint_dataset,
         "semantickitti": semantickitti_dataset,
         "dales": dales_dataset,
+        "forinstance": forinstance_dataset,
         "nuscenes_lidarseg": partial(nuscenes_lidarseg_dataset, tmp_path),
+        "threedmatch": threedmatch_dataset,
         "gridnethd": gridnethd_dataset,
+        "objaverse_general": objaverse_general_dataset,
     }
 
     def factory(name: str, transform: Optional[Callable] = None) -> Dataset:

@@ -1,32 +1,38 @@
-r"""Test-time augmentation (TTA) inferer.
+r"""Test-time augmentation (TTA) inferers.
 
-Wraps any `Inferer` and runs it N times, each time under a different spatial
-augmentation of the input, then aggregates the per-point predictions. Because
-point cloud segmentation outputs are indexed by point ID rather than by spatial
-position, predictions from rotated or flipped views are already aligned and can
-be averaged directly without inverting the transform.
+Run a model under several spatial augmentations of the input and merge the
+outputs. Segmentation outputs are indexed by point ID rather than by spatial
+position, so predictions from rotated or flipped views are already aligned and
+are averaged directly. Detection outputs are boxes in the coordinates of the
+view, so each view's boxes are mapped back through the inverse augmentation
+before they are concatenated.
 """
 
 import itertools
+import math
 import warnings
-from typing import Any, Callable, Dict, List, Literal, Optional, Sequence, Union
+from typing import Any, Callable, Dict, List, Literal, Optional, Sequence, Tuple, Union
 
 import torch
 from torch import Tensor
 from tqdm import tqdm
 
+import torch_pointcloud.transforms.functional as F
+from torch_pointcloud.ops.box3d import limit_period
 from torch_pointcloud.transforms import Compose, RandomFlip, RandomRotate, RandomScale, Transform
-from torch_pointcloud.utils.data import DataKeys
-from torch_pointcloud.utils.types import KeyCollection
+from torch_pointcloud.utils.conversion import ensure_tuple
+from torch_pointcloud.utils.data import DataKeys, collate, decollate
+from torch_pointcloud.utils.types import Detection3D, KeyCollection
 
+from ._utils import check_batch_alignment
 from .inferer import Inferer
 
 AggregateMode = Literal["mean", "max", "ema"]
 TransformFn = Callable[[Dict[str, Any]], Dict[str, Any]]
 
 
-class TTAInferer(Inferer):
-    r"""Test-time augmentation inferer.
+class TTASegmentationInferer(Inferer[Tensor]):
+    r"""Test-time augmentation inferer for segmentation.
 
     Runs the wrapped `base` inferer once per augmentation pass and aggregates
     the per-point predictions across passes.
@@ -43,9 +49,8 @@ class TTAInferer(Inferer):
       random padding).
 
     Args:
-        base: Underlying `Inferer` invoked once per pass. Any concrete inferer
-            works: `SimpleInferer()`, `SlidingWindowInferer(...)`,
-            `KNNWindowInferer(...)`.
+        base: Underlying inferer invoked once per pass (e.g. `SimpleInferer()`,
+            `SlidingWindowSegmentationInferer(...)`, `KNNWindowSegmentationInferer(...)`).
         transforms: Single callable (re-sampled each pass), a sequence of
             callables for fixed views, or `None` for un-augmented passes. Any
             `Dict[str, Any] -> Dict[str, Any]` callable works, including
@@ -63,7 +68,7 @@ class TTAInferer(Inferer):
         ema_smoothing: EMA factor $\alpha \in [0, 1)$ used when `aggregate="ema"`.
         softmax: If `True`, softmax each pass's output before aggregating. Leave
             `False` when the base inferer already returns probabilities (e.g.
-            `SlidingWindowInferer(softmax=True)`).
+            `SlidingWindowSegmentationInferer(softmax=True)`).
         pos_key: Dict key for the position tensor (used for the empty-output fallback).
         progress: If `True`, show a `tqdm` progress bar over the passes.
 
@@ -74,7 +79,7 @@ class TTAInferer(Inferer):
         import torch
 
         import torch_pointcloud as tp
-        from torch_pointcloud.inferers import SlidingWindowInferer, TTAInferer
+        from torch_pointcloud.inferers import SlidingWindowSegmentationInferer, TTASegmentationInferer
         from torch_pointcloud.transforms import Compose, RandomFlip, RandomRotate
 
         model = tp.create_model("pointnet.s3dis-area5").eval()
@@ -84,31 +89,31 @@ class TTAInferer(Inferer):
             "batch": torch.zeros(4096, dtype=torch.long),
         }
 
-        base = SlidingWindowInferer(block_size=6.0)
+        base = SlidingWindowSegmentationInferer(block_size=6.0)
         aug = Compose([
             RandomRotate(keys="pos", angle_range=(-180.0, 180.0), axis=2, p=1.0),
             RandomFlip(keys="pos", axes=[0, 1], p=0.5),
         ])
-        inferer = TTAInferer(base=base, transforms=aug, num_passes=4, aggregate="mean")
+        inferer = TTASegmentationInferer(base=base, transforms=aug, num_passes=4, aggregate="mean")
         probs = inferer(data, predictor=lambda d: model(d["x"], d["pos"], d["batch"]))
         ```
 
         Enumerated 8-view TTA (ScanNet ablation):
 
         ```python
-        from torch_pointcloud.inferers import SlidingWindowInferer, TTAInferer
+        from torch_pointcloud.inferers import SlidingWindowSegmentationInferer, TTASegmentationInferer
         from torch_pointcloud.transforms import Compose, RandomRotate
 
-        base = SlidingWindowInferer(block_size=6.0)
+        base = SlidingWindowSegmentationInferer(block_size=6.0)
         views = [Compose([RandomRotate(keys="pos", angle_range=(a, a), axis=2, p=1.0)])
                  for a in (0.0, 45.0, 90.0, 135.0, 180.0, 225.0, 270.0, 315.0)]
-        inferer = TTAInferer(base=base, transforms=views, aggregate="mean")
+        inferer = TTASegmentationInferer(base=base, transforms=views, aggregate="mean")
         ```
     """
 
     def __init__(
         self,
-        base: Inferer,
+        base: Inferer[Tensor],
         transforms: Union[TransformFn, Sequence[TransformFn], None] = None,
         num_passes: Optional[int] = None,
         include_identity: bool = False,
@@ -228,14 +233,18 @@ def simple_tta_transforms(
         scale_keys: Keys scaled.
 
     Returns:
-        A list of `len(rotations) * len(scales) + flip` composed transforms for `TTAInferer`.
+        A list of `len(rotations) * len(scales) + flip` composed transforms for `TTASegmentationInferer`.
 
     Example:
         ```python
-        from torch_pointcloud.inferers import TTAInferer, VoxelPartitionInferer, simple_tta_transforms
+        from torch_pointcloud.inferers import (
+            TTASegmentationInferer,
+            VoxelPartitionSegmentationInferer,
+            simple_tta_transforms,
+        )
 
-        inferer = TTAInferer(
-            base=VoxelPartitionInferer(voxel_size=0.02, softmax=True, aggregate="sum"),
+        inferer = TTASegmentationInferer(
+            base=VoxelPartitionSegmentationInferer(voxel_size=0.02, softmax=True, aggregate="sum"),
             transforms=simple_tta_transforms(),
         )
         ```
@@ -272,14 +281,18 @@ def scale_flip_tta_transforms(
         scale_keys: Keys scaled.
 
     Returns:
-        A list of `2 * len(scales)` composed transforms for `TTAInferer`.
+        A list of `2 * len(scales)` composed transforms for `TTASegmentationInferer`.
 
     Example:
         ```python
-        from torch_pointcloud.inferers import TTAInferer, VoxelPartitionInferer, scale_flip_tta_transforms
+        from torch_pointcloud.inferers import (
+            TTASegmentationInferer,
+            VoxelPartitionSegmentationInferer,
+            scale_flip_tta_transforms,
+        )
 
-        inferer = TTAInferer(
-            base=VoxelPartitionInferer(voxel_size=0.05, softmax=True, aggregate="sum"),
+        inferer = TTASegmentationInferer(
+            base=VoxelPartitionSegmentationInferer(voxel_size=0.05, softmax=True, aggregate="sum"),
             transforms=scale_flip_tta_transforms(),
         )
         ```
@@ -293,3 +306,222 @@ def scale_flip_tta_transforms(
             steps.append(RandomFlip(keys=keys, axes=flip_axes, p=1.0, allow_missing_keys=True))
         transforms.append(Compose(steps))
     return transforms
+
+
+def _map_view_back(det: Detection3D, angle: float, scale: float, flips: Tuple[int, ...]) -> Detection3D:
+    r"""Map boxes predicted on a view (rotated by `angle` degrees, scaled, flipped) back to the input scene.
+
+    The headings of a rotated or flipped view come back wrapped to $[-\pi, \pi)$.
+    """
+    velocity = det.get("velocity")
+    boxes = det["boxes"] if velocity is None else torch.cat([det["boxes"], velocity], dim=1)
+    for axis in flips:
+        boxes = F.flip_boxes(boxes, axis)
+    if scale != 1.0:
+        boxes = F.scale_boxes(boxes, 1.0 / scale)
+    if angle != 0.0:
+        radians = -math.radians(angle)
+        boxes = F.rotate_boxes(boxes, F.rotation_matrix(radians, axis=2), radians)
+    if angle != 0.0 or flips:
+        heading = limit_period(boxes[:, 6:7], 0.5, 2 * math.pi)
+        boxes = torch.cat([boxes[:, :6], heading, boxes[:, 7:]], dim=1)
+
+    mapped = det.copy()
+    mapped["boxes"] = boxes[:, :7]
+    if velocity is not None:
+        mapped["velocity"] = boxes[:, 7:9]
+    return mapped
+
+
+class TTADetectionInferer(Inferer[Detection3D]):
+    r"""Test-time augmentation inferer for 3D detection.
+
+    Runs the predictor once per view of the scene and maps each view's boxes back to the coordinates of the
+    input. A view rotates the scene about the up axis through the origin, scales it isotropically and negates
+    its $x$ and/or $y$ coordinate, in that order; the views are every combination of `scales`, `rotations` and
+    `flips`, scales outermost. The `boxes` and `velocity` of each view go back through the inverse steps, with the
+    headings of a rotated or flipped view wrapped to $[-\pi, \pi)$, and every other per-box entry is kept as the
+    predictor returned it. The views' detections are concatenated without any filtering: the duplicates of one
+    object across views are left to the postprocess `nms3d`, which keeps the most confident one. A view must keep
+    the scene inside the model's point-cloud range: on a range that starts at $x = 0$, only the $y$ flip does.
+
+    A view moves the points, so the voxels and features computed from them must be computed again: the inferer
+    splits the batch into its scenes (`decollate`), runs `transform` on each scene of each view and collates the
+    scenes of the view back into one batch for the predictor.
+
+    !!! warning "The batch holds the scenes before `transform`"
+
+        Leave the registered `transform` of the model out of the dataset and pass it here. On a batch it already
+        ran on, its steps apply twice (e.g. colors divided by 255 a second time) and no error is raised.
+
+    Args:
+        transform: Callable applied to each scene of each view before the predictor (e.g. the registered
+            `transform` of the model); `lambda sample: sample` for a predictor that reads the points directly.
+            It must not move the points: only the view is undone on the boxes.
+        rotations: Rotation angles in degrees about the up axis ($z$). The boxes come back rotated, so a
+            rotation needs a detector that predicts headings; an axis-aligned detector takes flips and scales.
+        scales: Isotropic scale factors, each $> 0$.
+        flips: Sets of coordinates to negate, each a sequence of distinct axes from `(0, 1)`; `()` leaves the
+            view unflipped, `(1,)` negates $y$. `[(), (0,), (1,), (0, 1)]` gives the four bird's-eye-view flips.
+        keys: Keys rotated and flipped, `pos_key` among them (positions, normals). Other missing keys are
+            skipped.
+        scale_keys: Keys scaled, `pos_key` among them. Other missing keys are skipped. Every entry outside `keys`
+            and `scale_keys`, ground-truth boxes and calibration included, stays in the coordinates of the input.
+        stack_keys: Per-scene keys with a leading scene dimension (e.g. `DataKeys.CALIB`), split by scene row
+            and stacked again for the predictor.
+        cat_keys: Keys collated with a `batch_<key>` scene index for the predictor, e.g. `DataKeys.POS_VOXEL` for
+            the `batch_pos_voxel` of the voxel detectors.
+        pos_key: Dict key for the position tensor.
+        batch_key: Dict key for the per-point batch index.
+        progress: If `True`, show a `tqdm` progress bar over the views.
+
+    Raises:
+        ValueError: If a view is empty or invalid (a scale $\leq 0$, a flip axis outside `(0, 1)`), or `keys` or
+            `scale_keys` miss `pos_key`.
+
+    Example:
+        PointPillars on a KITTI frame and its mirror image along $y$, then the postprocess of the KITTI protocol:
+
+        ```python
+        import torch
+
+        import torch_pointcloud as tp
+        from torch_pointcloud.inferers import TTADetectionInferer
+        from torch_pointcloud.ops.box3d import nms3d
+        from torch_pointcloud.utils.data import DataKeys, select_inputs
+
+        model, info = tp.create_model("pointpillars.kitti.openpcdet", task="detection", return_info=True)
+        model.eval()
+        scene = {
+            "pos": torch.rand(20_000, 3) * torch.tensor([60.0, 60.0, 3.0]) - torch.tensor([0.0, 30.0, 2.0]),
+            "intensity": torch.rand(20_000, 1),
+            "batch": torch.zeros(20_000, dtype=torch.long),
+        }
+
+        inferer = TTADetectionInferer(
+            transform=info["transform"],
+            flips=[(), (1,)],
+            cat_keys=[DataKeys.POS_VOXEL],
+        )
+        det = inferer(scene, predictor=lambda d: model.decode(model(*select_inputs(d, info["input_keys"]))))
+        keep = torch.where(det["scores"] > 0.1)[0]
+        keep = keep[nms3d(det["boxes"][keep], det["scores"][keep], 0.01, batch=det["batch"][keep], rotated=True)]
+        boxes, scores, labels = det["boxes"][keep], det["scores"][keep], det["labels"][keep]
+        ```
+    """
+
+    def __init__(
+        self,
+        transform: TransformFn,
+        rotations: Sequence[float] = (0.0,),
+        scales: Sequence[float] = (1.0,),
+        flips: Sequence[Sequence[int]] = ((),),
+        keys: KeyCollection = (DataKeys.POS, DataKeys.NORMAL),
+        scale_keys: KeyCollection = DataKeys.POS,
+        stack_keys: Optional[KeyCollection] = None,
+        cat_keys: Optional[KeyCollection] = None,
+        pos_key: str = DataKeys.POS,
+        batch_key: str = DataKeys.BATCH,
+        progress: bool = False,
+    ) -> None:
+        if len(rotations) == 0 or len(scales) == 0 or len(flips) == 0:
+            raise ValueError("`rotations`, `scales` and `flips` must each hold at least one entry.")
+
+        if any(scale <= 0.0 for scale in scales):
+            raise ValueError(f"`scales` must all be > 0, got {list(scales)}.")
+
+        for axes in flips:
+            if any(axis not in (0, 1) for axis in axes) or len(set(axes)) != len(axes):
+                raise ValueError(f"Each entry of `flips` must list distinct axes from (0, 1), got {tuple(axes)}.")
+
+        if pos_key not in ensure_tuple(keys) or pos_key not in ensure_tuple(scale_keys):
+            raise ValueError(
+                f"`keys` and `scale_keys` must include `pos_key` ({pos_key!r}): the boxes are mapped back through "
+                f"the view of the positions."
+            )
+
+        self.transform = transform
+        self.rotations = [float(angle) for angle in rotations]
+        self.scales = [float(scale) for scale in scales]
+        self.flips = [tuple(int(axis) for axis in axes) for axes in flips]
+        self.keys = ensure_tuple(keys)
+        self.scale_keys = ensure_tuple(scale_keys)
+        self.stack_keys = stack_keys
+        self.cat_keys = cat_keys
+        self.pos_key = pos_key
+        self.batch_key = batch_key
+        self.progress = progress
+
+    def forward(
+        self,
+        data: Dict[str, Any],
+        predictor: Callable[[Dict[str, Any]], Detection3D],
+    ) -> Detection3D:
+        for key in (self.pos_key, self.batch_key):
+            if key not in data:
+                raise KeyError(f"`data` is missing the required key {key!r}.")
+
+        pos = data[self.pos_key]
+        check_batch_alignment(pos, data[self.batch_key], self.pos_key, self.batch_key)
+        samples = decollate(data, batch_key=self.batch_key, stack_keys=self.stack_keys)
+        scenes = [scene for scene, sample in enumerate(samples) if sample[self.pos_key].size(0) > 0]
+        if not scenes:
+            return {
+                "boxes": pos.new_zeros((0, 7)),
+                "scores": pos.new_zeros(0),
+                "labels": pos.new_zeros(0, dtype=torch.long),
+                "batch": pos.new_zeros(0, dtype=torch.long),
+            }
+
+        views = list(itertools.product(self.scales, self.rotations, self.flips))
+        parts: List[Detection3D] = []
+        for scale, angle, flips in tqdm(views, desc="TTA", leave=False, disable=not self.progress):
+            transformed = [self.transform(self._apply_view(samples[scene], angle, scale, flips)) for scene in scenes]
+            packed = collate(
+                transformed,
+                batch_from=self.pos_key,
+                batch_key=self.batch_key,
+                stack_keys=self.stack_keys,
+                cat_keys=self.cat_keys,
+            )
+            det = _map_view_back(predictor(packed), angle, scale, flips)
+            det["batch"] = torch.tensor(scenes, device=det["batch"].device)[det["batch"]]
+            parts.append(det)
+
+        merged = parts[0].copy()
+        for key in parts[0]:
+            merged[key] = torch.cat([part[key] for part in parts]).to(pos.device)  # type: ignore[literal-required]
+        return merged
+
+    def _apply_view(self, data: Dict[str, Any], angle: float, scale: float, flips: Tuple[int, ...]) -> Dict[str, Any]:
+        """Rotate `keys` by `angle` degrees about $z$ and flip them along `flips`; scale `scale_keys` (it commutes)."""
+        view = dict(data)
+        rotation = F.rotation_matrix(math.radians(angle), axis=2)
+        for key in self.keys:
+            if key not in view:
+                continue
+
+            value = view[key]
+            if angle != 0.0:
+                value = F.rotate_vectors(value, rotation)
+            for axis in flips:
+                value = F.flip_vectors(value, axis)
+            view[key] = value
+
+        if scale != 1.0:
+            for key in self.scale_keys:
+                if key in view:
+                    view[key] = view[key] * scale
+        return view
+
+
+class TTAInferer(TTASegmentationInferer):
+    """Deprecated alias of `TTASegmentationInferer`."""
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        warnings.warn(
+            "`TTAInferer` is deprecated and will be removed in a future release; use `TTASegmentationInferer` instead.",
+            FutureWarning,
+            stacklevel=2,
+        )
+        super().__init__(*args, **kwargs)

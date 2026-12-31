@@ -565,7 +565,7 @@ class ModelNet40Hdf5(PointCloudDataset):
     | -------- | ----------- | ------- | --------------------------------- |
     | `pos`    | $(2048, 3)$ | float32 | Unit-sphere XYZ coordinates       |
     | `normal` | $(2048, 3)$ | float32 | Surface normals                   |
-    | `label`  | scalar      | int64   | Class index (40 classes)          |
+    | `label`  | scalar      | int64   | Index of the class in `classes`   |
 
     The HDF5 shards are used directly (no separate processed cache): `force_process` is accepted for
     contract parity and is a no-op.
@@ -573,6 +573,7 @@ class ModelNet40Hdf5(PointCloudDataset):
     Args:
         root: Root directory where the dataset should be stored.
         train: If `True`, loads the training set, otherwise the test set.
+        classes: The class names to include in the dataset. If `"all"`, all classes are included.
         transform: A function/transform that takes in a dictionary containing the data and returns a transformed version.
         download: If `True`, downloads the dataset from the internet and puts it in `root`.
         force_download: If `True`, forces to download the dataset from the internet, even if it is already downloaded.
@@ -592,21 +593,23 @@ class ModelNet40Hdf5(PointCloudDataset):
     resource = "modelnet40_ply_hdf5_2048.zip"
     md5 = "5ae9e37d1527ff1500e41a7e9e2d50e4"
 
-    classes = MODELNET40_CLASSES
-
     def __init__(
         self,
         root: PathLike,
         *,
         train: bool = True,
+        classes: Union[str, Sequence[str]] = "all",
         transform: Optional[Callable[[Dict[str, Any]], Dict[str, Any]]] = None,
         download: bool = False,
         force_download: bool = False,
         force_process: bool = False,
         show_progress: bool = True,
     ) -> None:
+        classes = MODELNET40_CLASSES if classes == "all" else ensure_options(classes, MODELNET40_CLASSES, name="class")
+
         super().__init__(root)
         self.train = train
+        self.classes = tuple(sorted(classes))
         self._split = "train" if train else "test"
         self.transform = transform
         self.show_progress = show_progress
@@ -689,7 +692,9 @@ class ModelNet40Hdf5(PointCloudDataset):
         labels = np.concatenate(label_chunks, axis=0).astype(np.int64)
         if labels.ndim == 2 and labels.shape[1] == 1:
             labels = labels.squeeze(1)
-        self.labels = labels
+        targets = np.array([self.classes.index(name) if name in self.classes else -1 for name in MODELNET40_CLASSES])
+        labels = targets[labels]
+        self.pos, self.normal, self.labels = self.pos[labels >= 0], self.normal[labels >= 0], labels[labels >= 0]
 
     @override
     def __getitem__(self, index: int) -> Dict[str, Any]:

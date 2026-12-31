@@ -4,7 +4,7 @@ import pytest
 import torch
 from torch import Tensor, nn
 
-from torch_pointcloud.models.spunet import SparseUNetSegmentation
+from torch_pointcloud.models.spunet import SparseUNetEncoder, SparseUNetSegmentation
 from torch_pointcloud.utils.imports import _CUDA_AVAILABLE, _SPCONV_AVAILABLE
 
 # See: https://docs.pytest.org/en/stable/how-to/skipping.html#summary
@@ -119,3 +119,8 @@ def test_spunet_segmentation_inference_under_autocast(data: Dict[str, Tensor], d
         with torch.autocast("cuda", dtype=dtype):
             logits = model(*inputs)
     assert (logits.float() - expected).abs().mean() < 0.02 * expected.abs().mean()
+
+
+def test_sparse_unet_encoder_rejects_mismatched_down_channels() -> None:
+    with pytest.raises(ValueError, match="`down_channels` and `channels` must have the same length"):
+        SparseUNetEncoder(in_channels=3, channels=(8, 16), depths=(1, 1), down_channels=(8,))
