@@ -186,7 +186,7 @@ class SonataSegmentation(SemanticSegmentationModel):
             batch = intermediate["batch"]
 
         if pos_grid is None or batch is None:
-            raise ValueError("Feature unpooling requires the encoder intermediates.")
+            raise ValueError("Sonata segmentation requires encoder intermediates for feature unpooling.")
 
         return x, pos_grid, batch
 

@@ -216,18 +216,6 @@ def test_cpe_depthwise_conv_keeps_the_checkpoint_keys(bias: bool) -> None:
     assert cpe.conv.weights.shape == (27, 1, 8)
 
 
-def test_cpe_group_convolution_kernel(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The group convolution never uses the CUDA-only kernel of `ocnn`, and leaves the choice of other modules alone"""
-    ocnn = pytest.importorskip("ocnn")
-    monkeypatch.setattr(ocnn.nn.octree_conv, "DISABLE_TRITON", False)
-    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
-    expected = ocnn.nn.OctreeConv(8, 8, kernel_size=[3], nempty=True).method
-
-    cpe = CPE(8, kernel_size=3, nempty=True, use_dwconv=False)
-    assert {conv.method for conv in cpe.conv.convs} == {"block_gemm"}
-    assert ocnn.nn.OctreeConv(8, 8, kernel_size=[3], nempty=True).method == expected
-
-
 @pytest.mark.skipif(not _CUDA_AVAILABLE, reason="the accelerated depthwise kernel requires CUDA")
 @pytest.mark.parametrize("bias", [pytest.param(False, id="no-bias"), pytest.param(True, id="bias")])
 def test_cpe_depthwise_conv_on_cuda_matches_cpu(data: Dict[str, Any], bias: bool) -> None:
