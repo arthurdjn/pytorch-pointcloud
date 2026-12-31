@@ -154,7 +154,6 @@ class InstanceToBox(DictTransform):
         dst_class_key: Key to write the $(K,)$ per-box classes to.
         ignore_index: Class value whose instances are dropped (e.g. unlabeled / stuff).
         dst_box_index_key: Optional key to write the $(N,)$ per-point box row to.
-        allow_missing_keys: Has no effect, the three input keys are always required.
     """
 
     def __init__(
@@ -166,9 +165,8 @@ class InstanceToBox(DictTransform):
         dst_class_key: str = "label",
         ignore_index: int = -1,
         dst_box_index_key: Optional[str] = None,
-        allow_missing_keys: bool = False,
     ) -> None:
-        super().__init__([instance_key, semantic_key, pos_key], allow_missing_keys)
+        super().__init__([instance_key, semantic_key, pos_key])
         self.instance_key = instance_key
         self.semantic_key = semantic_key
         self.pos_key = pos_key

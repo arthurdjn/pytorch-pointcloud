@@ -240,7 +240,6 @@ class DivisiblePad(DictTransform, Randomizable):
             `None` draws from the global generator (see `Randomizable`).
         dst_inverse_key: Key for the source-to-padded row map (see the module docs on sampling keys); composes
             with any prior value at the same key. `None` (the default) disables it.
-        allow_missing_keys: Has no effect, `ref_key` is always required.
 
     Example:
         ```python
@@ -260,9 +259,8 @@ class DivisiblePad(DictTransform, Randomizable):
         batch_key: str = DataKeys.BATCH,
         seed: Optional[int] = None,
         dst_inverse_key: Optional[str] = None,
-        allow_missing_keys: bool = False,
     ) -> None:
-        super().__init__(keys=ref_key, allow_missing_keys=allow_missing_keys)
+        super().__init__(keys=ref_key)
         self.num_samples = num_samples
         self.pad_fill = pad_fill
         self.ref_key = ref_key
