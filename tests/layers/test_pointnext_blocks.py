@@ -118,6 +118,19 @@ def test_pointnext_set_abstraction_skip_connections(data: Dict[str, Tensor]) -> 
     assert out_features.shape[1] == 32
 
 
+def test_pointnext_set_abstraction_deprecates_add_self_loops() -> None:
+    with pytest.warns(FutureWarning, match="`add_self_loops` argument of `PointNeXtSetAbstraction` has no effect"):
+        PointNeXtSetAbstraction(
+            spatial_dim=3,
+            in_channels=3,
+            channels=[32],
+            ratio=0.5,
+            radius=0.1,
+            num_neighbors=16,
+            add_self_loops=True,
+        )
+
+
 def test_pointnext_residual_block_basic(data: Dict[str, Tensor]) -> None:
     """Test basic PointNeXtResidualBlock functionality."""
     block = PointNeXtResidualBlock(
