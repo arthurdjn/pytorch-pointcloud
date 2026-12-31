@@ -512,6 +512,9 @@ class RandLANetSegmentation(SemanticSegmentationModel):
     per stage. The skip used at full resolution is the pre-decimation output of the first
     encoder block.
 
+    In eval mode the random sampling is seeded by the point count of the batch: predictions are reproducible, but those
+    of a scene change with the scenes it is batched with.
+
     Args:
         in_channels: Number of input channels.
         num_classes: Number of classes.

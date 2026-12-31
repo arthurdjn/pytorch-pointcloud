@@ -1390,6 +1390,9 @@ class PointTransformerV3Segmentation(SemanticSegmentationModel):
 
     This segmentation variant uses an encoder-decoder architecture with skip connections.
 
+    The serialization curve spans the largest scene of the batch, so the predictions for a scene change with the scenes
+    it is batched with; run one scene per batch to avoid it.
+
     Args:
         in_channels: Number of input channels.
         num_classes: Number of output classes for segmentation.

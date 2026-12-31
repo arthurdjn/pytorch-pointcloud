@@ -796,6 +796,9 @@ class LitePTSegmentation(SemanticSegmentationModel):
     coarse stages keep only serialized attention, with the learned position embedding replaced by a 3D rotary
     embedding of the grid coordinates. The decoder unpools through the encoder skips without blocks by default.
 
+    The serialization curve spans the largest scene of the batch, so the predictions for a scene change with the scenes
+    it is batched with; run one scene per batch to avoid it.
+
     Args:
         in_channels: Number of input channels.
         num_classes: Number of output classes; `0` drops the head and returns the decoder features.

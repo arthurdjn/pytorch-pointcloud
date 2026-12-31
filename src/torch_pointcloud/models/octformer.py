@@ -742,6 +742,9 @@ class OctFormerSegmentation(SemanticSegmentationModel):
 
     The octree attention encoder is followed by a feature pyramid decoder that merges every stage at
     `fpn_channels` and upsamples back to the input octree depth, then a per-point MLP head.
+
+    The attention windows are cut over the packed batch, so the predictions for a scene change with the scenes it is
+    batched with; run one scene per batch to avoid it.
     """
 
     def __init__(

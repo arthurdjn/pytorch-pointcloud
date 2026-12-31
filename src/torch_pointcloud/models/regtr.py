@@ -95,6 +95,9 @@ class RegTRRegistration(RegistrationModel):
     registered checkpoints set them, and expect the density of their training data: the 3DMatch weights take
     fragments voxelized at 2.5 cm, as `ThreeDMatch` returns them.
 
+    The embedded coordinates are absolute: both clouds must lie near the origin and be roughly aligned beforehand.
+    `GeoTransformerRegistration` and `PredatorRegistration` need neither.
+
     Args:
         in_channels: Number of input feature channels; the registered checkpoints read a constant feature.
         voxel_sizes: Grid size of each encoder subsampling.
