@@ -121,8 +121,7 @@ class PointNeXtConv(MessagePassing):
 
     Args:
         local_nn: Network applied to each message of shape $(E, D + C)$.
-        add_self_loops: Whether to add self-loops when the source and target points are the same tensor. A graph from
-            points to centers never gets any.
+        add_self_loops: Whether to add self-loops to the edge index.
         **kwargs: Additional `MessagePassing` arguments (`aggr` defaults to `"max"`).
     """
 
@@ -150,7 +149,7 @@ class PointNeXtConv(MessagePassing):
         if isinstance(pos, Tensor):
             pos = (pos, pos)
 
-        if self.add_self_loops and pos[0] is pos[1]:
+        if self.add_self_loops:
             if isinstance(edge_index, Tensor):
                 edge_index, _ = remove_self_loops(edge_index)
                 edge_index, _ = add_self_loops(edge_index, num_nodes=min(pos[0].size(0), pos[1].size(0)))
@@ -197,7 +196,7 @@ class PointNeXtSetAbstraction(nn.Module):
         radius: Ball-query radius per scale, also used to normalize the relative positions.
         num_neighbors: Maximum number of neighbors per scale.
         dropout: Dropout rate inside the per-scale MLPs.
-        add_self_loops: Has no effect: the grouping graph goes from points to centers.
+        add_self_loops: Whether to add self-loops to the grouping edge index.
         aggr: Message aggregation used by the convolutions.
         use_res: Whether each scale adds a residual skip connection from the sampled centroid
             features (with a linear projection when the channel counts differ).

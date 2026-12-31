@@ -266,7 +266,7 @@ def fps(
         >>> batch = torch.cat([torch.zeros(50), torch.ones(50)]).long()
         >>> idx = fps(src, batch, num_nodes=10)  # doctest: +SKIP
         >>> print(idx.shape)  # doctest: +SKIP
-        torch.Size([20])
+        torch.Size([10])
 
         ```
     """

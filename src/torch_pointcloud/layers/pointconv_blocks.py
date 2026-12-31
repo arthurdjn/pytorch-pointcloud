@@ -29,8 +29,7 @@ class PointConv(MessagePassing):
     Args:
         local_nn: Network embedding the relative positions and neighbor features.
         weight_nn: Network mapping a relative position to the convolution weights.
-        add_self_loops: Whether to add self-loops when the source and target points are the same tensor. A graph from
-            points to centers never gets any.
+        add_self_loops: Whether to add a self loop to every point before propagating.
         eps: Numerical stability constant.
         **kwargs: Extra arguments for `MessagePassing`.
     """
@@ -56,7 +55,7 @@ class PointConv(MessagePassing):
         if not isinstance(pos, tuple):
             pos = (pos, pos)
 
-        if self.add_self_loops and pos[0] is pos[1]:
+        if self.add_self_loops:
             if isinstance(edge_index, Tensor):
                 edge_index, _ = remove_self_loops(edge_index)
                 edge_index, _ = add_self_loops(edge_index, num_nodes=min(pos[0].size(0), pos[1].size(0)))
@@ -92,8 +91,7 @@ class PointConvDensity(MessagePassing):
         local_nn: Network embedding the relative positions and neighbor features.
         weight_nn: Network mapping a relative position to the convolution weights.
         density_nn: Network mapping a relative density to a per-edge scale.
-        add_self_loops: Whether to add self-loops when the source and target points are the same tensor. A graph from
-            points to centers never gets any.
+        add_self_loops: Whether to add a self loop to every point before propagating.
         eps: Numerical stability constant.
         **kwargs: Extra arguments for `MessagePassing`.
     """
@@ -129,7 +127,7 @@ class PointConvDensity(MessagePassing):
         if not isinstance(density, tuple):
             density = (density, None)
 
-        if self.add_self_loops and pos[0] is pos[1]:
+        if self.add_self_loops:
             if isinstance(edge_index, Tensor):
                 edge_index, _ = remove_self_loops(edge_index)
                 edge_index, _ = add_self_loops(edge_index, num_nodes=min(pos[0].size(0), pos[1].size(0)))

@@ -108,8 +108,7 @@ class PointNeXtEncoder(nn.Module):
         norm: Normalization function to use for the encoder blocks.
         norm_kwargs: Keyword arguments for the normalization function.
         bias: Whether to use a bias for the encoder blocks.
-        add_self_loops: Whether to add self-loops to the graphs of the residual blocks. The graphs of the set
-            abstractions, from points to centers, never get any.
+        add_self_loops: Whether the neighborhood graphs include self-loops.
         aggr: Aggregation used to pool neighbor features.
     """
 
@@ -687,8 +686,8 @@ class PointNeXtClassification(ClassificationModel):
             The number of radiuses should be equal to the number of blocks + 1.
         num_neighbors: Maximum number of neighbors for each encoder stage.
             The number of num_neighbors should be equal to the number of blocks + 1.
-        add_self_loops: Whether to add self-loops to the graphs of the residual blocks. The graphs of the set
-            abstractions, from points to centers, never get any.
+        add_self_loops: Whether to include the center point as its
+            own neighbor in grouping operations.
         spatial_dim: Spatial dimensionality of point clouds (typically 3).
         act: Activation function.
         act_kwargs: Additional arguments for the activation function.
@@ -911,8 +910,8 @@ class PointNeXtSegmentation(SemanticSegmentationModel):
             The number of radiuses should be equal to the number of blocks + 1.
         num_neighbors: Maximum number of neighbors for each encoder stage.
             The number of num_neighbors should be equal to the number of blocks + 1.
-        add_self_loops: Whether to add self-loops to the graphs of the residual blocks. The graphs of the set
-            abstractions, from points to centers, never get any.
+        add_self_loops: Whether to include the center point as its
+            own neighbor in grouping operations.
         spatial_dim: Spatial dimensionality of point clouds (typically 3).
         act: Activation function.
         act_kwargs: Additional arguments for the activation function.

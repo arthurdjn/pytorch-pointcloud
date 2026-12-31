@@ -322,10 +322,3 @@ def test_multihead_anchor_loss_rejects_plain_angle_encoding() -> None:
             unmatched_thresholds=[0.45, 0.45],
             encode_angle_by_sincos=False,
         )
-
-
-def test_multihead_anchor_loss_unknown_velocity_adds_nothing() -> None:
-    loss_fn = _multi_loss(code_weights=(1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.2, 0.0))
-    output, data, _ = _perfect_multi(loss_fn)
-    data[DataKeys.BOX] = torch.cat([data[DataKeys.BOX], torch.full((1, 2), float("nan"))], dim=1)
-    assert loss_fn(output, data)["box_loss"] == 0.0

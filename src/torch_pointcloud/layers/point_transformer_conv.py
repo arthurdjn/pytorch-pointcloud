@@ -58,16 +58,15 @@ class PointTransformerConv(MessagePassing):
         out_channels (int): Size of each output sample.
         pos_nn (torch.nn.Module, optional): A neural network
             $h_\mathbf{\Theta}$ which maps relative spatial coordinates
-            `pos_i - pos_j` of shape $[-1, 3]$ to shape
+            `pos_j - pos_i` of shape $[-1, 3]$ to shape
             $[-1, \text{out\_channels}]$.
             Will default to a `torch.nn.Linear` transformation if not
             further specified.
         attn_nn (torch.nn.Module, optional): A neural network
             $\gamma_\mathbf{\Theta}$ which maps transformed
             node features of shape $[-1, \text{out\_channels}]$
-            to shape $[-1, \text{out\_channels} // \text{num\_groups}]$.
-        add_self_loops: Whether to add self-loops when the source and target points are the same tensor. A graph from
-            points to centers never gets any.
+            to shape $[-1, \text{out\_channels}]$.
+        add_self_loops: If `False`, do not add self-loops to the input graph.
         bias: Whether the query, key and value projections carry a bias.
 
     Shapes:
@@ -115,7 +114,7 @@ class PointTransformerConv(MessagePassing):
         )
 
         # if no custom attention network provided, create default one
-        # that outputs out_channels // num_groups weights per edge, shared by the groups
+        # that outputs num_groups weights per edge
         self.attn_nn = attn_nn or nn.Sequential(
             nn.BatchNorm1d(out_channels),
             nn.ReLU(inplace=True),
@@ -157,7 +156,7 @@ class PointTransformerConv(MessagePassing):
         if isinstance(pos, Tensor):
             pos = (pos, pos)
 
-        if self.add_self_loops and pos[0] is pos[1]:
+        if self.add_self_loops:
             if isinstance(edge_index, Tensor):
                 edge_index, _ = remove_self_loops(edge_index)
                 edge_index, _ = add_self_loops(edge_index, num_nodes=min(pos[0].size(0), pos[1].size(0)))
