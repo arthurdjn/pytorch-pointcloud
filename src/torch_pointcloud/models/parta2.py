@@ -274,6 +274,9 @@ class PartA2Detection(DetectionModel):
     both are pooled inside every RoI by [`roi_aware_pool3d`][torch_pointcloud.ops.roi.roi_aware_pool3d] and
     aggregated by [`PartA2BoxHead`][torch_pointcloud.models.parta2.PartA2BoxHead].
 
+    !!! note
+        The second stage has no training targets: `forward` returns the inference output in training mode too.
+
     Args:
         in_channels: Raw point feature channels including xyz (e.g. $4$ for $x, y, z, \text{intensity}$).
         num_classes: Number of foreground classes.
