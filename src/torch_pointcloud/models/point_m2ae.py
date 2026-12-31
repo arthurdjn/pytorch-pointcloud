@@ -770,7 +770,7 @@ class PointM2AEPretraining(PretrainingModel):
         encoder_dims: The encoder channel width per stage.
         token_local_channels: Hidden widths of the first-stage token embedder's per-point MLP.
         token_global_channels: Hidden widths of the first-stage token embedder's per-group MLP.
-        local_radius: The local-attention radius per stage (disabled during pre-training).
+        local_radius: The local-attention radius per stage (unused: the visible tokens attend to each other globally).
         decoder_depths: The number of decoder blocks per stage.
         decoder_dims: The decoder channel width per stage.
         decoder_up_blocks: The number of residual blocks in each feature-propagation stage.
@@ -950,13 +950,13 @@ class HierarchicalEncoderMAE(nn.Module):
 
     The coarsest-stage mask is sampled and propagated to finer stages through the neighbor indices,
     so a fine token is visible only if it contributes to a visible coarse token. Visible tokens are
-    packed per sample to the longest visible length and processed with a per-stage local-attention
-    mask.
+    packed per sample to the longest visible length and attend to every visible token of their sample,
+    never to the padding.
 
     Args:
         encoder_depths: The number of transformer blocks per stage.
         encoder_dims: The channel width per stage.
-        local_radius: The local-attention radius per stage.
+        local_radius: The local-attention radius per stage (unused: the visible tokens attend to each other globally).
         num_heads: The number of attention heads.
         mask_ratio: The fraction of coarsest-stage tokens to mask.
         drop_path: The maximum stochastic depth rate.
@@ -1061,9 +1061,9 @@ class HierarchicalEncoderMAE(nn.Module):
         for i in range(len(neighborhoods) - 1, 0, -1):
             b, g, k, _ = neighborhoods[i].shape
             idx = idxs[i].reshape(b * g, -1)
-            idx_masked = ~(bool_masked_pos[-1].reshape(-1).unsqueeze(-1)) * idx
-            idx_masked = idx_masked.reshape(-1).long()
-            masked_pos = torch.ones(b * centers[i - 1].shape[1], device=idx.device).scatter(0, idx_masked, 0).bool()
+            visible = idx[~bool_masked_pos[-1].reshape(-1)].reshape(-1)
+            masked_pos = torch.ones(b * centers[i - 1].shape[1], dtype=torch.bool, device=idx.device)
+            masked_pos[visible] = False
             bool_masked_pos.append(masked_pos.reshape(b, centers[i - 1].shape[1]))
 
         bool_masked_pos.reverse()
@@ -1095,14 +1095,8 @@ class HierarchicalEncoderMAE(nn.Module):
                 masked_center[bz][0 : vis_tokens_len[bz]] = vis_centers
                 mask_vis[bz][0 : vis_tokens_len[bz], 0 : vis_tokens_len[bz]] = 0
 
-            if self.local_radius[i] > 0:
-                mask_radius = local_att_mask(masked_center, self.local_radius[i])
-                mask_vis_att = mask_radius * mask_vis
-            else:
-                mask_vis_att = mask_vis
-
             pos = self.encoder_pos_embeds[i](masked_center)
-            x_vis = self.encoder_blocks[i](x_vis, pos, local_attention_mask(mask_vis_att))
+            x_vis = self.encoder_blocks[i](x_vis, pos, local_attention_mask(mask_vis))
             x_vis_list.append(x_vis)
             mask_vis_list.append(~(mask_vis[:, :, 0].bool()))
 
