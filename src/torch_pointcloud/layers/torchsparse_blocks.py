@@ -20,13 +20,16 @@ spnn, _ = optional_import("torchsparse.nn", url=_TORCHSPARSE_GITHUB_URL)
 class TorchSparseConvConfig(SimpleNamespace):
     """Settings of a `torchsparse` convolution, for its `config` argument.
 
-    They are the defaults of `torchsparse`, except for two:
+    The other settings are the defaults of `torchsparse`, and every one is an attribute that can be changed. A convolution
+    with a config ignores `set_conv_mode` and `set_global_conv_config`. Unlike the config class of `torchsparse`, an
+    instance can be copied and pickled, and so can the model that holds it.
 
-    - `kmap_mode="hashmap"`: the default, `"hashmap_on_the_fly"`, loses the voxels of most scans in a large batch.
-    - `downsample_mode="minkowski"`: a strided convolution keeps the same voxels for every kernel size.
-
-    Every setting is an attribute and can be changed. Unlike the config class of `torchsparse`, an instance can be copied
-    and pickled, and so can the model that holds it.
+    Args:
+        kmap_mode: How the neighbors are found. `"hashmap"` finds all of them, in a window centered on the voxel.
+            `"hashmap_on_the_fly"`, the default of `torchsparse`, starts the window of a strided convolution at the voxel,
+            and loses the negative coordinates, the far border of the grid and most scans of a large batch.
+        downsample_mode: Which voxels a strided convolution returns. `"minkowski"` returns one per occupied cell of the
+            coarser grid. `"spconv"`, the default of `torchsparse`, only does so when the kernel size equals the stride.
 
     Example:
         ```python
@@ -42,10 +45,10 @@ class TorchSparseConvConfig(SimpleNamespace):
         ```
     """
 
-    def __init__(self) -> None:
+    def __init__(self, kmap_mode: str = "hashmap", downsample_mode: str = "minkowski") -> None:
         super().__init__(**spnn.functional.conv_config.get_default_conv_config())
-        self.kmap_mode = "hashmap"
-        self.downsample_mode = "minkowski"
+        self.kmap_mode = kmap_mode
+        self.downsample_mode = downsample_mode
 
     def __getitem__(self, key: str) -> Any:
         return getattr(self, key)

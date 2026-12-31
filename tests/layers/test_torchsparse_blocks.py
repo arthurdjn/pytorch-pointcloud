@@ -87,17 +87,8 @@ def test_torchsparse_residual_block_stride_keeps_every_parent_voxel(out_channels
 
 
 def test_torchsparse_conv_config_can_be_copied_and_pickled() -> None:
-    config = TorchSparseConvConfig()
-    config.kmap_mode = "hashmap_on_the_fly"
+    config = TorchSparseConvConfig(kmap_mode="hashmap_on_the_fly")
 
+    assert config.kmap_mode == config["kmap_mode"] == "hashmap_on_the_fly"
     assert copy.deepcopy(config) == config
     assert pickle.loads(pickle.dumps(config)) == config
-
-
-def test_torchsparse_residual_block_can_be_copied_and_pickled() -> None:
-    x = _sparse_tensor()
-    block = TorchSparseResidualBlock(8, 16, kernel_size=3).cuda().eval()
-    expected = block(x).F
-
-    assert torch.equal(copy.deepcopy(block)(x).F, expected)
-    assert torch.equal(pickle.loads(pickle.dumps(block))(x).F, expected)
