@@ -394,7 +394,8 @@ class Point2VecPretraining(PretrainingModel):
     the masked groups before a linear regressor predicts their teacher representation. The teacher, an exponential
     moving average of the student blocks kept in `teacher` and moved by `update_teacher` after each optimizer step,
     encodes every token without gradient; its target is the layer-normalized mean of its layer-normalized hidden states
-    at `target_layers`. `forward` returns the predictions and targets of the masked tokens.
+    at `target_layers`. `forward` returns the predictions and targets of the masked tokens. The objective is their
+    smooth L1 loss, `torch.nn.SmoothL1Loss(beta=2)`.
 
     Args:
         in_channels: Number of input channels (unused beyond coordinates; kept for the registry contract).

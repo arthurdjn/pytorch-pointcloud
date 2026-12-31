@@ -386,7 +386,9 @@ class PCPMAEPretraining(PretrainingModel):
     tokens predicts the sinusoidal embedding of their centers (`PositionEmbeddingSine`), which, refined by the
     positional MLP and without gradient, positions the mask tokens of a Point-MAE decoder reconstructing the centered
     coordinates of the masked groups. `forward` returns the predicted and target coordinates of the masked groups,
-    each packed with the group index of its points, followed by the predicted and target center embeddings.
+    each packed with the group index of its points, followed by the predicted and target center embeddings. The
+    objective is the `ChamferDistance(norm="l2")` from `torch_pointcloud.losses` of the first four tensors plus $0.1$
+    times the mean squared error of the last two.
 
     Args:
         in_channels: Number of input channels (unused beyond coordinates; kept for the registry contract).

@@ -795,9 +795,9 @@ class PointGPTPretraining(PretrainingModel):
     fed to a causally-masked GPT extractor with an additional column mask that randomly hides patches
     beyond the first `keep_attend` tokens (the dual-masking strategy). The generator then predicts the
     next patch from the extractor features and a relative positional embedding. `forward` returns the
-    predicted and target patch coordinates, each packed with the patch index of its points, for a
-    set-to-set reconstruction objective such as
-    `chamfer_distance` from `torch_pointcloud.losses`.
+    predicted and target patch coordinates, each packed with the patch index of its points. The objective is the
+    sum of `ChamferDistance(norm="l1")` and `ChamferDistance(norm="l2")` from `torch_pointcloud.losses`, which take
+    the four tensors.
 
     Args:
         in_channels: The number of input channels ($0$, coordinates only).
@@ -832,8 +832,6 @@ class PointGPTPretraining(PretrainingModel):
         print(pred.shape, target.shape)
         ```
     """
-
-    keep_attend: int = 10
 
     def __init__(
         self,

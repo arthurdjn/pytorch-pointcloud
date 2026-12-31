@@ -752,7 +752,8 @@ class PointM2AEPretraining(PretrainingModel):
 
     The model masks tokens at the coarsest stage, back-propagates the mask through the multi-scale
     grouping, encodes the visible tokens with the hierarchical encoder and reconstructs the masked
-    local neighborhoods with a hierarchical decoder and a reconstruction head.
+    local neighborhoods with a hierarchical decoder and a reconstruction head. The objective is the
+    `ChamferDistance(norm="l2")` from `torch_pointcloud.losses`, which takes the four tensors `forward` returns.
 
     Args:
         in_channels: The number of input channels (unused; coordinates drive the grouping).

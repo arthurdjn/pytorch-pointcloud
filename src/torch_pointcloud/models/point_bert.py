@@ -390,10 +390,10 @@ class PointBERTPretraining(PretrainingModel):
     drawn uniformly from `mask_ratio`, centered on a random patch) with a learned mask token while
     keeping their positional embeddings. It then runs the transformer and exposes a
     token-classification head (`lm_head`, predicting dVAE codebook ids) and a contrastive class
-    head (`cls_head`). In eval mode no tokens are masked. The codebook ids to predict are the `argmax`
-    of `PointBERTDiscreteVAE.group_logits` on the returned `neighborhood` and `center`. The MoCo /
-    cutmix machinery of the full pretraining objective is omitted; this module is the reusable encoder
-    that downstream finetuning loads.
+    head (`cls_head`). In eval mode no tokens are masked. The objective is the cross entropy of the
+    masked `logits` against codebook ids: the `argmax` of `PointBERTDiscreteVAE.group_logits` on the
+    returned `neighborhood` and `center`. The MoCo / cutmix machinery of the full pretraining objective
+    is omitted; this module is the reusable encoder that downstream finetuning loads.
 
     Args:
         in_channels: The number of per-point feature channels concatenated to the coordinates ($0$ for coordinates only).

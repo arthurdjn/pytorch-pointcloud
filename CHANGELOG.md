@@ -25,7 +25,10 @@ All notable changes to this project are documented in this file. The format is b
 - Added ForAINet with the `forainet.for-instance.prs-eth` and `segment-any-tree.for-instance.nibio` checkpoints, the `FORinstance` dataset and their benchmark.
 - Added `CylinderInstanceSegmentationInferer`, `ops.cluster.region_grow`, `ops.cluster.mean_shift` and `ops.mask`.
 - Added the instance precision, recall, F1 and coverage metrics.
-- Fixed the token labels of Point-BERT pretraining: `PointBERTPretraining` also returns its patches (`neighborhood` and `center`), and the new `PointBERTDiscreteVAE.group_logits` labels those patches.
+- Fixed Point-BERT pretraining on the labels of other patches: `PointBERTPretraining` also returns its patches (`neighborhood` and `center`), and the new `PointBERTDiscreteVAE.group_logits` labels them.
+- Fixed Point-M2AE pretraining attending to the padding, and the Point-MAE and Point-M2AE part segmentation on clouds of different sizes: `forward_decoder` returns packed features, and takes the `category` that `forward_head` took in Point-M2AE.
+- Fixed `chamfer_distance` and `hungarian_match` on half-precision inputs, and the NaN gradient of `chamfer_distance(norm="l1")` where a prediction equals its target.
+- Fixed `create_norm("layer_norm")` normalizing over the whole packed batch instead of every point alone (pass `mode="graph"` for the former statistics), and a boolean `mask` blocking nothing in `Attention`.
 - Added SGIFormer (`SGIFormerInstanceSegmentation`) with the authors' ScanNet and ScanNet200 checkpoints `sgiformer-small.scannet.lei-yao`, `sgiformer-large.scannet.lei-yao` and `sgiformer-small.scannet200.lei-yao`, loaded from their Hugging Face repository, and its ScanNet / ScanNet200 benchmark script.
 - Added SoftGroup (`SoftGroupInstanceSegmentation`) with the authors' ScanNet checkpoint `softgroup.scannet.thang-vu` and its ScanNet benchmark script.
 - Added `ops.mask.matrix_nms` and the `Rotate` transform, and a stemless `SPFormerUNetEncoder(stem_kernel_size=None)`.

@@ -681,8 +681,8 @@ class PointMAEPretraining(PretrainingModel):
     Masks a fraction of the group tokens, encodes the visible tokens, then reconstructs the
     masked groups' centered coordinates from learnable mask tokens with a transformer decoder
     and a per-token coordinate head. `forward` returns the predicted and target coordinates of the
-    masked groups, each packed with the group index of its points, for a set-to-set reconstruction
-    objective such as `chamfer_distance` from `torch_pointcloud.losses`.
+    masked groups, each packed with the group index of its points. The objective is their
+    `ChamferDistance(norm="l2")` from `torch_pointcloud.losses`, which takes the four tensors.
 
     Args:
         in_channels: Number of input channels (unused beyond coordinates; kept for the registry contract).
@@ -706,7 +706,8 @@ class PointMAEPretraining(PretrainingModel):
 
     Shape:
         - Input: $(N, 3)$ and $(N,)$.
-        - Output: predicted and target groups, each of shape $(B \cdot M_\text{mask}, M, 3)$.
+        - Output: predicted and target points $(B \cdot G_\text{mask} \cdot M, 3)$, then the
+          $(B \cdot G_\text{mask} \cdot M,)$ group index of each.
     """
 
     def __init__(
