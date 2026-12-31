@@ -17,7 +17,7 @@ from torch_pointcloud.datasets.modelnet import MODELNET40_CLASSES
 from torch_pointcloud.datasets.scannet import SCANNET20_CLASSES, SCANNET200_CLASSES, SCANNET_UNK_CLS
 from torch_pointcloud.layers import PoolLike, create_pool
 from torch_pointcloud.layers.octree_attention import OctreeAttention, OctreeT
-from torch_pointcloud.layers.octree_blocks import OctreeConvBlock, OctreeDeconvBlock, _disable_triton
+from torch_pointcloud.layers.octree_blocks import OctreeConvBlock, OctreeDeconvBlock
 from torch_pointcloud.ops.octree import octree_interpolate, octree_upsample
 from torch_pointcloud.utils.conversion import ensure_list, ensure_list_size
 from torch_pointcloud.utils.data import DataKeys
@@ -70,7 +70,6 @@ class CPE(nn.Module):
                 use_bias=bias,
             )
         else:
-            _disable_triton()
             self.conv = ocnn.nn.OctreeGroupConv(
                 in_channels,
                 in_channels,
@@ -80,6 +79,9 @@ class CPE(nn.Module):
                 stride=1,
                 group=8,
             )
+            # `OctreeGroupConv` takes no `method`, and the default one of a CUDA machine cannot run on the CPU.
+            for conv in self.conv.convs:
+                conv.method = "block_gemm"
 
         self.norm = nn.BatchNorm1d(in_channels)
 

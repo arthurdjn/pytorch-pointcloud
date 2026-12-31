@@ -26,7 +26,7 @@ from torch_pointcloud.utils.types import Boxes3D, Detection3D
 
 pytest.importorskip("lightning.pytorch")
 
-import lightning.pytorch as L  # noqa: E402
+import lightning.pytorch as L
 
 
 class DummyClassificationModel(ClassificationModel):
