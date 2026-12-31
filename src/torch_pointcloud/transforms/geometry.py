@@ -386,7 +386,8 @@ def quantize(pos: Tensor, size: float, rounding: QuantizeRounding = "floor") -> 
     if rounding not in get_args(QuantizeRounding):
         raise ValueError(f"Invalid rounding: {rounding!r}. Expected one of {get_args(QuantizeRounding)}.")
 
-    scaled = pos / size
+    # A tensor on the device divides the same way on CPU and CUDA, a Python number does not.
+    scaled = pos / torch.as_tensor(size, dtype=torch.float64, device=pos.device)
     pos_grid = torch.round(scaled).long() if rounding == "nearest" else torch.floor(scaled).long()
     if pos_grid.shape[0] == 0:
         return pos_grid

@@ -78,7 +78,8 @@ class VoxelGridPool(nn.Module):
         return_inverse: bool = False,
     ) -> Tuple[Tensor, ...]:
         if self.origin == "grid":
-            cell = torch.floor(pos / self.grid_size)
+            # A tensor on the device divides the same way on CPU and CUDA, a Python number does not.
+            cell = torch.floor(pos / pos.new_tensor(self.grid_size))
             cluster = voxel_grid(cell - cell.min(dim=0).values, size=1.0, batch=batch, start=0.0)
         else:
             start = scatter(pos, batch, dim=0, reduce="min")

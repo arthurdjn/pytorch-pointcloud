@@ -54,6 +54,24 @@ def test_tr3d_neck_outputs_one_level_per_stage_but_the_coarsest(
 
 
 @SPCONV
+@CUDA
+def test_tr3d_voxels_are_the_same_on_cuda(spconv_to_device: Callable[[torch.nn.Module, str], None]) -> None:
+    model = create_model("tr3d.s3dis-area5.mmdet3d", task="detection").eval()
+    assert isinstance(model, TR3DDetection)
+    # Every coordinate lies on the boundary of a voxel of the first stage, where the rounding decides the voxel.
+    pos = torch.randint(0, 50, (500, 3)) * model.voxel_size * model.encoder.strides[0]
+    x, batch = torch.rand(500, 3), torch.zeros(500, dtype=torch.long)
+    voxels = []
+    for device in ("cpu", "cuda"):
+        spconv_to_device(model, device)
+        with torch.no_grad():
+            stages, origin = model.forward_features(x.to(device), pos.to(device), batch.to(device))
+        indices = stages[0].indices[:, 1:] * model.encoder.strides[0] + origin
+        voxels.append(indices.unique(dim=0).cpu())
+    assert torch.equal(voxels[0], voxels[1])
+
+
+@SPCONV
 def test_tr3d_registered_variants() -> None:
     expected = {"tr3d.scannet.mmdet3d": (18, 6), "tr3d.sunrgbd.mmdet3d": (10, 8), "tr3d.s3dis-area5.mmdet3d": (5, 6)}
     for name, (num_classes, num_box_outputs) in expected.items():

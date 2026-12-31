@@ -309,9 +309,9 @@ def sparse_voxelize(
 ) -> Tuple[Tensor, ...]:
     r"""Pool packed point features into sparse voxels of a regular grid.
 
-    With `origin="min"` the grid starts at the minimum of the points and the voxel coordinates count from it. With
-    `origin="grid"` the voxels are the cells $\lfloor p / \text{voxel\_size} \rfloor$ of the grid through the origin of
-    `pos`, and those cells, negative ones included, are the voxel coordinates.
+    With `origin="min"` the grid of each cloud starts at the minimum of its points and the voxel coordinates count from
+    it. With `origin="grid"` the voxels are the cells $\lfloor p / \text{voxel\_size} \rfloor$ of the grid through the
+    origin of `pos`, and those cells, negative ones included, are the voxel coordinates.
 
     Args:
         x: Packed point features $(N, C)$.
@@ -327,18 +327,20 @@ def sparse_voxelize(
         The voxel features $(V, C)$, their integer coordinates $(V, 3)$ and batch index $(V,)$, plus the
         per-point voxel index $(N,)$ when `return_inverse` is `True`.
     """
-    # Ensure the position is float
-    pos = pos.float()
+    # Half-precision coordinates would round points into the neighbouring voxel.
+    pos = pos.to(torch.promote_types(pos.dtype, torch.float32))
+    # CUDA divides by a Python number as a product with its inverse, which moves points on a cell boundary to another
+    # voxel than on CPU: a tensor on the device divides the same way on both.
+    step = pos.new_tensor(voxel_size)
     if origin == "grid":
-        cells = torch.cat([batch.view(-1, 1), torch.floor(pos / voxel_size).long()], dim=1)
+        cells = torch.cat([batch.view(-1, 1), torch.floor(pos / step).long()], dim=1)
         voxels, cluster = torch.unique(cells, dim=0, return_inverse=True)
         pos_voxel, batch_voxel = voxels[:, 1:].int(), voxels[:, 0]
     else:
-        start = pos.min(0)[0]
+        start = scatter(pos, batch, dim=0, reduce="min")
         # The points are grouped by the integer cells the voxel coordinates are read from, so that no two voxels
-        # share their coordinates. A tensor on the device divides the same way on CPU and CUDA.
-        step = torch.as_tensor(voxel_size, dtype=pos.dtype, device=pos.device)
-        cells = torch.div(pos - start, step, rounding_mode="trunc")
+        # share their coordinates.
+        cells = torch.div(pos - start[batch], step, rounding_mode="trunc")
         cluster = voxel_grid(cells, batch=batch, size=1.0, start=0.0)
         cluster, perm = consecutive_cluster(cluster)
         pos_voxel = cells[perm].int()
@@ -562,10 +564,12 @@ def voxel_grid_fnv(
         `inverse` of shape $(N,)$; with `return_counts=True` adds `count` of shape $(V,)$; both
         flags enabled returns `(hashed, inverse, count)`.
     """
+    # A tensor on the device divides the same way on CPU and CUDA, a Python number does not.
+    step = torch.as_tensor(size, dtype=torch.float64, device=pos.device)
     if start is not None:
-        pos_grid = torch.floor((pos - start) / size).int()
+        pos_grid = torch.floor((pos - start) / step).int()
     else:
-        pos_grid = torch.floor(pos / size).int()
+        pos_grid = torch.floor(pos / step).int()
     pos_grid -= pos_grid.min(0).values
 
     # FNV-1a 64-bit hash (numpy uint64 for correct overflow semantics)
