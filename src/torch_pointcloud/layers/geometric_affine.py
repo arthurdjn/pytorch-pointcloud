@@ -93,7 +93,7 @@ class GeometricAffineConv(MessagePassing):
         if self.add_self_loops and pos_src is pos_dst:
             if isinstance(edge_index, Tensor):
                 edge_index, _ = remove_self_loops(edge_index)
-                edge_index, _ = add_self_loops(edge_index, num_nodes=min(pos_src.size(0), pos_dst.size(0)))
+                edge_index, _ = add_self_loops(edge_index, num_nodes=pos_src.size(0))
             elif isinstance(edge_index, SparseTensor):
                 edge_index = torch_sparse.set_diag(edge_index)
 

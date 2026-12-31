@@ -160,7 +160,7 @@ class PointTransformerConv(MessagePassing):
         if self.add_self_loops and pos[0] is pos[1]:
             if isinstance(edge_index, Tensor):
                 edge_index, _ = remove_self_loops(edge_index)
-                edge_index, _ = add_self_loops(edge_index, num_nodes=min(pos[0].size(0), pos[1].size(0)))
+                edge_index, _ = add_self_loops(edge_index, num_nodes=pos[0].size(0))
             elif isinstance(edge_index, SparseTensor):
                 edge_index = torch_sparse.set_diag(edge_index)
 

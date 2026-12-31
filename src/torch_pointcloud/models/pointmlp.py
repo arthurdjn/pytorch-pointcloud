@@ -3,6 +3,7 @@
 {{ paper("2202.07123") }}
 """
 
+import warnings
 from typing import (
     Any,
     Callable,
@@ -148,11 +149,19 @@ class PointMLPEncoderBlock(nn.Module):
         norm: Union[str, Callable, None] = "batch_norm",
         norm_kwargs: Optional[Dict[str, Any]] = None,
         bias: bool = False,
-        add_self_loops: bool = False,
+        add_self_loops: Optional[bool] = None,
         use_pos: bool = True,
         downsample: Optional[nn.Module] = None,
     ):
         super().__init__()
+        if add_self_loops is not None:
+            warnings.warn(
+                "The `add_self_loops` argument of PointMLP has no effect, is deprecated and will be removed in a "
+                "future release.",
+                FutureWarning,
+                stacklevel=2,
+            )
+
         kwargs: Dict[str, Any] = dict(
             act=act,
             act_kwargs=act_kwargs,
@@ -181,7 +190,6 @@ class PointMLPEncoderBlock(nn.Module):
             use_pos=use_pos,
             normalize=normalize,
             std_mode=std_mode,
-            add_self_loops=add_self_loops,
             aggr="max",
         )
 
@@ -287,7 +295,7 @@ class PointMLPEncoder(nn.Module):
         norm: Union[str, Callable, None] = "batch_norm",
         norm_kwargs: Optional[Dict[str, Any]] = None,
         bias: bool = True,
-        add_self_loops: bool = False,
+        add_self_loops: Optional[bool] = None,
         use_pos: bool = True,
         fps_random_start: Optional[bool] = None,
         aggr: str = "max",
@@ -489,7 +497,7 @@ class PointMLPClassification(ClassificationModel):
         norm: Union[str, Callable, None] = "batch_norm",
         norm_kwargs: Optional[Dict[str, Any]] = None,
         bias: bool = True,
-        add_self_loops: bool = False,
+        add_self_loops: Optional[bool] = None,
         use_pos: bool = True,
         dropout: float = 0.0,
         head_channels: Optional[Sequence[int]] = None,
@@ -659,7 +667,7 @@ class PointMLPSegmentation(SemanticSegmentationModel):
         norm: Union[str, Callable, None] = "batch_norm",
         norm_kwargs: Optional[Dict[str, Any]] = None,
         bias: bool = True,
-        add_self_loops: bool = False,
+        add_self_loops: Optional[bool] = None,
         use_pos: bool = True,
         dropout: float = 0.0,
     ):
@@ -822,7 +830,6 @@ def _pointmlp_base_hparams(**kwargs: Any) -> Dict[str, Any]:
         bias=False,
         use_pos=False,
         dropout=0.0,
-        add_self_loops=False,
     )
     hparams.update(kwargs)
     return hparams
@@ -846,7 +853,6 @@ def _pointmlp_elite_hparams(**kwargs: Any) -> Dict[str, Any]:
         bias=False,
         use_pos=False,
         dropout=0.0,
-        add_self_loops=False,
     )
     hparams.update(kwargs)
     return hparams

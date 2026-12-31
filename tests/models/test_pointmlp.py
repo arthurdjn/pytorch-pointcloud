@@ -228,3 +228,15 @@ def test_pointmlp_classification_num_classes_zero_returns_features(data: Dict[st
 
 def test_pointmlp_segmentation_interpolates_every_level_from_three_neighbors(model_seg: PointMLPSegmentation) -> None:
     assert [block.k for block in model_seg.decoder.blocks] == [3] * len(model_seg.decoder.blocks)
+
+
+def test_pointmlp_deprecates_add_self_loops() -> None:
+    with pytest.warns(FutureWarning, match="`add_self_loops` argument of PointMLP has no effect"):
+        PointMLPClassification(
+            in_channels=3,
+            num_classes=10,
+            encoder_channels=[8, 16],
+            num_neighbors=8,
+            ratios=0.5,
+            add_self_loops=True,
+        )
