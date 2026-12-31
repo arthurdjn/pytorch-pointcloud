@@ -169,3 +169,11 @@ def test_serialize_empty_cloud() -> None:
     batch = torch.zeros(0, dtype=torch.long)
     code, order, inverse = serialize(grid, batch, orders=["hilbert", "hilbert-trans"])
     assert code.shape == order.shape == inverse.shape == (2, 0)
+
+
+def test_serialize_keeps_the_scenes_of_an_int32_batch_apart() -> None:
+    grid = torch.randint(0, 2000, (64, 3), generator=torch.Generator().manual_seed(0))
+    batch = torch.arange(8).repeat_interleave(8)
+    code, order, _ = serialize(grid, batch.int(), orders=["hilbert"])
+    assert torch.equal(code, serialize(grid, batch, orders=["hilbert"])[0])
+    assert torch.equal(batch[order[0]], batch)

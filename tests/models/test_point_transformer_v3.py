@@ -301,6 +301,18 @@ def test_pt_v3_segmentation_condition_is_keyword_only(
         model_seg_pdnorm(data["x"], data["pos_grid"], data["batch"], None, "ScanNet")
 
 
+@pytest.mark.parametrize(
+    "option",
+    [
+        pytest.param({"pooling": "gird"}, id="pooling"),
+        pytest.param({"stem_type": "Linear"}, id="stem_type"),
+    ],
+)
+def test_pt_v3_encoder_rejects_an_unknown_option(option: Dict[str, str]) -> None:
+    with pytest.raises(ValueError, match=next(iter(option))):
+        PointTransformerV3Encoder(use_flash_attn=False, **option)  # type: ignore[arg-type]
+
+
 def test_serialize_is_deprecated() -> None:
     grid = torch.tensor([[0, 0, 0], [1, 2, 3]], dtype=torch.long)
     batch = torch.zeros(2, dtype=torch.long)
