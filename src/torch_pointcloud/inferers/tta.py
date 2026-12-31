@@ -183,13 +183,6 @@ class TTASegmentationInferer(Inferer[Tensor]):
         for aug in tqdm(passes, desc="TTA", leave=False, disable=not self.progress):
             data_aug = dict(data) if aug is None else aug(dict(data))
             pass_output = self.base(data_aug, predictor)
-            num_points, num_view_points = data[self.pos_key].size(0), data_aug[self.pos_key].size(0)
-            if num_view_points != num_points and pass_output.size(0) == num_view_points:
-                raise ValueError(
-                    f"A view of `transforms` changed the number of points ({num_points} -> {num_view_points}), so its "
-                    "per-point output does not line up with the input. Resample in the `transform` of the base inferer."
-                )
-
             if self.softmax:
                 pass_output = torch.softmax(pass_output, dim=-1)
 
