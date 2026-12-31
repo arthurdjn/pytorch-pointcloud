@@ -202,16 +202,28 @@ def test_nuscenes_dataset_transform(datasets_dir_factory: Callable[..., Path]) -
     assert transform.call_count == len(dataset)
 
 
-def test_nuscenes_dataset_cache_meta_mismatch_raises(datasets_dir_factory: Callable[..., Path]) -> None:
-    """A processed cache written with different classes raises instead of serving mislabeled boxes."""
+def test_nuscenes_dataset_class_subset_reads_the_full_cache(datasets_dir_factory: Callable[..., Path]) -> None:
+    """A subset selects the boxes of its classes from the cache of every class, labeled in the order of `classes`."""
     datasets_dir = datasets_dir_factory("NuScenesMini/**/*")
-    _ = NuScenesMini(root=datasets_dir, classes=("pedestrian", "car"), show_progress=False)
+    whole = NuScenesMini(root=datasets_dir, show_progress=False)
+    subset = NuScenesMini(root=datasets_dir, classes=("pedestrian", "car"), show_progress=False)
 
-    with pytest.raises(RuntimeError, match="force_process=True"):
-        _ = NuScenesMini(root=datasets_dir, show_progress=False)
-
-    dataset = NuScenesMini(root=datasets_dir, show_progress=False, force_process=True)
-    assert dataset.classes == NUSCENES_DETECTION_CLASSES
+    num_boxes = 0
+    for index in range(len(whole)):
+        sample, selected = whole[index], subset[index]
+        names = [whole.classes[label] for label in sample[DataKeys.LABEL].tolist()]
+        rows = [row for row, name in enumerate(names) if name in subset.classes]
+        assert [subset.classes[label] for label in selected[DataKeys.LABEL].tolist()] == [names[row] for row in rows]
+        for key in (
+            DataKeys.BOX,
+            DataKeys.VELOCITY,
+            DataKeys.NUM_POINTS,
+            DataKeys.NUM_RADAR_POINTS,
+            DataKeys.ATTRIBUTE,
+        ):
+            assert torch.equal(selected[key], sample[key][rows])
+        num_boxes += len(rows)
+    assert num_boxes > 0
 
 
 def test_nuscenes_dataset_stale_format_version_raises(datasets_dir_factory: Callable[..., Path]) -> None:
@@ -252,16 +264,6 @@ def test_nuscenes_dataset_max_sweeps_below_one_raises(datasets_dir_factory: Call
 
     with pytest.raises(ValueError, match="max_sweeps"):
         _ = NuScenesMini(root=datasets_dir, max_sweeps=0, show_progress=False)
-
-
-def test_nuscenes_dataset_legacy_cache_without_meta_loads(datasets_dir_factory: Callable[..., Path]) -> None:
-    """A processed cache from before cache metadata existed is accepted as-is."""
-    datasets_dir = datasets_dir_factory("NuScenesMini/**/*")
-    dataset = NuScenesMini(root=datasets_dir, show_progress=False)
-    Path(dataset.processed_dir, "meta.json").unlink()
-
-    reloaded = NuScenesMini(root=datasets_dir, show_progress=False)
-    assert len(reloaded) == len(dataset)
 
 
 def test_nuscenes_dataset_interrupted_process_not_marked_complete(datasets_dir_factory: Callable[..., Path]) -> None:
@@ -506,16 +508,14 @@ def test_nuscenes_mini_stale_format_version_raises(datasets_dir_factory: Callabl
     assert json.loads(meta_path.read_text()) == rebuilt.cache_meta
 
 
-def test_nuscenes_mini_cache_without_meta_is_served(datasets_dir_factory: Callable[..., Path]) -> None:
-    """A cache from before the stamp existed is served as is and left unstamped."""
+def test_nuscenes_mini_cache_without_meta_raises(datasets_dir_factory: Callable[..., Path]) -> None:
+    """A cache without a stamp predates the current format and is refused."""
     datasets_dir = datasets_dir_factory("NuScenesMini/**/*")
     dataset = NuScenesMini(root=datasets_dir, show_progress=False, force_process=True)
-    meta_path = Path(dataset.processed_dir, "meta.json")
-    meta_path.unlink()
+    Path(dataset.processed_dir, "meta.json").unlink()
 
-    legacy = NuScenesMini(root=datasets_dir, show_progress=False, force_process=False)
-    assert len(legacy) == len(dataset)
-    assert not meta_path.exists()
+    with pytest.raises(RuntimeError, match="force_process=True"):
+        NuScenesMini(root=datasets_dir, show_progress=False, force_process=False)
 
 
 def test_nuscenes_mini_stamp_without_format_version_is_version_one(datasets_dir_factory: Callable[..., Path]) -> None:

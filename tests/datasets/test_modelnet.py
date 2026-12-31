@@ -22,6 +22,7 @@ from torch_pointcloud.datasets.modelnet import (
     load_modelnet_data,
     load_modelnet_normal_resampled_data,
 )
+from torch_pointcloud.datasets.utils import extract_zip
 from torch_pointcloud.utils.data import DataKeys
 
 ModelNet10NormalResampled = functools.partial(ModelNetNormalResampled, variant="10")
@@ -430,29 +431,40 @@ def test_modelnet_normal_resampled_processed_cache_roundtrip(datasets_dir_factor
 
 
 @pytest.mark.parametrize(
-    "dataset_cls,classes_a,classes_b",
+    "dataset_cls,classes",
     [
-        (ModelNet10, "chair", "table"),
-        (ModelNet40, "airplane", "car"),
-        (ModelNet10NormalResampled, "chair", "table"),
-        (ModelNet40NormalResampled, "airplane", "car"),
+        pytest.param(ModelNet10, ["table", "chair"], id="modelnet10"),
+        pytest.param(ModelNet40, ["car", "airplane"], id="modelnet40"),
+        pytest.param(ModelNet10NormalResampled, ["table", "chair"], id="modelnet10-normal-resampled"),
+        pytest.param(ModelNet40NormalResampled, ["car", "airplane"], id="modelnet40-normal-resampled"),
     ],
 )
-def test_modelnet_dataset_cache_meta_mismatch_raises(
+def test_modelnet_dataset_class_subset_reads_the_full_cache(
     datasets_dir_factory: Callable[..., Path],
     dataset_cls: Type[ModelNetDataset],
-    classes_a: str,
-    classes_b: str,
+    classes: list[str],
 ) -> None:
-    """A processed cache written with different classes raises instead of silently loading the wrong data."""
+    """A subset selects its shapes from the cache of every class, labeled in alphabetical order."""
     datasets_dir = datasets_dir_factory(f"{dataset_cls.__name__}/raw/**/*")
-    _ = dataset_cls(root=datasets_dir, classes=classes_a, show_progress=False)
+    whole = dataset_cls(root=datasets_dir, show_progress=False)
+    subset = dataset_cls(root=datasets_dir, classes=classes, show_progress=False)
+    assert subset.classes == tuple(sorted(classes))
+
+    expected = [sample for sample in whole.data if whole.classes[int(sample[DataKeys.LABEL])] in classes]
+    assert len(subset) == len(expected) > 0
+    for sample, selected in zip(expected, subset.data):
+        assert subset.classes[int(selected[DataKeys.LABEL])] == whole.classes[int(sample[DataKeys.LABEL])]
+        assert torch.equal(selected[DataKeys.POS], sample[DataKeys.POS])
+
+
+def test_modelnet10_cache_of_a_class_subset_raises(datasets_dir_factory: Callable[..., Path]) -> None:
+    """A cache stamped with a class subset lacks the other classes and is refused."""
+    datasets_dir = datasets_dir_factory("ModelNet10/raw/**/*")
+    dataset = ModelNet10(root=datasets_dir, show_progress=False)
+    Path(dataset.cache_meta_paths[0]).write_text(json.dumps({"format_version": 1, "classes": ["chair"]}))
 
     with pytest.raises(RuntimeError, match="force_process=True"):
-        _ = dataset_cls(root=datasets_dir, classes=classes_b, show_progress=False)
-
-    dataset = dataset_cls(root=datasets_dir, classes=classes_b, show_progress=False, force_process=True)
-    assert dataset.classes == (classes_b,)
+        _ = ModelNet10(root=datasets_dir, show_progress=False)
 
 
 @pytest.mark.parametrize(
@@ -613,7 +625,7 @@ def test_modelnet_dataset_legacy_cache_without_meta_loads(
     datasets_dir = datasets_dir_factory(f"{dataset_cls.__name__}/processed/**/*")
     dataset = dataset_cls(root=datasets_dir, classes=category, show_progress=False)
     assert not list(Path(dataset.processed_dir).glob("*.meta.json"))
-    assert len(dataset) > 0
+    assert {int(sample[DataKeys.LABEL]) for sample in dataset.data} == {0}
 
 
 @pytest.mark.parametrize("dataset_cls", [ModelNet10, ModelNet40, ModelNet10NormalResampled, ModelNet40NormalResampled])
@@ -1085,3 +1097,22 @@ def test_modelnet40_hdf5_class_subset(datasets_dir_factory: Callable[..., Path])
     assert torch.equal(dataset[0]["pos"], whole[0]["pos"])
     with pytest.raises(ValueError, match="Invalid class: 'unicorn'"):
         ModelNet40Hdf5(root=datasets_dir, train=False, classes=["unicorn"], show_progress=False)
+
+
+def test_modelnet_download_when_another_process_removed_the_archive(
+    datasets_dir_factory: Callable[..., Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    datasets_dir = datasets_dir_factory("ModelNet10/processed/**/*")
+    dataset = ModelNet10(root=datasets_dir, show_progress=False)
+    archive = _zip_bytes("ModelNet10/dummy.off")
+    monkeypatch.setattr(dataset, "md5", hashlib.md5(archive).hexdigest())
+
+    def extract_then_remove(path: Path, *args: Any, **kwargs: Any) -> None:
+        extract_zip(path, *args, **kwargs)
+        path.unlink()
+
+    monkeypatch.setattr("torch_pointcloud.datasets.modelnet.extract_zip", extract_then_remove)
+    with _serve_download(archive):
+        dataset.download()
+
+    assert Path(dataset.raw_dir, "dummy.off").exists()

@@ -142,6 +142,27 @@ def is_archive_metadata(file_path: PathLike, raw_dir: PathLike) -> bool:
     return "__MACOSX" in relative_path.parts or relative_path.name.startswith("._")
 
 
+def select_modelnet_classes(
+    data: List[Dict[str, Tensor]], original_classes: Sequence[str], classes: Sequence[str]
+) -> List[Dict[str, Tensor]]:
+    """Keep the samples of some classes and relabel them.
+
+    Args:
+        data: Samples whose `label` indexes `original_classes`.
+        original_classes: Class names the samples are labeled with.
+        classes: Class names to keep.
+
+    Returns:
+        The samples of `classes`, in the same order, whose `label` indexes `classes`.
+    """
+    targets = {original_classes.index(name): target for target, name in enumerate(classes)}
+    return [
+        {**sample, DataKeys.LABEL: torch.tensor(targets[int(sample[DataKeys.LABEL])], dtype=torch.long)}
+        for sample in data
+        if int(sample[DataKeys.LABEL]) in targets
+    ]
+
+
 class _ModelNet(PointCloudDataset):
     data_url: str
     resource: str
@@ -176,7 +197,7 @@ class _ModelNet(PointCloudDataset):
 
         self.process(force=force_process, num_workers=num_workers, show_progress=show_progress)
 
-        self.data = self._load_processed_data()
+        self.data = select_modelnet_classes(self._load_processed_data(), self.original_classes, self.classes)
 
     @property
     def class_to_idx(self) -> dict[str, int]:
@@ -194,7 +215,7 @@ class _ModelNet(PointCloudDataset):
     @property
     @override
     def cache_meta(self) -> Dict[str, Any]:
-        return {**super().cache_meta, "classes": list(self.classes)}
+        return {**super().cache_meta, "classes": list(self.original_classes)}
 
     @property
     @override
@@ -237,7 +258,7 @@ class _ModelNet(PointCloudDataset):
             ds_store.unlink()
 
         # Remove the downloaded resource
-        resource_path.unlink()
+        resource_path.unlink(missing_ok=True)
 
     def write_processed_files(self, num_workers: Optional[int] = None, show_progress: bool = True) -> bool:
         if not self.raw_files_exist():
@@ -251,7 +272,8 @@ class _ModelNet(PointCloudDataset):
         file_paths = sorted(path for path in split_paths if not is_archive_metadata(path, self.raw_dir))
 
         pbar = tqdm(file_paths, desc="Processing", disable=not show_progress)
-        func = partial(self._process_data, class_to_idx=self.class_to_idx)
+        class_to_idx = {label: target for target, label in enumerate(self.original_classes)}
+        func = partial(self._process_data, class_to_idx=class_to_idx)
         data_list = parallel_map(func, pbar, num_workers=num_workers)
         data_list = [data for data in data_list if data is not None]
 
@@ -296,7 +318,8 @@ class ModelNet10(_ModelNet):
     Args:
         root: Root directory where the dataset should be stored.
         train: If `True`, loads the training set, otherwise the test set.
-        classes: The class names to include in the dataset. If `"all"`, all classes are included.
+        classes: The class names to include in the dataset. If `"all"`, all classes are included. The labels
+            index the names in alphabetical order.
         transform: A function/transform that takes in a dictionary containing the data and returns a transformed version.
         download: If `True`, downloads the dataset from the internet and puts it in `root`.
         force_download: If `True`, forces to download the dataset from the internet, even if it is already downloaded.
@@ -332,7 +355,8 @@ class ModelNet40(_ModelNet):
     Args:
         root: Root directory where the dataset should be stored.
         train: If `True`, loads the training set, otherwise the test set.
-        classes: The class names to include in the dataset. If `"all"`, all classes are included.
+        classes: The class names to include in the dataset. If `"all"`, all classes are included. The labels
+            index the names in alphabetical order.
         transform: A function/transform that takes in a dictionary containing the data and returns a transformed version.
         download: If `True`, downloads the dataset from the internet and puts it in `root`.
         force_download: If `True`, forces to download the dataset from the internet, even if it is already downloaded.
@@ -371,7 +395,8 @@ class ModelNetNormalResampled(PointCloudDataset):
         root: Root directory where the dataset should be stored.
         variant: The label set to load, `"10"` (ModelNet10 classes) or `"40"` (ModelNet40 classes).
         train: If `True`, loads the training set, otherwise the test set.
-        classes: The class names to include in the dataset. If `"all"`, all classes are included.
+        classes: The class names to include in the dataset. If `"all"`, all classes are included. The labels
+            index the names in alphabetical order.
         transform: A function/transform that takes in a dictionary containing the data and returns a transformed version.
         download: If `True`, downloads the dataset from the internet and puts it in `root`.
         force_download: If `True`, forces to download the dataset from the internet, even if it is already downloaded.
@@ -430,7 +455,7 @@ class ModelNetNormalResampled(PointCloudDataset):
 
         self.process(force=force_process, num_workers=num_workers, show_progress=show_progress)
 
-        self.data = self._load_processed_data()
+        self.data = select_modelnet_classes(self._load_processed_data(), self.original_classes, self.classes)
 
     @property
     def original_classes(self) -> Tuple[str, ...]:
@@ -454,7 +479,7 @@ class ModelNetNormalResampled(PointCloudDataset):
     @property
     @override
     def cache_meta(self) -> Dict[str, Any]:
-        return {**super().cache_meta, "classes": list(self.classes)}
+        return {**super().cache_meta, "classes": list(self.original_classes)}
 
     @property
     @override
@@ -489,7 +514,7 @@ class ModelNetNormalResampled(PointCloudDataset):
         extract_tar(resource_path, self.raw_dir, relative_to=archive_stem, show_progress=self.show_progress)
 
         # Remove the downloaded resource
-        resource_path.unlink()
+        resource_path.unlink(missing_ok=True)
 
     def write_processed_files(self, num_workers: Optional[int] = None, show_progress: bool = True) -> bool:
         if not self.raw_files_exist():
@@ -507,9 +532,9 @@ class ModelNetNormalResampled(PointCloudDataset):
         ]
 
         pbar = tqdm(file_paths, desc="Processing", disable=not show_progress)
-        func = partial(self._process_data, class_to_idx=self.class_to_idx)
+        class_to_idx = {label: target for target, label in enumerate(self.original_classes)}
+        func = partial(self._process_data, class_to_idx=class_to_idx)
         data_list = parallel_map(func, pbar, num_workers=num_workers)
-        # Ignore None data (samples whose class is outside the selected `classes` subset)
         data_list = [data for data in data_list if data is not None]
 
         dst_path = Path(self.processed_dir, f"modelnet{self.variant}_{self._split}.dat")
@@ -573,7 +598,8 @@ class ModelNet40Hdf5(PointCloudDataset):
     Args:
         root: Root directory where the dataset should be stored.
         train: If `True`, loads the training set, otherwise the test set.
-        classes: The class names to include in the dataset. If `"all"`, all classes are included.
+        classes: The class names to include in the dataset. If `"all"`, all classes are included. The labels
+            index the names in alphabetical order.
         transform: A function/transform that takes in a dictionary containing the data and returns a transformed version.
         download: If `True`, downloads the dataset from the internet and puts it in `root`.
         force_download: If `True`, forces to download the dataset from the internet, even if it is already downloaded.
@@ -667,7 +693,7 @@ class ModelNet40Hdf5(PointCloudDataset):
         extract_zip(resource_path, self.raw_dir, relative_to=resource_path.stem, show_progress=self.show_progress)
 
         # Remove the downloaded resource
-        resource_path.unlink()
+        resource_path.unlink(missing_ok=True)
 
     def load(self) -> None:
         if not self.raw_files_exist():

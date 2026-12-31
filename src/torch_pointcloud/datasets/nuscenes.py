@@ -628,9 +628,8 @@ class NuScenes(PointCloudDataset):
 
     Tip:
         The processed cache is keyed by `version`, `split` and `max_sweeps`, so different sweep counts coexist.
-        The cache also records the `classes` it was built with and refuses to load under a different class set;
-        pass `force_process=True` to regenerate it. It holds the boxes and, when they are extracted, the lidarseg
-        labels, so `return_boxes` and `return_segment` only select the returned keys.
+        It holds the boxes of the ten detection classes and, when they are extracted, the lidarseg labels, so
+        `classes`, `return_boxes` and `return_segment` only select what a sample returns.
 
     Each sample is a dict:
 
@@ -731,7 +730,8 @@ class NuScenes(PointCloudDataset):
         self.version = version
         self.max_sweeps = max_sweeps
         self.classes = classes
-        self._class_to_idx = {name: i for i, name in enumerate(self.classes)}
+        targets = [classes.index(name) if name in classes else -1 for name in NUSCENES_DETECTION_CLASSES]
+        self._targets = torch.tensor(targets)
         self.return_boxes = return_boxes
         self.return_segment = return_segment
         self.transform = transform
@@ -765,7 +765,7 @@ class NuScenes(PointCloudDataset):
     @property
     @override
     def cache_meta(self) -> Dict[str, Any]:
-        return {**super().cache_meta, "classes": list(self.classes)}
+        return {**super().cache_meta, "classes": list(NUSCENES_DETECTION_CLASSES)}
 
     @override
     def processed_files_exist(self) -> bool:
@@ -888,7 +888,7 @@ class NuScenes(PointCloudDataset):
                 raw_dir=self.raw_dir,
                 processed_dir=self.processed_dir,
                 max_sweeps=self.max_sweeps,
-                class_to_idx=self._class_to_idx,
+                class_to_idx={name: i for i, name in enumerate(NUSCENES_DETECTION_CLASSES)},
             ),
             items,
             num_workers=num_workers,
@@ -930,13 +930,15 @@ class NuScenes(PointCloudDataset):
         }
 
         if self.return_boxes:
-            data[DataKeys.BOX] = torch.from_numpy(np.load(keyframe_dir / "box.npy"))
-            data[DataKeys.LABEL] = torch.from_numpy(np.load(keyframe_dir / "label.npy"))
-            data[DataKeys.VELOCITY] = torch.from_numpy(np.load(keyframe_dir / "velocity.npy"))
-            data[DataKeys.NUM_POINTS] = torch.from_numpy(np.load(keyframe_dir / "num_points.npy"))
-            data[DataKeys.NUM_RADAR_POINTS] = torch.from_numpy(np.load(keyframe_dir / "num_radar_points.npy"))
+            label = self._targets[torch.from_numpy(np.load(keyframe_dir / "label.npy"))]
+            keep = label >= 0
+            data[DataKeys.BOX] = torch.from_numpy(np.load(keyframe_dir / "box.npy"))[keep]
+            data[DataKeys.LABEL] = label[keep]
+            data[DataKeys.VELOCITY] = torch.from_numpy(np.load(keyframe_dir / "velocity.npy"))[keep]
+            data[DataKeys.NUM_POINTS] = torch.from_numpy(np.load(keyframe_dir / "num_points.npy"))[keep]
+            data[DataKeys.NUM_RADAR_POINTS] = torch.from_numpy(np.load(keyframe_dir / "num_radar_points.npy"))[keep]
             data[DataKeys.EGO_POS] = torch.from_numpy(np.load(keyframe_dir / "ego_pos.npy"))
-            data[DataKeys.ATTRIBUTE] = torch.from_numpy(np.load(keyframe_dir / "attribute.npy"))
+            data[DataKeys.ATTRIBUTE] = torch.from_numpy(np.load(keyframe_dir / "attribute.npy"))[keep]
 
         if self.return_segment:
             # The keyframe points come first in `pos`; the prior sweeps have no labels.
