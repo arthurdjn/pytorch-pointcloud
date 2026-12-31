@@ -1,7 +1,10 @@
-from typing import Any, Dict, List
+import json
+from pathlib import Path
+from typing import Any, Dict, List, Tuple
 
 import pytest
 import torch
+from torch import Tensor
 
 from torch_pointcloud.datasets.shapenetpart import ShapeNetPart
 from torch_pointcloud.lightning.metrics import (
@@ -20,6 +23,7 @@ from torch_pointcloud.metrics import (
     part_intersection_over_union,
     part_mean_intersection_over_union,
 )
+from torch_pointcloud.metrics.instance_segmentation import InstanceMatches
 from torch_pointcloud.metrics.nuscenes import nuscenes_velocity_attributes
 from torch_pointcloud.utils.imports import _LIGHTNING_AVAILABLE
 from torch_pointcloud.utils.types import Boxes3D, Detection3D, InstanceSegmentation3D
@@ -493,8 +497,13 @@ def test_nuscenes_detection_ego_pos_counts_samples_without_boxes() -> None:
     metric.update(empty_preds, target, ego_pos=torch.zeros((2, 3)))
     metric.update(empty_preds, target, ego_pos=torch.tensor([[-5.0, 0.0, 0.0]]))
 
-    assert metric.gt_batch[1].tolist() == [2]
-    assert int(metric.num_samples) == 3
+    expected = nuscenes_detection_metrics(
+        empty_preds,
+        {"boxes": target["boxes"].repeat(2, 1), "labels": torch.tensor([0, 0]), "batch": torch.tensor([0, 2])},
+        class_names=("car",),
+        origin=torch.tensor([[0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [-5.0, 0.0, 0.0]]),
+    )
+    assert metric.compute() == expected
 
 
 def test_instance_part_mean_iou_compute_before_update_returns_zeros() -> None:
@@ -506,7 +515,7 @@ def test_instance_part_mean_iou_compute_before_update_returns_zeros() -> None:
 
 
 def test_nuscenes_detection_reset_restarts_sample_offsets() -> None:
-    """`reset` clears the accumulated batches and the sample counter, so scene indices restart at zero."""
+    """`reset` clears the accumulated batches, so scene indices restart at zero."""
     preds: Detection3D = {
         "boxes": torch.tensor([[1.0, 2.0, 0.0, 4.0, 2.0, 1.5, 0.0]]),
         "scores": torch.tensor([0.9]),
@@ -523,7 +532,6 @@ def test_nuscenes_detection_reset_restarts_sample_offsets() -> None:
     metric.reset()
     assert metric.pred_boxes == []
     metric.update(preds, target)
-    assert metric.pred_batch[0].tolist() == [0]
     expected = nuscenes_detection_metrics(
         {"boxes": preds["boxes"], "scores": preds["scores"], "labels": preds["labels"], "batch": preds["batch"]},
         {"boxes": target["boxes"], "labels": target["labels"], "batch": target["batch"]},
@@ -636,3 +644,96 @@ def test_nuscenes_detection_rejects_intermittent_extras() -> None:
     metric.update(preds, target, num_points=torch.tensor([5]))
     with pytest.raises(ValueError, match="every update"):
         metric.update(preds, target)
+
+
+def _scene(seed: int, wrong: bool = False) -> Tuple[Detection3D, Boxes3D]:
+    """Six cars and their predictions, all right or all taken from the cars of another seed."""
+
+    def boxes(seed: int) -> Tensor:
+        center = torch.rand(6, 2, generator=torch.Generator().manual_seed(seed)) * 60 - 30
+        return torch.cat([center, torch.zeros(6, 1), torch.full((6, 3), 2.0), torch.zeros(6, 1)], dim=1)
+
+    index = torch.zeros(6, dtype=torch.long)
+    target: Boxes3D = {"boxes": boxes(seed), "labels": index, "batch": index}
+    preds: Detection3D = {
+        "boxes": boxes(seed + 100 if wrong else seed),
+        "scores": torch.linspace(0.1, 0.9, 6),
+        "labels": index,
+        "batch": index,
+    }
+    return preds, target
+
+
+def _instances(seed: int) -> Tuple[InstanceMatches]:
+    """Two instances of 150 points, the second one predicted from a random share of its points."""
+    instance = torch.arange(2).repeat_interleave(150)
+    kept = (instance == 0) | (torch.rand(300, generator=torch.Generator().manual_seed(seed)) < 0.6)
+    preds: InstanceSegmentation3D = {
+        "mask_index": torch.stack([instance[kept], kept.nonzero().squeeze(1)]),
+        "labels": torch.zeros(2, dtype=torch.long),
+        "scores": torch.tensor([0.5, 0.9]),
+        "batch": torch.zeros(2, dtype=torch.long),
+    }
+    return (instance_matches(preds, instance, torch.zeros(300, dtype=torch.long)),)
+
+
+def _metric_updates() -> Dict[str, Tuple[Any, List[Any]]]:
+    """Every metric with three updates. The predictions of the first scene lie on the cars of the third one."""
+    scenes: List[Any] = [_scene(1, wrong=True), _scene(0), _scene(101)]
+    scenes[2][0]["scores"] = scenes[2][0]["scores"] / 2
+    return {
+        "box_map": (BoxMeanAveragePrecision(), scenes),
+        "box_ap": (BoxAveragePrecision(iou_per_class={0: 0.5}), scenes),
+        "nuscenes": (NuScenesDetection(class_names=["car"]), scenes),
+        "instance": (InstanceAveragePrecision(num_classes=1), [_instances(seed) for seed in range(3)]),
+    }
+
+
+_METRICS = [pytest.param(name, id=name) for name in ("box_map", "box_ap", "nuscenes", "instance")]
+
+
+@pytest.mark.parametrize("name", _METRICS)
+def test_metric_with_updates_hashes_and_moves(name: str) -> None:
+    """`nn.Module` hashes and moves the metrics a `LightningModule` holds as attributes."""
+    metric, updates = _metric_updates()[name]
+    for update in updates:
+        metric.update(*update)
+    expected = metric.compute()
+    hash(metric)
+    assert metric.to("cpu").compute() == expected
+
+
+@pytest.mark.parametrize("name", _METRICS)
+def test_metric_call_accumulates_like_update(name: str) -> None:
+    """`metric(...)` returns the score of one batch and accumulates it as `metric.update(...)` does."""
+    metric, updates = _metric_updates()[name]
+    called = metric.clone()
+    for update in updates:
+        metric.update(*update)
+        called(*update)
+    assert called.compute() == metric.compute()
+
+
+def _score_process(rank: int, folder: str) -> None:
+    torch.distributed.init_process_group("gloo", init_method=f"file://{folder}/init", rank=rank, world_size=2)
+    scores = {}
+    for name, (metric, updates) in _metric_updates().items():
+        for update in updates[:2] if rank == 0 else updates[2:]:
+            metric.update(*update)
+        scores[name] = metric.compute()
+    Path(folder, f"{rank}.json").write_text(json.dumps(scores))
+    torch.distributed.destroy_process_group()
+
+
+@pytest.mark.skipif(not torch.distributed.is_gloo_available(), reason="gloo is not available")
+def test_metrics_over_two_processes_match_one_process(tmp_path: Path) -> None:
+    """Two updates on one process and one on the other score as the three updates on a single process."""
+    torch.multiprocessing.spawn(_score_process, args=(str(tmp_path),), nprocs=2)  # type: ignore[attr-defined, no-untyped-call]
+
+    expected = {}
+    for name, (metric, updates) in _metric_updates().items():
+        for update in updates:
+            metric.update(*update)
+        expected[name] = metric.compute()
+    for rank in range(2):
+        assert json.loads((tmp_path / f"{rank}.json").read_text()) == expected
