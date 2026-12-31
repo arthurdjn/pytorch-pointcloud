@@ -208,8 +208,9 @@ def load_semantickitti_labels(file_path: PathLike) -> tuple[Tensor, Tensor]:
     Returns:
         A pair `(segment, instance)` of int64 tensors with shape $(N,)$, where
         `segment` contains the raw semantic label ids (see
-        `SEMANTIC_KITTI_LABEL_NAMES`) and `instance` contains the per-class
-        instance ids.
+        `SEMANTIC_KITTI_LABEL_NAMES`) and `instance` one id per object, or $-1$
+        for the points without an object. The upper 16 bits repeat across classes,
+        so the id is the whole 32-bit value; `instance >> 16` gives them back.
 
     Example:
         ```python
@@ -220,9 +221,9 @@ def load_semantickitti_labels(file_path: PathLike) -> tuple[Tensor, Tensor]:
         )
         ```
     """
-    raw = np.fromfile(file_path, dtype=np.uint32)
-    segment = torch.from_numpy((raw & 0xFFFF).astype(np.int64))
-    instance = torch.from_numpy((raw >> 16).astype(np.int64))
+    raw = torch.from_numpy(np.fromfile(file_path, dtype=np.uint32).astype(np.int64))
+    segment = raw & 0xFFFF
+    instance = torch.where(raw >> 16 > 0, raw, -1)
     return segment, instance
 
 
@@ -251,14 +252,14 @@ class SemanticKITTI(PointCloudDataset):
 
     Each sample is returned as a dict with the following keys:
 
-    | Key         | Shape    | Dtype   | Description                                |
-    | ----------- | -------- | ------- | ------------------------------------------ |
-    | `pos`       | $(N, 3)$ | float32 | XYZ coordinates                            |
-    | `intensity` | $(N, 1)$ | float32 | Reflected LiDAR intensity                  |
-    | `segment`   | $(N,)$   | int64   | Raw per-point semantic id (when available) |
-    | `instance`  | $(N,)$   | int64   | Per-point instance id (when available)     |
-    | `sequence`  | -        | str     | Source sequence id (e.g. `"00"`)           |
-    | `frame`     | -        | str     | Source frame id (e.g. `"000000"`)          |
+    | Key         | Shape    | Dtype   | Description                                              |
+    | ----------- | -------- | ------- | -------------------------------------------------------- |
+    | `pos`       | $(N, 3)$ | float32 | XYZ coordinates                                          |
+    | `intensity` | $(N, 1)$ | float32 | Reflected LiDAR intensity                                |
+    | `segment`   | $(N,)$   | int64   | Raw per-point semantic id (when available)               |
+    | `instance`  | $(N,)$   | int64   | Per-point object id, $-1$ when none (when available)     |
+    | `sequence`  | -        | str     | Source sequence id (e.g. `"00"`)                         |
+    | `frame`     | -        | str     | Source frame id (e.g. `"000000"`)                        |
 
     Note:
         Scans are loaded from disk on demand (lazy loading), so the dataset can be used
