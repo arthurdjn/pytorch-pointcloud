@@ -13,9 +13,9 @@ from tqdm import tqdm
 from torch_pointcloud.ops.mask import mask_to_instance
 from torch_pointcloud.ops.superpoint import point_mask_index
 from torch_pointcloud.utils.data import DataKeys, collate
-from torch_pointcloud.utils.types import InstanceSegmentation3D
+from torch_pointcloud.utils.types import InstanceSegmentation3D, KeyCollection
 
-from ._utils import apply_transform, check_batch_alignment, index_select_dict
+from ._utils import apply_transform, check_batch_alignment, index_select_dict, split_clouds
 from .inferer import Inferer
 
 MergeCriterion = Literal["iou", "overlap"]
@@ -137,6 +137,8 @@ class CylinderInstanceSegmentationInferer(Inferer[InstanceSegmentation3D]):
         pos_key: Key of the point positions.
         batch_key: Key of the per-point batch index.
         progress: Show a progress bar over the cylinders.
+        cloud_keys: Keys of per-cloud tensors of shape $(B, \ldots)$, such as a one-hot `category`. Every cylinder of
+            cloud $b$ gets row $b$, of shape $(1, \ldots)$, which collation concatenates once per cylinder.
 
     Example:
         ```python
@@ -169,6 +171,7 @@ class CylinderInstanceSegmentationInferer(Inferer[InstanceSegmentation3D]):
         pos_key: str = DataKeys.POS,
         batch_key: str = DataKeys.BATCH,
         progress: bool = False,
+        cloud_keys: KeyCollection = (),
     ) -> None:
         if radius <= 0 or spacing <= 0:
             raise ValueError(f"`radius` and `spacing` must be > 0, got {radius} and {spacing}.")
@@ -196,6 +199,7 @@ class CylinderInstanceSegmentationInferer(Inferer[InstanceSegmentation3D]):
         self.pos_key = pos_key
         self.batch_key = batch_key
         self.progress = progress
+        self.cloud_keys = cloud_keys
 
     def forward(
         self,
@@ -223,24 +227,22 @@ class CylinderInstanceSegmentationInferer(Inferer[InstanceSegmentation3D]):
         semantic_logits: Optional[Tensor] = None
         num_instances = 0
 
-        for scene in torch.unique(batch).tolist():
-            points = (batch == scene).nonzero().squeeze(1)
-            xy = pos[points, :2]
+        clouds = split_clouds(data, cloud_keys=self.cloud_keys, pos_key=self.pos_key, batch_key=self.batch_key)
+        for scene, points, cloud in clouds:
+            xy = cloud[self.pos_key][:, :2]
             cylinders = []
             for center in _cylinder_centers(xy, self.spacing, align=self.align):
                 members = ((xy - center) ** 2).sum(dim=1) <= self.radius**2
                 if bool(members.any()):
-                    cylinders.append(points[members.nonzero().squeeze(1)])
+                    cylinders.append(members.nonzero().squeeze(1))
 
             starts = range(0, len(cylinders), self.sw_batch_size)
             for start in tqdm(starts, desc="Cylinders", disable=not self.progress):
                 pack = cylinders[start : start + self.sw_batch_size]
                 samples, inverses = [], []
                 for members in pack:
-                    sample = index_select_dict(data, members, pos.size(0))
-                    sample[self.batch_key] = torch.zeros(members.numel(), dtype=torch.long, device=pos.device)
                     sample, inverse = apply_transform(
-                        sample,
+                        index_select_dict(cloud, members, points.numel()),
                         self.transform,
                         pos_key=self.pos_key,
                         inverse_key=self.inverse_key,
@@ -258,6 +260,7 @@ class CylinderInstanceSegmentationInferer(Inferer[InstanceSegmentation3D]):
                     kept = ~output["ignore_mask"].to(pos.device)
                 row = 0
                 for i, (members, inverse) in enumerate(zip(pack, inverses)):
+                    members = points[members]
                     num_rows = int(samples[i][self.pos_key].size(0))
                     rows = slice(row, row + num_rows)
                     row += num_rows

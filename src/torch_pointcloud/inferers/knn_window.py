@@ -17,9 +17,10 @@ import torch
 from torch import Tensor
 from tqdm import tqdm
 
-from torch_pointcloud.utils.data import DataKeys
+from torch_pointcloud.utils.data import DataKeys, collate
+from torch_pointcloud.utils.types import KeyCollection
 
-from ._utils import apply_transform, check_batch_alignment, gaussian_weights, index_select_dict
+from ._utils import apply_transform, check_batch_alignment, gaussian_weights, index_select_dict, split_clouds
 from .inferer import Inferer
 
 WindowMode = Literal["constant", "gaussian"]
@@ -70,6 +71,7 @@ def knn_window_segmentation_inference(
     inverse_key: Optional[str] = None,
     progress: bool = False,
     seed: Optional[int] = None,
+    cloud_keys: KeyCollection = (),
 ) -> Tensor:
     r"""Iterative KNN-window inference for large-scale point cloud segmentation.
 
@@ -92,8 +94,7 @@ def knn_window_segmentation_inference(
         data: Dict of per-point tensors. Must contain `pos` (shape $(N, D)$) and
             `batch` (shape $(N,)$). Any additional tensor whose first dim equals
             $N$ (e.g. `color`, `intensity`, `segment`) is automatically sliced
-            to the active window. Non-tensor entries and tensors with a different
-            leading dim (scalar metadata) flow through unchanged.
+            to the active window. The windows are packed with `collate`.
         predictor: Callable taking a per-window data dict and returning per-point
             logits of shape $(M, C_\text{out})$, where $M$ is the (packed) total
             point count of the windowed batch and the per-window batch index lives at
@@ -137,6 +138,8 @@ def knn_window_segmentation_inference(
         progress: If `True`, show a `tqdm` progress bar per batch element.
         seed: RNG seed for the per-point initial possibility scores. `None` draws from the global generator, so
             `torch.manual_seed` seeds the inferer together with the transforms.
+        cloud_keys: Keys of per-cloud tensors of shape $(B, \ldots)$, such as a one-hot `category`. Every window of
+            cloud $b$ gets row $b$, of shape $(1, \ldots)$, which collation concatenates once per window.
 
     Returns:
         Per-point output tensor of shape $(N, C_\text{out})$. Aggregation produces
@@ -191,11 +194,9 @@ def knn_window_segmentation_inference(
 
     rng = None if seed is None else torch.Generator(device=device).manual_seed(int(seed))
 
-    for b in torch.unique(batch).tolist():
-        idx_b = torch.where(batch == b)[0]
+    for b, idx_b, data_b in split_clouds(data, cloud_keys=cloud_keys, pos_key=pos_key, batch_key=batch_key):
         n_b = int(idx_b.numel())
-        pos_b = pos[idx_b]
-        data_b = index_select_dict(data, idx_b, n_total)
+        pos_b = data_b[pos_key]
 
         k = min(roi_num_points, n_b)
 
@@ -217,27 +218,16 @@ def knn_window_segmentation_inference(
                 center_pos = pos_b[center_local]
                 local_idxs = _knn_centers(pos_b, center_pos, k)
                 flat_idxs = local_idxs.reshape(-1)
-                per_window_dicts: List[Dict[str, Any]] = []
+                windows: List[Dict[str, Any]] = []
                 inverse_maps: List[Optional[Tensor]] = []
-                for w_i in range(sw):
-                    w_idx = local_idxs[w_i]
-                    wd = index_select_dict(data_b, w_idx, n_b)
-                    wd[batch_key] = torch.full((k,), w_i, device=device, dtype=torch.long)
-                    wd, inverse_map = apply_transform(wd, transform, pos_key=pos_key, inverse_key=inverse_key)
-                    wd[batch_key] = torch.full((int(wd[pos_key].size(0)),), w_i, device=device, dtype=torch.long)
-                    per_window_dicts.append(wd)
+                for w_idx in local_idxs:
+                    window = index_select_dict(data_b, w_idx, n_b)
+                    window, inverse_map = apply_transform(window, transform, pos_key=pos_key, inverse_key=inverse_key)
+                    windows.append(window)
                     inverse_maps.append(inverse_map)
 
-                sizes = [int(wd[pos_key].size(0)) for wd in per_window_dicts]
-                window_data: Dict[str, Any] = {}
-                for key in per_window_dicts[0]:
-                    values = [wd[key] for wd in per_window_dicts]
-                    if torch.is_tensor(values[0]) and values[0].dim() > 0 and values[0].size(0) == sizes[0]:
-                        window_data[key] = torch.cat(values, dim=0)
-                    else:
-                        window_data[key] = values[0]
-
-                window_logits = predictor(window_data).to(device)
+                sizes = [int(window[pos_key].size(0)) for window in windows]
+                window_logits = predictor(collate(windows, batch_from=pos_key, batch_key=batch_key)).to(device)
                 num_classes = int(window_logits.size(-1))
                 window_logits = torch.stack(
                     [
@@ -348,6 +338,7 @@ class KNNWindowSegmentationInferer(Inferer[Tensor]):
         inverse_key: Optional[str] = None,
         progress: bool = False,
         seed: Optional[int] = None,
+        cloud_keys: KeyCollection = (),
     ) -> None:
         self.roi_num_points = roi_num_points
         self.sw_batch_size = sw_batch_size
@@ -363,6 +354,7 @@ class KNNWindowSegmentationInferer(Inferer[Tensor]):
         self.inverse_key = inverse_key
         self.progress = progress
         self.seed = seed
+        self.cloud_keys = cloud_keys
         self._num_calls = 0
 
     def forward(
@@ -389,6 +381,7 @@ class KNNWindowSegmentationInferer(Inferer[Tensor]):
             inverse_key=self.inverse_key,
             progress=self.progress,
             seed=seed,
+            cloud_keys=self.cloud_keys,
         )
 
 

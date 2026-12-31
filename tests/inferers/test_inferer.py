@@ -5,6 +5,7 @@ import torch
 from torch import Tensor
 
 from torch_pointcloud.inferers import (
+    CylinderInstanceSegmentationInferer,
     Inferer,
     KNNWindowSegmentationInferer,
     PotentialSphereSegmentationInferer,
@@ -131,3 +132,55 @@ def test_unseeded_inferer_follows_the_global_generator(inferer_fn: Callable[[], 
     torch.manual_seed(0)
     replay_first = run(inferer)
     assert len(first) == len(replay_first) and all(torch.equal(a, b) for a, b in zip(first, replay_first))
+
+
+def _category_scores(data: Dict[str, Any], inferer_fn: Callable[..., Inferer], **kwargs: Any) -> Tensor:
+    """Per-point scores of a predictor that gives every point the category of its cloud."""
+
+    def predictor(fragments: Dict[str, Any]) -> Any:
+        scores = fragments[DataKeys.CATEGORY][fragments[DataKeys.BATCH]]
+        if inferer_fn is not CylinderInstanceSegmentationInferer:
+            return scores
+
+        empty = torch.zeros(0, dtype=torch.long)
+        instances = {"mask_index": torch.zeros(2, 0, dtype=torch.long), "labels": empty, "batch": empty}
+        return {**instances, "scores": torch.zeros(0), "semantic_logits": scores}
+
+    out = inferer_fn(**kwargs)(data, predictor)
+    return out["semantic_logits"] if isinstance(out, dict) else out
+
+
+_TILING_INFERERS = [
+    pytest.param(SlidingWindowSegmentationInferer, {"block_size": 1.0}, id="sliding_window"),
+    pytest.param(KNNWindowSegmentationInferer, {"roi_num_points": 64}, id="knn_window"),
+    pytest.param(VoxelPartitionSegmentationInferer, {"voxel_size": 0.5}, id="voxel_partition"),
+    pytest.param(PotentialSphereSegmentationInferer, {"radius": 1.0, "num_votes": 2.0}, id="potential_sphere"),
+    pytest.param(CylinderInstanceSegmentationInferer, {"radius": 1.0, "spacing": 1.0}, id="cylinder"),
+]
+
+
+@pytest.mark.parametrize("inferer_fn, kwargs", _TILING_INFERERS)
+@pytest.mark.parametrize("sw_batch_size", [pytest.param(1, id="one"), pytest.param(3, id="packed")])
+def test_tiling_inferer_gives_every_fragment_the_row_of_its_cloud(
+    inferer_fn: Callable[..., Inferer], kwargs: Dict[str, Any], sw_batch_size: int
+) -> None:
+    pos = torch.rand(400, 3, generator=torch.Generator().manual_seed(0)) * 2
+    batch = torch.arange(2).repeat_interleave(200)
+    category = torch.eye(4)[[1, 3]]
+    data: Dict[str, Any] = {DataKeys.POS: pos, DataKeys.BATCH: batch, DataKeys.CATEGORY: category}
+
+    scores = _category_scores(data, inferer_fn, **kwargs, sw_batch_size=sw_batch_size, cloud_keys=DataKeys.CATEGORY)
+    assert torch.equal(scores.argmax(dim=1), category[batch].argmax(dim=1))
+
+
+@pytest.mark.parametrize("inferer_fn, kwargs", _TILING_INFERERS)
+def test_tiling_inferer_rejects_a_per_cloud_tensor_left_out_of_cloud_keys(
+    inferer_fn: Callable[..., Inferer], kwargs: Dict[str, Any]
+) -> None:
+    data: Dict[str, Any] = {
+        DataKeys.POS: torch.rand(400, 3) * 2,
+        DataKeys.BATCH: torch.arange(2).repeat_interleave(200),
+        DataKeys.CATEGORY: torch.eye(4)[[1, 3]],
+    }
+    with pytest.raises(ValueError, match="Add 'category' to `cloud_keys`"):
+        _category_scores(data, inferer_fn, **kwargs)

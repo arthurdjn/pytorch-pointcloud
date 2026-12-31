@@ -613,3 +613,18 @@ def test_scale_flip_tta_transforms_mirrors_every_scale() -> None:
     expected += [p * torch.tensor([-1.0, -1.0, 1.0]) for p in expected]
     for view, target in zip(views, expected):
         torch.testing.assert_close(view, target)
+
+
+def test_tta_rejects_a_view_that_changes_the_number_of_points() -> None:
+    data = _toy_data()
+    inferer = TTASegmentationInferer(SimpleInferer(), lambda d: {k: v[:-1] for k, v in d.items()}, num_passes=2)
+    with pytest.raises(ValueError, match="changed the number of points"):
+        inferer(data, predictor=_pos_logits(3))
+
+
+def test_tta_votes_over_resampled_views_of_a_classifier() -> None:
+    """One row per cloud lines up across views, whatever points each view keeps."""
+    data = _toy_data()
+    inferer = TTASegmentationInferer(SimpleInferer(), lambda d: {k: v[:-1] for k, v in d.items()}, num_passes=2)
+    out = inferer(data, predictor=lambda d: torch.tensor([[1.0, 3.0]]))
+    assert out.tolist() == [[1.0, 3.0]]

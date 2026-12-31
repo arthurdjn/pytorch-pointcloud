@@ -115,7 +115,7 @@ def test_knn_window_inference_propagates_extra_per_point_keys() -> None:
     def predictor(window: Dict[str, Any]) -> Tensor:
         pos = window[DataKeys.POS]
         color = window[DataKeys.COLOR]
-        assert window["scene_name"] == "synthetic"
+        assert window["scene_name"] == ["synthetic", "synthetic"]
         return (pos.sum(dim=1, keepdim=True) + color.sum(dim=1, keepdim=True)).expand(-1, 3).contiguous()
 
     out = knn_window_segmentation_inference(
@@ -270,8 +270,8 @@ def test_knn_window_empty_scene_returns_zero_by_zero() -> None:
     assert out.shape == (0, 0)
 
 
-def test_knn_window_scalar_metadata_flows_through_unchanged() -> None:
-    """A 0-dim tensor entry (scalar metadata) reaches the predictor untouched and leaves the output
+def test_knn_window_collates_scalar_metadata_per_window() -> None:
+    """A 0-dim tensor entry (scalar metadata) reaches the predictor once per window and leaves the output
     bit-identical to the same seeded run without it."""
     torch.manual_seed(0)
     n = 256
@@ -295,7 +295,7 @@ def test_knn_window_scalar_metadata_flows_through_unchanged() -> None:
 
     label = torch.tensor(3)
     out_label = knn_window_segmentation_inference({**data, "label": label}, predictor=predictor_with_label, **kwargs)
-    assert seen and all(value is label for value in seen)
+    assert seen and all(value.tolist() == [3, 3] for value in seen)
     assert torch.equal(out_plain, out_label)
 
 

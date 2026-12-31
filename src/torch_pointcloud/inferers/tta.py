@@ -54,7 +54,8 @@ class TTASegmentationInferer(Inferer[Tensor]):
         transforms: Single callable (re-sampled each pass), a sequence of
             callables for fixed views, or `None` for un-augmented passes. Any
             `Dict[str, Any] -> Dict[str, Any]` callable works, including
-            `Compose`. When a sequence is given, `num_passes` is ignored.
+            `Compose`. Per-point outputs are aggregated row by row, so a view keeps
+            the points and their order. When a sequence is given, `num_passes` is ignored.
         num_passes: Number of TTA passes when `transforms` is a single callable
             or `None`. Must be $\geq 1$.
         include_identity: If `True`, run one extra pass on the un-augmented input
@@ -182,6 +183,13 @@ class TTASegmentationInferer(Inferer[Tensor]):
         for aug in tqdm(passes, desc="TTA", leave=False, disable=not self.progress):
             data_aug = dict(data) if aug is None else aug(dict(data))
             pass_output = self.base(data_aug, predictor)
+            num_points, num_view_points = data[self.pos_key].size(0), data_aug[self.pos_key].size(0)
+            if num_view_points != num_points and pass_output.size(0) == num_view_points:
+                raise ValueError(
+                    f"A view of `transforms` changed the number of points ({num_points} -> {num_view_points}), so its "
+                    "per-point output does not line up with the input. Resample in the `transform` of the base inferer."
+                )
+
             if self.softmax:
                 pass_output = torch.softmax(pass_output, dim=-1)
 
