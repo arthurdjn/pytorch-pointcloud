@@ -49,6 +49,7 @@ def test_voxel_grid_pool_grid_origin_is_independent_of_other_clouds() -> None:
     assert torch.allclose(pos_batched[inverse_batched[:2000]], pos_alone[inverse_alone], atol=1e-6)
 
 
+@pytest.mark.skipif(not _PYG_LIB_AVAILABLE, reason="pyg-lib is not installed")
 @pytest.mark.skipif(not _CUDA_AVAILABLE, reason="the cells are compared between the CPU and CUDA")
 @pytest.mark.parametrize("dtype", [pytest.param(torch.float32), pytest.param(torch.float16)])
 def test_voxel_grid_pool_gives_the_same_cells_on_cuda(dtype: torch.dtype) -> None:
@@ -61,6 +62,7 @@ def test_voxel_grid_pool_gives_the_same_cells_on_cuda(dtype: torch.dtype) -> Non
     assert torch.equal(inverse, inverse_cuda.cpu())
 
 
+@pytest.mark.skipif(not _PYG_LIB_AVAILABLE, reason="pyg-lib is not installed")
 def test_voxel_grid_pool_keeps_a_fractional_size_on_integer_positions() -> None:
     pos = torch.arange(20).view(-1, 1).expand(-1, 3)
     pool = VoxelGridPool(grid_size=0.5)
