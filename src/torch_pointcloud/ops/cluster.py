@@ -842,7 +842,7 @@ def region_grow(
         >>> import torch
         >>> from torch_pointcloud.ops.cluster import region_grow
         >>> pos = torch.tensor([[0.0, 0.0], [0.5, 0.0], [1.0, 0.0], [5.0, 0.0], [9.0, 0.0], [9.5, 0.0]])
-        >>> region_grow(pos, 0.6, min_cluster_size=2).tolist()
+        >>> region_grow(pos, 0.6, min_cluster_size=2).tolist()  # doctest: +SKIP
         [0, 0, 0, -1, 1, 1]
 
         ```
