@@ -71,12 +71,15 @@ class PatchLayout(TypedDict):
         unpadded_indices: Padded slot of every row, shape $(N,)$.
         padded_batch: Batch index of every padded slot, shape $(N_p,)$.
         cu_seqlens: Cumulative patch lengths as `int32`, shape $(P + 1,)$, the layout flash attention takes.
+        repeated: Whether every padded slot repeats a row of its own patch, shape $(N_p,)$. Dense attention masks these
+            slots, so a sample smaller than the patch attends to each of its points once.
     """
 
     padded_indices: Tensor
     unpadded_indices: Tensor
     padded_batch: Tensor
     cu_seqlens: Tensor
+    repeated: Tensor
 
 
 def patch_layout(batch: Tensor, patch_size: int, mode: PadMode) -> PatchLayout:
@@ -104,11 +107,16 @@ def patch_layout(batch: Tensor, patch_size: int, mode: PadMode) -> PatchLayout:
     )
     offset = batch_to_offset(split_batch(padded_batch, patch_size))
     cu_seqlens = torch.cat([offset.new_zeros(1), offset]).int()
+    # The padding of a sample of several patches copies the slots exactly one patch earlier: only the copies inside the
+    # single patch of a smaller sample are nearer to their original.
+    slots = torch.arange(padded_indices.numel(), device=batch.device)
+    repeated = (slots - unpadded_indices[padded_indices]) % patch_size > 0
     return {
         "padded_indices": padded_indices,
         "unpadded_indices": unpadded_indices,
         "padded_batch": padded_batch,
         "cu_seqlens": cu_seqlens,
+        "repeated": repeated,
     }
 
 
@@ -199,6 +207,9 @@ class SerializedAttention(nn.Module):
     structure comes from the conditional position embedding (CPE) applied
     around each block.
 
+    Flash Attention attends in the half precision of the projected features. Features in another precision are rounded
+    to bfloat16 when gradients are recorded, to float16 otherwise.
+
     Note:
         The input must be batch-blocked: each sample's points contiguous (a sorted `batch`), and
         any `serialized_order` must keep samples contiguous (the serialization codes embed the
@@ -274,7 +285,11 @@ class SerializedAttention(nn.Module):
         qkv = self.qkv(x)[order]
 
         if self.use_flash_attn:
-            qkv_packed = qkv.half().reshape(-1, 3, H, C // H)
+            dtype = qkv.dtype
+            if dtype not in (torch.float16, torch.bfloat16):
+                # float16 rounds less, bfloat16 keeps the small gradients that underflow in float16.
+                dtype = torch.bfloat16 if qkv.requires_grad else torch.float16
+            qkv_packed = qkv.to(dtype).reshape(-1, 3, H, C // H)
             feat = _flash_attend_qkv(
                 qkv_packed, layout["cu_seqlens"], patch_size, self.scale, self.attn_drop, self.training
             )
@@ -290,6 +305,7 @@ class SerializedAttention(nn.Module):
             if self.upcast_softmax:
                 attn = attn.float()
 
+            attn.masked_fill_(layout["repeated"].view(-1, 1, 1, K), -math.inf)
             attn = attn.softmax(dim=-1)
             attn = F.dropout(attn, p=self.attn_drop, training=self.training).to(qkv.dtype)
             feat = (attn @ v).transpose(1, 2).reshape(-1, C)
@@ -383,6 +399,7 @@ class SerializedAttentionRPE(nn.Module):
         if self.upcast_softmax:
             attn = attn.float()
 
+        attn.masked_fill_(layout["repeated"].view(-1, 1, 1, K), -math.inf)
         attn = attn.softmax(dim=-1)
         attn = F.dropout(attn, p=self.attn_drop, training=self.training).to(qkv.dtype)
         feat = (attn @ v).transpose(1, 2).reshape(-1, C)
@@ -415,8 +432,8 @@ class SerializedAttentionRoPE(nn.Module):
             attention.
         rope_base: Frequency base of the rotary position embedding.
         qkv_dtype: `torch.float16` or `torch.bfloat16`: flash attention rounds $Q$, $K$, $V$ to it before the
-            rotation, rotates them in float32 and attends in it. `None` attends in bfloat16 without the rounding. The
-            manual attention path ignores it.
+            rotation, rotates them in float32 and attends in it; training in float16 needs a loss scale. `None` attends
+            in bfloat16 without the rounding. The manual attention path ignores it.
 
     Note:
         The input must be batch-blocked: each sample's points contiguous (a sorted `batch`), and
@@ -528,6 +545,7 @@ class SerializedAttentionRoPE(nn.Module):
             if self.upcast_softmax:
                 attn = attn.float()
 
+            attn.masked_fill_(layout["repeated"].view(-1, 1, 1, K), -math.inf)
             attn = attn.softmax(dim=-1)
             attn = F.dropout(attn, p=self.attn_drop, training=self.training).to(qkv.dtype)
             feat = (attn @ v).transpose(1, 2).reshape(-1, C)

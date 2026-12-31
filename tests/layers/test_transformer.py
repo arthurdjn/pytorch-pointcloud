@@ -216,6 +216,18 @@ def test_packed_attention_flash_attends_in_bfloat16_for_bfloat16_tokens() -> Non
     torch.testing.assert_close(flash, reference, atol=1e3, rtol=2e-2)
 
 
+@pytest.mark.skipif(not (_CUDA_AVAILABLE and _FLASH_ATTN_AVAILABLE), reason="flash attention needs CUDA and flash-attn")
+def test_packed_attention_flash_keeps_small_gradients() -> None:
+    torch.manual_seed(0)
+    attn = PackedAttention(64, 4).cuda()
+    x, _, cu_seqlens, max_seqlen = _packed_tokens((70, 120, 50), 64)
+    x, cu_seqlens = x.cuda(), cu_seqlens.cuda()
+
+    (scaled,) = torch.autograd.grad(attn(x, cu_seqlens, max_seqlen).square().mean(), attn.qkv.weight)
+    (small,) = torch.autograd.grad(attn(x, cu_seqlens, max_seqlen).square().mean() * 1e-6, attn.qkv.weight)
+    torch.testing.assert_close(small * 1e6, scaled)
+
+
 def test_packed_attention_without_flash_attn_installed_names_the_fallback(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("torch_pointcloud.layers.transformer._FLASH_ATTN_AVAILABLE", False)
 

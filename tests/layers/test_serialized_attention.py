@@ -1,4 +1,5 @@
-from typing import Dict, Optional, Tuple, Union
+from functools import partial
+from typing import Callable, Dict, Optional, Tuple, Union
 
 import pytest
 import torch
@@ -14,6 +15,11 @@ from torch_pointcloud.layers.serialized_attention import (
     split_batch,
 )
 from torch_pointcloud.transforms.functional import divisible_pad
+from torch_pointcloud.utils.imports import _CUDA_AVAILABLE, _FLASH_ATTN_AVAILABLE
+
+requires_flash_attn = pytest.mark.skipif(
+    not (_CUDA_AVAILABLE and _FLASH_ATTN_AVAILABLE), reason="flash attention needs CUDA and flash-attn"
+)
 
 
 def test_relative_positional_encoding_forward() -> None:
@@ -267,6 +273,84 @@ def test_serialized_attention_variants_accept_non_consecutive_batch_ids() -> Non
         assert torch.equal(out_gapped, attn(x, pos_grid, consecutive, pos=pos))
 
 
+@pytest.mark.parametrize(
+    "attention",
+    [
+        pytest.param(partial(SerializedAttention, use_flash_attn=False), id="default"),
+        pytest.param(SerializedAttentionRPE, id="rpe"),
+        pytest.param(partial(SerializedAttentionRoPE, use_flash_attn=False), id="rope"),
+    ],
+)
+def test_serialized_attention_sample_below_the_patch_size_attends_to_each_point_once(
+    attention: Callable[..., Union[SerializedAttention, SerializedAttentionRPE, SerializedAttentionRoPE]],
+) -> None:
+    torch.manual_seed(0)
+    attn = attention(channels=12, num_heads=2, patch_size=16)
+    x = 3 * torch.randn(10, 12)
+    pos = torch.randn(10, 3)
+    pos_grid = torch.randint(0, 8, (10, 3))
+    batch = torch.zeros(10, dtype=torch.long)
+
+    out = attn(x, pos_grid, batch, pos=pos)
+    attn.patch_size = 10  # one whole patch, no padding
+    torch.testing.assert_close(out, attn(x, pos_grid, batch, pos=pos))
+
+
+@requires_flash_attn
+@pytest.mark.parametrize("attention", [SerializedAttention, SerializedAttentionRoPE])
+def test_serialized_attention_dense_matches_flash(
+    attention: Callable[..., Union[SerializedAttention, SerializedAttentionRoPE]],
+) -> None:
+    torch.manual_seed(0)
+    flash = attention(channels=48, num_heads=4, patch_size=64, upcast_attn=False, upcast_softmax=False).cuda()
+    dense = attention(channels=48, num_heads=4, patch_size=64, use_flash_attn=False).cuda()
+    dense.load_state_dict(flash.state_dict())
+    batch = torch.repeat_interleave(torch.arange(4), torch.tensor([3, 40, 64, 150])).cuda()
+    x, pos = 3 * torch.randn(257, 48).cuda(), torch.randn(257, 3).cuda()
+
+    with torch.no_grad():
+        torch.testing.assert_close(dense(x, None, batch, pos=pos), flash(x, None, batch, pos=pos), atol=2e-2, rtol=2e-2)
+
+
+@pytest.mark.parametrize(
+    "dtype,requires_grad,flash_dtype",
+    [
+        pytest.param(torch.float32, True, torch.bfloat16, id="float32-training"),
+        pytest.param(torch.float32, False, torch.float16, id="float32-inference"),
+        pytest.param(torch.float16, True, torch.float16, id="float16"),
+        pytest.param(torch.bfloat16, False, torch.bfloat16, id="bfloat16"),
+    ],
+)
+def test_serialized_attention_flash_dtype(
+    dtype: torch.dtype, requires_grad: bool, flash_dtype: torch.dtype, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(serialized_attention, "_FLASH_ATTN_AVAILABLE", True)
+    attn = SerializedAttention(channels=12, num_heads=2, patch_size=8, upcast_attn=False, upcast_softmax=False)
+    attn.to(dtype).requires_grad_(requires_grad)
+    captured: Dict[str, Tensor] = {}
+
+    def capture_flash(qkv_packed: Tensor, *args: object) -> Tensor:
+        captured["qkv_packed"] = qkv_packed
+        return qkv_packed[:, 2]
+
+    monkeypatch.setattr(serialized_attention, "_flash_attend_qkv", capture_flash)
+    out = attn(torch.randn(16, 12, dtype=dtype), None, torch.zeros(16, dtype=torch.long))
+
+    assert captured["qkv_packed"].dtype == flash_dtype
+    assert out.dtype == dtype
+
+
+@requires_flash_attn
+def test_serialized_attention_flash_keeps_small_gradients() -> None:
+    torch.manual_seed(0)
+    attn = SerializedAttention(channels=48, num_heads=4, patch_size=64, upcast_attn=False, upcast_softmax=False).cuda()
+    x, batch = torch.randn(256, 48).cuda(), torch.zeros(256, dtype=torch.long).cuda()
+
+    (scaled,) = torch.autograd.grad(attn(x, None, batch).square().mean(), attn.qkv.weight)
+    (small,) = torch.autograd.grad(attn(x, None, batch).square().mean() * 1e-6, attn.qkv.weight)
+    torch.testing.assert_close(small * 1e6, scaled)
+
+
 def test_patch_layout_pads_to_whole_patches() -> None:
     batch = torch.tensor([0] * 6 + [1] * 4)
     layout = patch_layout(batch, patch_size=4, mode="all")
@@ -274,6 +358,13 @@ def test_patch_layout_pads_to_whole_patches() -> None:
     assert layout["unpadded_indices"].tolist() == [0, 1, 2, 3, 4, 5, 8, 9, 10, 11]
     assert layout["padded_batch"].tolist() == [0] * 8 + [1] * 4
     assert layout["cu_seqlens"].tolist() == [0, 4, 8, 12] and layout["cu_seqlens"].dtype == torch.int32
+    assert not layout["repeated"].any()
+
+
+def test_patch_layout_marks_the_repeated_slots_of_a_sample_below_the_patch_size() -> None:
+    layout = patch_layout(torch.tensor([0] * 5 + [1] * 3), patch_size=4, mode="all")
+    assert layout["padded_indices"].tolist() == [0, 1, 2, 3, 4, 1, 2, 3, 5, 6, 7, 5]
+    assert layout["repeated"].nonzero().flatten().tolist() == [11]
 
 
 @pytest.mark.parametrize("attention", ["default", "rpe"])
