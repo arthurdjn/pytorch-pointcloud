@@ -11,6 +11,7 @@ from torch_geometric.nn.pool import voxel_grid
 from torch_geometric.nn.pool.consecutive import consecutive_cluster
 from torch_geometric.utils import scatter
 
+from torch_pointcloud.ops.math import stable_scatter
 from torch_pointcloud.utils.conversion import convert_to_spconv_tensor
 from torch_pointcloud.utils.imports import _SPCONV_GITHUB_URL, optional_import
 
@@ -39,7 +40,7 @@ def dense_voxelize(x: Tensor, pos: Tensor, batch: Tensor, resolution: int, reduc
         raise ValueError(f"Position tensor must be 3D, but got a {pos.shape[1]}-D tensor.")
 
     _, C = x.shape
-    B = batch.max().item() + 1
+    B = int(batch.max()) + 1
 
     # Ensure coordinates are integers and within bounds
     pos_grid = pos.long().clamp(0, R - 1)
@@ -51,7 +52,7 @@ def dense_voxelize(x: Tensor, pos: Tensor, batch: Tensor, resolution: int, reduc
     voxel_idx = linear_voxel_idx + batch_offset
     # Use scatter to pool features
     max_voxel_idx = B * R * R * R
-    x_pooled = scatter(x, voxel_idx, dim=0, reduce=reduce, dim_size=max_voxel_idx)
+    x_pooled = stable_scatter(x, voxel_idx, dim=0, reduce=reduce, dim_size=max_voxel_idx)
     x_pooled = x_pooled.view(B, R, R, R, C)  # (B, z, y, x, C)
     return x_pooled.permute(0, 4, 3, 2, 1)  # (B, C, x, y, z)
 
@@ -347,7 +348,7 @@ def sparse_voxelize(
     if reduce == "first":
         x_voxel = x[first_permutation(cluster, len(batch_voxel))]
     else:
-        x_voxel = scatter(x, cluster, dim=0, reduce=reduce)
+        x_voxel = stable_scatter(x, cluster, dim=0, reduce=reduce)
 
     if return_inverse:
         return x_voxel, pos_voxel, batch_voxel, cluster
@@ -481,7 +482,7 @@ def dynamic_voxelize(
     nx, ny, nz = grid_size.tolist()
     linear = ((batch * nz + coords[:, 2]) * ny + coords[:, 1]) * nx + coords[:, 0]
     unique, inverse, counts = torch.unique(linear, return_inverse=True, return_counts=True)
-    voxels = scatter(points, inverse, dim=0, dim_size=unique.numel(), reduce="mean")
+    voxels = stable_scatter(points, inverse, dim=0, dim_size=unique.numel(), reduce="mean")
     voxel_indices = torch.stack(
         [
             unique // (nx * ny * nz),

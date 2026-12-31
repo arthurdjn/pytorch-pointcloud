@@ -17,6 +17,7 @@ from torch_geometric.utils import scatter
 import torch_pointcloud.transforms as T
 from torch_pointcloud.datasets.nuscenes import NUSCENES_DETECTION_CLASSES
 from torch_pointcloud.layers.bev_backbone import BEVResidualBackbone
+from torch_pointcloud.layers.spconv_blocks import SubMConv3d
 from torch_pointcloud.layers.transfusion_head import TransFusionHead, TransFusionHeadOutput
 from torch_pointcloud.layers.vfe import DynamicMeanVFE
 from torch_pointcloud.utils.data import DataKeys
@@ -305,7 +306,7 @@ class PatchMerging3D(nn.Module):
         super().__init__()
         self.dim = dim
         self.sub_conv = spconv.SparseSequential(
-            spconv.SubMConv3d(dim, dim, 3, bias=False, indice_key="subm"),
+            SubMConv3d(dim, dim, 3, bias=False, indice_key="subm"),
             nn.LayerNorm(dim),
             nn.GELU(),
         )
@@ -480,7 +481,7 @@ class LIONLayer(nn.Module):
             x_features = x.features[indices][mappings["flat2win"]]
             x_features = x_features.view(-1, self.group_size, x.features.shape[-1])
             x_features = block(x_features)
-            x.features[indices] = x_features.view(-1, x_features.shape[-1])[mappings["win2flat"]]
+            x.features[indices] = x_features.view(-1, x_features.shape[-1])[mappings["win2flat"]].to(x.features.dtype)
         return x
 
 

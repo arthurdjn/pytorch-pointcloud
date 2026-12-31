@@ -23,7 +23,6 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 from torch import Tensor
-from torch_geometric.utils import scatter
 
 import torch_pointcloud.transforms as T
 from torch_pointcloud.datasets.semantickitti import SEMANTIC_KITTI_CLASSES, SEMANTIC_KITTI_UNMERGED_LEARNING_MAP
@@ -32,6 +31,7 @@ from torch_pointcloud.layers.act import create_act
 from torch_pointcloud.layers.norms import create_norm
 from torch_pointcloud.layers.torchsparse_blocks import TorchSparseConvBlock, TorchSparseResidualBlock
 from torch_pointcloud.models._base import ClassificationModel, SemanticSegmentationModel
+from torch_pointcloud.ops.math import stable_scatter
 from torch_pointcloud.utils.conversion import ensure_tuple_size
 from torch_pointcloud.utils.data import DataKeys
 from torch_pointcloud.utils.imports import _TORCHSPARSE_GITHUB_URL, optional_import
@@ -81,7 +81,7 @@ def initial_voxelize(z: "PointTensor", init_res: float = 1.0, after_res: float =
     sparse_pos = torch.unique(new_int_pos, dim=0)
     idx_query = _sphashquery(new_int_pos, sparse_pos).reshape(-1)
 
-    sparse_feat = scatter(z.F, idx_query.long(), dim=0, reduce="mean")
+    sparse_feat = stable_scatter(z.F, idx_query.long(), dim=0, reduce="mean")
     new_tensor = SparseTensor(sparse_feat, sparse_pos, 1)
     z.additional_features["idx_query"][new_tensor.s] = idx_query
     z.C = new_float_pos
@@ -108,7 +108,7 @@ def point_to_voxel(x: "SparseTensor", z: "PointTensor") -> "SparseTensor":
     # Masking keeps the cached idx_query intact; an in-place clamp would destroy the -1 sentinel.
     idx_query = idx_query.reshape(-1)
     valid = idx_query >= 0
-    sparse_feat = scatter(z.F[valid], idx_query[valid].long(), dim=0, dim_size=x.C.shape[0], reduce="mean")
+    sparse_feat = stable_scatter(z.F[valid], idx_query[valid].long(), dim=0, dim_size=x.C.shape[0], reduce="mean")
     new_tensor = SparseTensor(sparse_feat, x.C, x.s)
     new_tensor._caches = x._caches
     return new_tensor

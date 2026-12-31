@@ -5,7 +5,7 @@ import torch
 from torch import Tensor, nn
 
 from torch_pointcloud.models.spunet import SparseUNetEncoder, SparseUNetSegmentation
-from torch_pointcloud.utils.imports import _SPCONV_AVAILABLE
+from torch_pointcloud.utils.imports import _CUDA_AVAILABLE, _SPCONV_AVAILABLE
 
 # See: https://docs.pytest.org/en/stable/how-to/skipping.html#summary
 pytestmark = pytest.mark.skipif(not _SPCONV_AVAILABLE, reason="spconv is not installed")
@@ -95,6 +95,30 @@ def test_spunet_forward_head_pre_logits(model_seg: SparseUNetSegmentation, data:
     feats = model_seg.forward_head(sparse_x, pre_logits=True)
     assert torch.equal(feats, sparse_x.features)
     assert feats.shape[1] == model_seg.decoder_channels[-1]
+
+
+@pytest.mark.skipif(not _CUDA_AVAILABLE, reason="CUDA not available")
+@pytest.mark.parametrize(
+    "dtype", [pytest.param(torch.float16, id="float16"), pytest.param(torch.bfloat16, id="bfloat16")]
+)
+def test_spunet_segmentation_inference_under_autocast(data: Dict[str, Tensor], dtype: torch.dtype) -> None:
+    torch.manual_seed(0)
+    model = SparseUNetSegmentation(
+        in_channels=6,
+        num_classes=10,
+        stem_channels=16,
+        encoder_channels=(16, 32),
+        decoder_channels=(16, 16),
+        encoder_depths=(1, 1),
+        decoder_depths=(1, 1),
+    )
+    model.cuda().eval()
+    inputs = [data[key].cuda() for key in ("x", "pos_grid", "batch")]
+    with torch.no_grad():
+        expected = model(*inputs)
+        with torch.autocast("cuda", dtype=dtype):
+            logits = model(*inputs)
+    assert (logits.float() - expected).abs().mean() < 0.02 * expected.abs().mean()
 
 
 def test_sparse_unet_encoder_rejects_mismatched_down_channels() -> None:

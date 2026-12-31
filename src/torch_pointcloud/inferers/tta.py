@@ -181,7 +181,7 @@ class TTASegmentationInferer(Inferer[Tensor]):
 
         for aug in tqdm(passes, desc="TTA", leave=False, disable=not self.progress):
             data_aug = dict(data) if aug is None else aug(dict(data))
-            pass_output = self.base(data_aug, predictor)
+            pass_output = self.base(data_aug, predictor).float()  # half precision under autocast
             if self.softmax:
                 pass_output = torch.softmax(pass_output, dim=-1)
 

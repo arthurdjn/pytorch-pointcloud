@@ -12,7 +12,7 @@ from torch_pointcloud.models.dgcnn import (
     DGCNNSegmentation,
 )
 from torch_pointcloud.utils.data import DataKeys, collate, select_inputs
-from torch_pointcloud.utils.imports import _PYG_LIB_AVAILABLE
+from torch_pointcloud.utils.imports import _CUDA_AVAILABLE, _PYG_LIB_AVAILABLE
 
 # See: https://docs.pytest.org/en/stable/how-to/skipping.html#summary
 pytestmark = pytest.mark.skipif(
@@ -103,6 +103,16 @@ def test_dgcnn_classification_forward(model_clf: DGCNNClassification, data: Dict
     logits = model_clf(data["x"], data["pos"], data["batch"])
     assert logits.shape == (int(data["batch"].max()) + 1, model_clf.num_classes)
     assert logits.dtype == data["x"].dtype
+
+
+@pytest.mark.skipif(not _CUDA_AVAILABLE, reason="CUDA is not available")
+def test_dgcnn_classification_runs_under_bfloat16_autocast(
+    model_clf: DGCNNClassification, data: Dict[str, Tensor]
+) -> None:
+    model_clf.cuda()
+    with torch.autocast("cuda", dtype=torch.bfloat16):
+        logits = model_clf(data["x"].cuda(), data["pos"].cuda(), data["batch"].cuda())
+    assert torch.isfinite(logits).all()
 
 
 def test_dgcnn_classification_reset_classifier(model_clf: DGCNNClassification, data: Dict[str, Tensor]) -> None:

@@ -1,9 +1,11 @@
-"""Tensor math: division with a default for zero denominators and a straight-through hard softmax."""
+"""Tensor math: division with a default for zero denominators, a scatter that stays exact in half precision and a
+straight-through hard softmax."""
 
-from typing import Union
+from typing import Optional, Union
 
 import torch
 from torch import Tensor
+from torch_geometric.utils import scatter
 
 
 def safe_divide(a: Tensor, b: Tensor, /, default: Union[float, Tensor] = float("nan")) -> Tensor:
@@ -36,7 +38,58 @@ def safe_divide(a: Tensor, b: Tensor, /, default: Union[float, Tensor] = float("
     b = b if torch.is_floating_point(b) else b.float()
     if isinstance(default, Tensor) and not torch.is_floating_point(default):
         default = default.float()
-    return torch.where(b != 0, a / b, default)
+    # The inner `where` keeps the gradient finite: that of `a / 0` is NaN even where the outer one discards it.
+    return torch.where(b != 0, a / torch.where(b != 0, b, 1), default)
+
+
+def stable_scatter(
+    src: Tensor,
+    index: Tensor,
+    dim: int = 0,
+    dim_size: Optional[int] = None,
+    reduce: str = "sum",
+) -> Tensor:
+    r"""`torch_geometric.utils.scatter`, with the same arguments, that reduces half-precision values in float32.
+
+    A scatter adds the values of a group in their own dtype. In half precision a sum can leave the range of `float16`,
+    and on CUDA, which adds the values one by one, the running sum and the count of a mean stop growing, at $256$ ones
+    in `bfloat16` and $2048$ in `float16`. Use this function for a `"sum"` or a `"mean"` over large groups, such as
+    whole clouds, in code that can run under autocast.
+
+    The result is cast back to the dtype of `src`: a `float16` sum above $65504$ is still infinite.
+
+    Args:
+        src: Values to reduce.
+        index: Group of every slice of `src` along `dim`, shape $(N,)$.
+        dim: Dimension along which to reduce.
+        dim_size: Number of groups $G$. `None` infers it from `index`.
+        reduce: Reduction: `"sum"`, `"mean"`, `"mul"`, `"min"` or `"max"`.
+
+    Returns:
+        The reduced values, in the dtype of `src`.
+
+    Shape:
+        - src: $(N, *)$ for `dim=0`
+        - index: $(N,)$
+        - output: $(G, *)$
+
+    Example:
+        ```pycon
+        >>> import torch
+        >>> from torch_geometric.utils import scatter
+        >>> from torch_pointcloud.ops.math import stable_scatter
+        >>> src = torch.full((1000, 1), 100.0, dtype=torch.float16)
+        >>> index = torch.zeros(1000, dtype=torch.long)
+        >>> scatter(src, index, reduce="mean")
+        tensor([[inf]], dtype=torch.float16)
+        >>> stable_scatter(src, index, reduce="mean")
+        tensor([[100.]], dtype=torch.float16)
+
+        ```
+    """
+    if src.dtype in (torch.float16, torch.bfloat16):
+        return scatter(src.float(), index, dim=dim, dim_size=dim_size, reduce=reduce).to(src.dtype)
+    return scatter(src, index, dim=dim, dim_size=dim_size, reduce=reduce)
 
 
 def hard_softmax(logits: Tensor, dim: int = -1) -> Tensor:

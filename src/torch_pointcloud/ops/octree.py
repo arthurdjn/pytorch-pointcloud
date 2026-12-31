@@ -110,6 +110,7 @@ def build_octree(
         depth=depth,
         full_depth=full_depth,
         batch_size=batch_size,
+        device=pos.device,
     )
     octree.build_octree(points)
 

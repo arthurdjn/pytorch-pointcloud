@@ -752,7 +752,7 @@ class RandLANetSegmentation(SemanticSegmentationModel):
     weights=WeightsDict(
         url="hf://torch-pointcloud/randlanet.semantickitti.tsung-han-wu/resolve/dc47307d49653d40e7e5450c1bf4ae2012992b93/model.safetensors",
         dataset="semantickitti",
-        metrics={"mIoU": 55.33, "OA": 90.06},
+        metrics={"mIoU": 55.34, "OA": 90.06},
         classes=SEMANTIC_KITTI_CLASSES,
         author="tsung-han-wu",
         license="MIT",
@@ -827,7 +827,7 @@ def _open3d_randlanet(**hparams: Any) -> RandLANetSegmentation:
         url="hf://torch-pointcloud/randlanet.semantickitti.open3d/resolve/103b4fc4f1563992fa090289b46909660c431b3d/model.safetensors",
         dataset="semantickitti",
         # NOTE: Open3D-ML's 52.8 is a 2020 patch-level validation; this is all of sequence 08 at full resolution.
-        metrics={"mIoU": 54.76, "OA": 90.19},
+        metrics={"mIoU": 54.77, "OA": 90.19},
         classes=SEMANTIC_KITTI_CLASSES,
         author="open3d",
         license="MIT",
@@ -881,7 +881,7 @@ def randlanet_open3d_semantickitti_seg(**hparams: Any) -> RandLANetSegmentation:
         url="hf://torch-pointcloud/randlanet.s3dis-area3.open3d/resolve/6a3e8db3f6a37c3dba1febd6b67ceaff1ccf315c/model.safetensors",
         dataset="s3dis-area3",
         # NOTE: Open3D-ML's 70.9 is the best epoch of a patch-level validation; this is all of Area 3, full resolution.
-        metrics={"mIoU": 70.43, "OA": 87.90},
+        metrics={"mIoU": 70.39, "OA": 87.86},
         classes=S3DIS_CLASSES,
         author="open3d",
         license="MIT",
@@ -935,7 +935,7 @@ def randlanet_open3d_s3dis_area3_seg(**hparams: Any) -> RandLANetSegmentation:
         url="hf://torch-pointcloud/randlanet.toronto3d.open3d/resolve/70bda7400a0944262eff307f946851183e892ec8/model.safetensors",
         dataset="toronto3d",
         # NOTE: Open3D-ML's 74.0 is the best epoch over ten random patches; this is the whole L002 tile.
-        metrics={"mIoU": 73.88, "OA": 95.85},
+        metrics={"mIoU": 74.01, "OA": 95.83},
         classes=TORONTO3D_CLASSES[1:],
         author="open3d",
         license="MIT",
@@ -992,7 +992,7 @@ def randlanet_open3d_toronto3d_seg(**hparams: Any) -> RandLANetSegmentation:
         dataset="semantic3d",
         # NOTE: Open3D-ML's two validation stations; other stations of both sites are training data.
         # Its 76.0 predates this checkpoint.
-        metrics={"mIoU": 90.34, "OA": 98.56},
+        metrics={"mIoU": 89.29, "OA": 98.34},
         classes=SEMANTIC3D_CLASSES[1:],
         author="open3d",
         license="MIT",
@@ -1049,7 +1049,7 @@ def randlanet_open3d_semantic3d_seg(**hparams: Any) -> RandLANetSegmentation:
         dataset="parislille3d",
         # NOTE: held-out Lille2 tile (the training tiles score 95.7).
         # Open3D-ML's 70.0 belongs to an earlier checkpoint trained at grid 0.06.
-        metrics={"mIoU": 83.05, "OA": 98.67},
+        metrics={"mIoU": 83.17, "OA": 98.64},
         classes=PARISLILLE3D_CLASSES[1:],
         author="open3d",
         license="MIT",

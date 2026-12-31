@@ -38,8 +38,7 @@ class OpenSceneOpenVocabularySegmentation(OpenVocabularySegmentationModel):
     `weights["prompt_template"]`.
 
     Note:
-        Run the model in float32 on a GPU: the sparse convolutions use the default algorithm of `spconv`, which is
-        CUDA-only, and the forward fails under `torch.autocast(dtype=torch.float16)`.
+        Run the model on a GPU: the sparse convolutions use the default algorithm of `spconv`, which is CUDA-only.
 
     Args:
         in_channels: Number of input feature channels. `x=None` feeds ones.
