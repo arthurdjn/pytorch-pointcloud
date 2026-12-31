@@ -403,6 +403,33 @@ def test_neighbor_search_batch_length_mismatch_raises(search: Callable[[Tensor, 
         search(torch.rand(6, 3), torch.zeros(9, dtype=torch.long))
 
 
+@pytest.mark.skipif(not _CUDA_AVAILABLE, reason="CUDA is not available")
+@pytest.mark.parametrize(
+    "search,dtype",
+    [
+        pytest.param(lambda pos, batch: knn(pos, pos, 16, batch, batch), torch.bfloat16, id="knn-bfloat16"),
+        pytest.param(lambda pos, batch: knn_graph(pos, 16, batch), torch.bfloat16, id="knn_graph-bfloat16"),
+        pytest.param(
+            lambda pos, batch: torch.stack(radius(pos, pos, 0.2, batch, batch, max_num_neighbors=512)),
+            torch.bfloat16,
+            id="radius-bfloat16",
+        ),
+        pytest.param(
+            lambda pos, batch: fps(pos, batch, ratio=0.25, random_start=False), torch.bfloat16, id="fps-bfloat16"
+        ),
+        pytest.param(
+            lambda pos, batch: fps(pos, batch, ratio=0.25, random_start=False), torch.float16, id="fps-float16"
+        ),
+    ],
+)
+def test_neighbor_search_takes_half_precision_positions(
+    search: Callable[[Tensor, Tensor], Tensor], dtype: torch.dtype
+) -> None:
+    pos = torch.rand(4096, 3, generator=torch.Generator().manual_seed(0)).to("cuda", dtype)
+    batch = torch.arange(4, device="cuda").repeat_interleave(1024)
+    assert torch.equal(search(pos, batch), search(pos.float(), batch))
+
+
 def test_cluster_ops_reject_padded_input() -> None:
     """A padded $(B, N, D)$ tensor must raise a packed-layout error, not fail deep inside the kernel."""
     padded = torch.randn(2, 8, 3)
