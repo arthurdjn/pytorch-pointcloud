@@ -34,7 +34,7 @@ if TYPE_CHECKING:
     import spconv.pytorch as spconv
     from mamba_ssm.ops.selective_scan_interface import mamba_inner_fn
 
-spconv, _IS_SPCONV_AVAILABLE = optional_import("spconv.pytorch", url=_SPCONV_GITHUB_URL)
+spconv, _ = optional_import("spconv.pytorch", url=_SPCONV_GITHUB_URL)
 mamba_inner_fn, _ = optional_import(
     "mamba_ssm.ops.selective_scan_interface", "mamba_inner_fn", url=_MAMBA_SSM_GITHUB_URL
 )
@@ -520,7 +520,6 @@ class LIONBlock(nn.Module):
         expand: int,
     ) -> None:
         super().__init__()
-        self.down_scales = [list(s) for s in down_scales]
         shifts = [False, shift]
         mamba_kwargs: Dict[str, Any] = dict(d_state=d_state, d_conv=d_conv, expand=expand)
 

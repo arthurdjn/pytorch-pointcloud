@@ -504,9 +504,6 @@ def spherical_points_lloyd(
     # Only keep points inside the sphere
     X = X[X.norm(dim=1) < radius0]
 
-    # Tensor for tracking the maximum moves
-    max_moves = torch.empty((0,), device=kernel_points.device)
-
     # Lloyd's algorithm iterations
     for _ in range(max_iter):
         if approximation == "monte-carlo":
@@ -529,10 +526,6 @@ def spherical_points_lloyd(
         # Update kernel points with momentum smoothing
         moves = (1 - momentum) * (new_kernel_points - kernel_points)
         kernel_points += moves
-
-        # Track the maximum move for each iteration
-        max_move_per_iter = torch.max(torch.norm(moves, dim=1))
-        max_moves = torch.cat((max_moves, max_move_per_iter.unsqueeze(0)))
 
         # Optional fixing of kernel positions
         if fixed_position == "center":

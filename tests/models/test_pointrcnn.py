@@ -1,4 +1,3 @@
-from pathlib import Path
 from typing import Any, Dict
 
 import pytest
@@ -6,7 +5,6 @@ import torch
 from torch import Tensor
 
 import torch_pointcloud.models.pointrcnn  # noqa: F401  (registers the model)
-from torch_pointcloud.config import DATA_DIR
 from torch_pointcloud.models import create_model, list_models
 from torch_pointcloud.models.pointrcnn import (
     PointHeadBox,
@@ -239,9 +237,6 @@ def test_pointrcnn_create_model_hparams() -> None:
     assert len(model.encoder.sa_blocks) == 4
     assert len(model.decoder.fp_blocks) == 4
     assert len(model.roi_head.sa_modules) == 3
-
-
-_KITTI_DIR = Path(DATA_DIR, "KITTI")
 
 
 @pytest.mark.pretrained
