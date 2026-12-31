@@ -57,6 +57,7 @@ All notable changes to this project are documented in this file. The format is b
 - Fixed the voxels of `Voxelize` and `voxelize` on integer positions with a fractional `size`, and with `origin="grid"` on positions whose minimum lies on a cell boundary.
 - Fixed the type hints of `sparse_voxelize(return_inverse=True)` called without `reduce`.
 - Fixed `rescale(method="bbox")` on batched positions of shape `(..., N, C)`.
+- Added a note to the installation page: the CPU-only `spconv` wheel needs `torch.set_num_threads(1)`.
 
 ## 0.0.23 (2026-12-22)
 
