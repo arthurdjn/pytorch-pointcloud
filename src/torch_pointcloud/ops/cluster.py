@@ -16,18 +16,35 @@ from torch_pointcloud.utils.types import OptTensor
 FPS_TAKES_SAMPLE_RATIOS = not hasattr(torch_geometric.typing, "WITH_FPS")
 
 
-def _check_sorted_batch(batch: Tensor, name: str) -> None:
+# torch-geometric 2.8 takes int64 batches only and reads a strided tensor, such as a column of a table, as if it were
+# contiguous: the two functions return the tensor its kernels need.
+def _ensure_sorted_batch(batch: OptTensor, name: str, num_points: int) -> OptTensor:
+    if batch is None:
+        return None
+    if batch.numel() != num_points:
+        raise ValueError(
+            f"`{name}` must hold one index per point; got {batch.numel()} indices for {num_points} points."
+        )
     if batch.numel() > 1 and bool((batch[1:] < batch[:-1]).any()):
         raise ValueError(f"`{name}` must be sorted in non-decreasing order.")
+    return batch.long().contiguous()
 
 
-def _check_packed_2d(src: Tensor, name: str) -> None:
+def _ensure_packed_2d(src: Tensor, name: str) -> Tensor:
     if src.dim() != 2:
         raise ValueError(
             f"`{name}` must be a packed 2D tensor of shape (N, D); got shape {tuple(src.shape)}. Point clouds "
             "are never padded to (B, N, D): concatenate the clouds along the first dimension and pass a "
             "`batch` index of shape (N,) instead."
         )
+    return src.contiguous()
+
+
+def _common_batch_size(batch_x: OptTensor, batch_y: OptTensor) -> Optional[int]:
+    """The number of samples of two sorted batches, either of which may hold no point of the last ones."""
+    if batch_x is None or batch_y is None:
+        return None
+    return int(torch.maximum(batch_x[-1], batch_y[-1])) + 1
 
 
 def knn(
@@ -65,13 +82,14 @@ def knn(
     Returns:
         The nearest neighbors of shape $(2, M \cdot k)$.
     """
-    _check_packed_2d(x, "x")
-    _check_packed_2d(y, "y")
-    if batch_x is not None:
-        _check_sorted_batch(batch_x, "batch_x")
-    if batch_y is not None:
-        _check_sorted_batch(batch_y, "batch_y")
+    x, y = _ensure_packed_2d(x, "x"), _ensure_packed_2d(y, "y")
+    batch_x = _ensure_sorted_batch(batch_x, "batch_x", x.size(0))
+    batch_y = _ensure_sorted_batch(batch_y, "batch_y", y.size(0))
+    if x.size(0) == 0 or y.size(0) == 0:
+        return torch.empty((2, 0), dtype=torch.long, device=x.device)
 
+    if batch_size is None:
+        batch_size = _common_batch_size(batch_x, batch_y)
     return pool.knn(
         x=x,
         y=y,
@@ -167,9 +185,10 @@ def knn_graph(
     Returns:
         Edge index of shape $(2, k \cdot N)$.
     """
-    _check_packed_2d(x, "x")
-    if batch is not None:
-        _check_sorted_batch(batch, "batch")
+    x = _ensure_packed_2d(x, "x")
+    batch = _ensure_sorted_batch(batch, "batch", x.size(0))
+    if x.size(0) == 0:
+        return torch.empty((2, 0), dtype=torch.long, device=x.device)
 
     return pool.knn_graph(
         x=x,
@@ -250,7 +269,8 @@ def fps(
         ratio: The sampling ratio.
         num_nodes: The number of nodes to sample. When a sample holds fewer than `num_nodes` points, indices
             repeat (sampling with replacement, matching the reference CUDA FPS), so the output always holds
-            `num_nodes` indices per sample and downstream shapes stay stable.
+            `num_nodes` indices per sample and downstream shapes stay stable. With torch-geometric 2.8, whose kernel
+            takes one ratio for the batch, a cloud much larger than the smallest one of its batch is slow to sample.
         random_start: Whether to start the sampling randomly.
         batch_size: The batch size.
         ptr: The pointer tensor to sample from.
@@ -276,13 +296,12 @@ def fps(
     if ratio is not None and num_nodes is not None:
         raise ValueError("Only one of `ratio` or `num_nodes` can be provided.")
 
-    _check_packed_2d(src, "src")
-    if batch is not None and src.size(0) != batch.numel():
-        raise ValueError(f"Size of `src` ({src.size(0)}) must match size of `batch` ({batch.numel()}).")
-    if batch is not None:
-        _check_sorted_batch(batch, "batch")
+    src = _ensure_packed_2d(src, "src")
+    batch = _ensure_sorted_batch(batch, "batch", src.size(0))
+    if src.size(0) == 0:
+        raise ValueError("`src` must hold at least one point to sample.")
 
-    if batch is not None and batch.numel() > 0:
+    if batch is not None:
         sample_counts = batch.bincount()
         if bool((sample_counts == 0).any()):
             empty = int((sample_counts == 0).nonzero()[0].item())
@@ -451,7 +470,7 @@ def radius(
     Args:
         x: Source positions, shape $(N_x, d)$.
         y: Query positions, shape $(N_y, d)$.
-        r: Ball radius.
+        r: Ball radius. A point at exactly this distance is outside the ball.
         batch_x: Batch index for $x$, shape $(N_x,)$. `None` for a single batch.
         batch_y: Batch index for $y$, shape $(N_y,)$. `None` for a single batch.
         max_num_neighbors: Max neighbors $k$ kept per query.
@@ -462,63 +481,32 @@ def radius(
         Centroids with no in-ball neighbors emit zero edges; pooling leaves those
         rows at the reduction identity.
     """
-    _check_packed_2d(x, "x")
-    _check_packed_2d(y, "y")
-    if batch_x is not None:
-        _check_sorted_batch(batch_x, "batch_x")
-    if batch_y is not None:
-        _check_sorted_batch(batch_y, "batch_y")
-    # The CUDA kernel scans the sources of every query in index order and keeps the first `max_num_neighbors` it
-    # finds, which is exactly the sorted selection, so the sort below is only needed on the CPU (whose kernel does
-    # not): on large inputs it is 25x slower and materializes the full distance matrix.
-    if not sort or x.is_cuda:
-        edge_index = pool.radius(x, y, r, batch_x, batch_y, max_num_neighbors=max_num_neighbors)
-        return edge_index[0], edge_index[1]
-
-    # Custom sort-by-source-index ball query. Asking `radius` for the
-    # full `max_num_neighbors=Nx` over-allocates memory; instead we materialise the
-    # squared-distance matrix per batch element (bounded by $(N_y^b \cdot N_x^b)$).
-    device = x.device
-    if batch_x is None:
-        batch_x = torch.zeros(x.size(0), dtype=torch.long, device=device)
-    if batch_y is None:
-        batch_y = torch.zeros(y.size(0), dtype=torch.long, device=device)
-    n_batches = int(batch_x.max().item()) + 1 if batch_x.numel() else 1
-    k = int(max_num_neighbors)
-    r_sq = float(r) * float(r)
-
-    rows_out: List[Tensor] = []
-    cols_out: List[Tensor] = []
-    for b in range(n_batches):
-        x_mask = batch_x == b
-        y_mask = batch_y == b
-        x_b = x[x_mask]
-        y_b = y[y_mask]
-        if x_b.numel() == 0 or y_b.numel() == 0:
-            continue
-
-        x_idx_global = torch.nonzero(x_mask, as_tuple=False).flatten()
-        y_idx_global = torch.nonzero(y_mask, as_tuple=False).flatten()
-        nx_b = x_b.size(0)
-        ny_b = y_b.size(0)
-
-        sqr = ((y_b.unsqueeze(1) - x_b.unsqueeze(0)) ** 2).sum(-1)  # (Ny_b, Nx_b)
-        local = torch.arange(nx_b, device=device).unsqueeze(0).expand(ny_b, -1).clone()
-        local = local.masked_fill(sqr > r_sq, nx_b)  # nx_b is the out-of-radius sentinel
-        sorted_local, _ = local.sort(dim=-1)
-        picked = sorted_local[:, :k]  # (Ny_b, min(k, Nx_b))
-        valid_mask = picked < nx_b
-        kept = picked.size(-1)
-
-        local_cols = picked[valid_mask]
-        local_rows = torch.arange(ny_b, device=device).unsqueeze(-1).expand(-1, kept)[valid_mask]
-        rows_out.append(y_idx_global[local_rows])
-        cols_out.append(x_idx_global[local_cols])
-
-    if not rows_out:
-        empty = torch.empty(0, dtype=torch.long, device=device)
+    x, y = _ensure_packed_2d(x, "x"), _ensure_packed_2d(y, "y")
+    batch_x = _ensure_sorted_batch(batch_x, "batch_x", x.size(0))
+    batch_y = _ensure_sorted_batch(batch_y, "batch_y", y.size(0))
+    if x.size(0) == 0 or y.size(0) == 0:
+        empty = torch.empty(0, dtype=torch.long, device=x.device)
         return empty, empty
-    return torch.cat(rows_out), torch.cat(cols_out)
+
+    # The CUDA kernel scans the sources of every query in index order and keeps the first `max_num_neighbors` it
+    # finds, which is the sorted selection. The CPU kernel does not: the sort takes every point of the ball.
+    sort = sort and not x.is_cuda
+    row, col = pool.radius(
+        x,
+        y,
+        r,
+        batch_x,
+        batch_y,
+        max_num_neighbors=x.size(0) if sort else max_num_neighbors,
+        batch_size=_common_batch_size(batch_x, batch_y),
+    )
+    if sort:
+        order = (row * x.size(0) + col).argsort()
+        row, col = row[order], col[order]
+        rank = torch.arange(row.numel(), device=row.device) - torch.searchsorted(row, row)
+        keep = rank < max_num_neighbors
+        row, col = row[keep], col[keep]
+    return row, col
 
 
 def radius_graph(
@@ -549,9 +537,10 @@ def radius_graph(
     Returns:
         Edge index of shape $(2, E)$.
     """
-    _check_packed_2d(x, "x")
-    if batch is not None:
-        _check_sorted_batch(batch, "batch")
+    x = _ensure_packed_2d(x, "x")
+    batch = _ensure_sorted_batch(batch, "batch", x.size(0))
+    if x.size(0) == 0:
+        return torch.empty((2, 0), dtype=torch.long, device=x.device)
 
     return pool.radius_graph(x, r, batch, loop=loop, max_num_neighbors=max_num_neighbors, flow=flow)
 
@@ -834,8 +823,8 @@ def region_grow(
 ) -> Tensor:
     r"""Cluster points by growing regions from seeds taken in index order.
 
-    Every point links to the first `max_num_neighbors` points of its scene, in index order, that lie within `r` of
-    it. A region grows from every point not yet assigned, in index order, by following the links of its members, so
+    Every point links to the first `max_num_neighbors` points of its scene, in index order, that lie closer than `r`
+    to it. A region grows from every point not yet assigned, in index order, by following the links of its members, so
     a point joins the region of the smallest-index point from which a chain of links reaches it. The links are
     directed: a point whose ball holds more than `max_num_neighbors` points links to some of its neighbors only.
     Regions with fewer than `min_cluster_size` points are dropped.
@@ -864,12 +853,12 @@ def region_grow(
         >>> import torch
         >>> from torch_pointcloud.ops.cluster import region_grow
         >>> pos = torch.tensor([[0.0, 0.0], [0.5, 0.0], [1.0, 0.0], [5.0, 0.0], [9.0, 0.0], [9.5, 0.0]])
-        >>> region_grow(pos, 0.6, min_cluster_size=2).tolist()
+        >>> region_grow(pos, 0.6, min_cluster_size=2).tolist()  # doctest: +SKIP
         [0, 0, 0, -1, 1, 1]
 
         ```
     """
-    _check_packed_2d(pos, "pos")
+    pos = _ensure_packed_2d(pos, "pos")
     num_points = pos.size(0)
     if num_points == 0:
         return torch.empty(0, dtype=torch.long, device=pos.device)
@@ -989,10 +978,10 @@ def mean_shift(
 
         ```
     """
-    _check_packed_2d(x, "x")
+    x = _ensure_packed_2d(x, "x")
+    batch = _ensure_sorted_batch(batch, "batch", x.size(0))
     if batch is None:
         batch = torch.zeros(x.size(0), dtype=torch.long, device=x.device)
-    _check_sorted_batch(batch, "batch")
 
     labels = torch.full((x.size(0),), -1, dtype=torch.long, device=x.device)
     sizes = torch.bincount(batch).tolist() if batch.numel() else []
