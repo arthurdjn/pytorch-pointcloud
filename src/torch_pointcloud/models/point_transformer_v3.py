@@ -1390,6 +1390,9 @@ class PointTransformerV3Segmentation(SemanticSegmentationModel):
 
     This segmentation variant uses an encoder-decoder architecture with skip connections.
 
+    The serialization curve spans the largest scene of the batch, so the predictions for a scene can change with the
+    scenes it is batched with; run one scene per batch to avoid it.
+
     Args:
         in_channels: Number of input channels.
         num_classes: Number of output classes for segmentation.
@@ -1770,7 +1773,8 @@ def joint_checkpoint_filter_fn(
     The checkpoints of :arxiv: [Point Prompt Training](https://arxiv.org/abs/2308.09718) hold one norm per dataset
     (`norm.{i}`) and one head per dataset. The heads are linear layers (`head.layers.{i}`), or share a projection
     $W x + b$ scored by cosine similarity against fixed embeddings $E$ of the class names. The length of the projection
-    is one positive factor per point, so the linear layer of weight $E W$ and bias $E b$ predicts the same class.
+    is one positive factor per point, so the linear layer of weight $E W$ and bias $E b$ predicts the same class. Its
+    softmax differs, so a vote over several passes can pick another class.
 
     Args:
         state_dict: State dict of the joint checkpoint.
@@ -2057,8 +2061,6 @@ _PTV3_DALES_TRANSFORMS = T.Compose(
         url="hf://jayakumarpujar/Ptv3/resolve/efe615b5b626e5a9587a15fc6d52dce7b61f8f0d/base_model_ptv3_dales_.pth",
         pretrained_filter_fn=segmentation_checkpoint_filter_fn,
         dataset="dales",
-        # NOTE: the model card's 69.29 is scored on one random draw of 24 000 grid-sampled points per 50 m block;
-        # this is every voxel, predicted in random groups of at most 24 000, scored on every point.
         metrics={"mIoU": 68.65, "OA": 96.47},
         classes=DALES_CLASSES,
         author="jayakumar-pujar",
@@ -2156,8 +2158,6 @@ _PTV3_GRIDNETHD_TRANSFORMS = T.Compose(
         url="hf://heig-vd-geo/PTv3_GridNet-HD_baseline/resolve/7bc24896b9b8cddd86335e90422e8834b69202a5/model_best_PTv3.pth",
         pretrained_filter_fn=segmentation_checkpoint_filter_fn,
         dataset="gridnet-hd",
-        # NOTE: the paper scores the test zones, whose labels are hidden: 69.32 over ten views, 66.86 in one; this is
-        # the six validation zones, which also selected this checkpoint, through the same chunked pipeline in one view.
         metrics={"mIoU": 71.61, "OA": 90.78},
         classes=GRIDNETHD_CLASSES,
         author="heig-vd-geo",
@@ -2243,8 +2243,6 @@ def ptv3_ppt_scannet20(**hparams: Any) -> PointTransformerV3Segmentation:
         url="hf://torch-pointcloud/ptv3-ppt.s3dis-area5.pointcept/resolve/3676e453f49e4e11ee727337450fed575ed4dbd3/model.safetensors",
         pretrained_filter_fn=partial(joint_checkpoint_filter_fn, dataset_index=1, class_offset=20),
         dataset="s3dis-area5",
-        # NOTE: the authors' test log scores 75.39 on rooms with the mesh normals of 2D-3D-S. `Stanford3dDataset_v1.2`
-        # has none, so the transform estimates them, which costs 0.8 mIoU in a single pass; the rest is unexplained.
         metrics={"mIoU": 74.04, "OA": 92.29, "simple/mIoU": 72.71, "simple/OA": 91.74},
         classes=S3DIS_CLASSES,
         author="pointcept",

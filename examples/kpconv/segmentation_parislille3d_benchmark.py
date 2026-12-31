@@ -1,4 +1,4 @@
-"""Benchmark the KP-FCNN Paris-Lille-3D model on the held-out tile with Open3D-ML's sphere-voting protocol."""
+"""Benchmark the KP-FCNN Paris-Lille-3D model on Lille2, one of its training tiles, with Open3D-ML's sphere voting."""
 
 import os
 from argparse import ArgumentParser, Namespace

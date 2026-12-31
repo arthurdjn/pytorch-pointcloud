@@ -623,7 +623,6 @@ def spformer_unet_scannet20(**hparams: Any) -> SPFormerUNetSegmentation:
     weights=WeightsDict(
         url="hf://torch-pointcloud/spformer-unet.scannet20.open3d/resolve/b354a4f33409effc955829c014035d5fdea7fae3/model.safetensors",
         dataset="scannet20",
-        # NOTE: Open3D-ML's 68 is at voxel level; this is full resolution through the inverse map (68.5 at voxel level).
         metrics={"mIoU": 67.71, "OA": 87.99},
         classes=SCANNET20_CLASSES,
         author="open3d",

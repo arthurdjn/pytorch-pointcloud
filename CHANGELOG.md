@@ -57,6 +57,9 @@ All notable changes to this project are documented in this file. The format is b
 - Added `RandomJitter(distribution="uniform")`, which draws the noise uniformly in `[-sigma, sigma]`.
 - Added `normalize_by_positive_neighbors` to `KPConv`, `KPConvBlock` and `KPResidualBlock`, and `max_num_neighbors` to `KPResidualBlock`.
 - Added a `prefix` argument to `extract_zip`, limiting the extracted members.
+- Added notes to the model tables and the parity plot, saying what was run where a score does not compare to its reference.
+- Documented that PTv3, LitePT, OctFormer, SphereFormer and RandLA-Net predictions depend on the other scenes of the batch.
+- Documented that RegTR needs roughly aligned clouds near the origin, and that the Cylinder3D weights fine-tune in float32 only.
 - Changed `KPConvBlock` and `KPResidualBlock` to pass the batch index to the normalizations that take one.
 - Renamed the `points` argument of `transform_points`, `minimal_enclosing_ball` and `rescale` to `pos`; the former keyword still works with a `FutureWarning` and will be removed in a future release.
 - Added Predator (`PredatorRegistration`) with the authors' 3DMatch, KITTI and ModelNet40 weights, and RegTR (`RegTRRegistration`) with their 3DMatch and ModelNet40 weights, and their benchmark scripts.

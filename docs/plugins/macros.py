@@ -325,7 +325,8 @@ def model_table(context: jinja2.runtime.Context, task: str) -> str:
 
     The catalog is synced from the registry by `docs/scripts/build_model_tables.py` (`make tables`). Checkpoints are
     grouped by evaluation dataset and ranked by the score this package measures, next to the score the reference
-    publishes. Each row carries the checkpoint name as its `id`, which the points of `parity_plot` link to.
+    publishes, with its note under the name. Each row carries the checkpoint name as its `id`, which the points of
+    `parity_plot` link to.
 
     Args:
         task: Registry task, for example `classification` or `semantic-segmentation`.
@@ -363,8 +364,9 @@ def model_table(context: jinja2.runtime.Context, task: str) -> str:
             arch, *tags = name.split(".")
             text = f"<span>{arch}</span>" + "".join(f'<wbr><span class="tp-catalog__tag">.{tag}</span>' for tag in tags)
             api = relative_link(context, f"api/models/{row['architecture']}.md")
+            note = f'<div class="tp-catalog__note">{html.escape(row["note"])}</div>' if row["note"] else ""
             cells = [
-                f'<td><a class="tp-catalog__name" href="{api}">{text}</a></td>',
+                f'<td><a class="tp-catalog__name" href="{api}">{text}</a>{note}</td>',
                 f'<td class="tp-num">{millions(row["params"])}</td>',
             ]
             if scored:
@@ -525,6 +527,7 @@ def parity_plot(context: jinja2.runtime.Context, task: Optional[str] = None) -> 
             "gap": signed(ours - ref),
             "params": row["params"],
             "license": LICENSE_LABELS.get(row["license"], row["license"]),
+            "note": row["note"],
         }
         attributes = " ".join(f'data-{key}="{html.escape(value)}"' for key, value in data.items())
         # Not an SVG `<a>`: instant navigation rewrites every `href` of an incoming page, and an SVG link's is

@@ -303,7 +303,8 @@ def box_average_precision(
         class_names: Name of each class index; with `average="none"` the per-class AP comes back as a
             `{name: ap}` dict instead of a tensor.
         interpolation: AP interpolation: `"all"` integrates the full precision-recall curve; `"r11"` /
-            `"r40"` sample the KITTI 11- / 40-point recall grids.
+            `"r40"` sample the KITTI 11- / 40-point recall grids, on which perfect predictions of a class with few
+            boxes score below $1$.
 
     Returns:
         The mAP as a float with `average="macro"` ($0$ when no class is scored), or the per-class AP, shape

@@ -796,6 +796,9 @@ class LitePTSegmentation(SemanticSegmentationModel):
     coarse stages keep only serialized attention, with the learned position embedding replaced by a 3D rotary
     embedding of the grid coordinates. The decoder unpools through the encoder skips without blocks by default.
 
+    The serialization curve spans the largest scene of the batch, so the predictions for a scene can change with the
+    scenes it is batched with; run one scene per batch to avoid it.
+
     Args:
         in_channels: Number of input channels.
         num_classes: Number of output classes; `0` drops the head and returns the decoder features.
@@ -848,7 +851,7 @@ class LitePTSegmentation(SemanticSegmentationModel):
 
         from torch_pointcloud.models import LitePTSegmentation
 
-        model = LitePTSegmentation(in_channels=6, num_classes=20, use_flash_attn=False).cuda()
+        model = LitePTSegmentation(in_channels=6, num_classes=20, use_flash_attn=False).cuda().eval()
         x = torch.randn(1000, 6).cuda()
         pos_grid = torch.cartesian_prod(torch.arange(10), torch.arange(10), torch.arange(10)).cuda()
         batch = torch.zeros(1000, dtype=torch.long).cuda()

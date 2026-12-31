@@ -180,7 +180,7 @@ $RUN examples/kpconv/segmentation_s3dis_benchmark.py --root "$ROOT" --model kpfc
 $RUN examples/kpconv/segmentation_s3dis_benchmark.py --root "$ROOT" --model kpfcnn.s3dis-area3.open3d
 $RUN examples/kpconv/segmentation_toronto3d_benchmark.py --root "$ROOT" --model kpfcnn.toronto3d.open3d
 $RUN examples/kpconv/segmentation_parislille3d_benchmark.py --root "$ROOT" --model kpfcnn-deform.parislille3d.open3d
-$RUN examples/kpconv/segmentation_semantickitti_benchmark.py --root "$ROOT" --model kpfcnn.semantickitti.open3d
+$RUN examples/kpconv/segmentation_semantickitti_benchmark.py --root "$ROOT" --model kpfcnn.semantickitti.open3d --limit 200
 $RUN examples/pointnet/segmentation_s3dis_benchmark.py --root "$ROOT" --model pointnet.s3dis-area5.xu-yan --areas Area_5
 $RUN examples/pointnet2/segmentation_s3dis_benchmark.py --root "$ROOT" --model pointnet2.s3dis-area5.xu-yan --areas Area_5
 $RUN examples/pointnet2/segmentation_s3dis_benchmark.py --root "$ROOT" --model pointnet2.s3dis-area1.openpoints --areas Area_1 --sw-batch-size 4

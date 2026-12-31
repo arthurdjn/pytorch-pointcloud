@@ -25,8 +25,9 @@
 
 ??? faq "Which models run on CPU?"
 
-    The point-based families: PointNet, PointNet++, DGCNN, PointNeXt, PointMLP, KPConv, RandLA-Net, PointConv,
-    Point Transformer V1 and V2, the masked point modeling backbones, VoteNet, Group-Free 3D, 3DETR and PointRCNN.
+    The point-based families: PointNet, PointNet++, DGCNN, PointCNN, PointNeXt, PointMLP, PCT, CurveNet, PVCNN, KPConv,
+    RandLA-Net, PointConv, Point Transformer V1 and V2, the masked point modeling backbones, VoteNet, Group-Free 3D,
+    3DETR, PointRCNN, GeoTransformer, Predator and RegTR.
     OctFormer, PointPillars, the pillar CenterPoint, and Volt with `use_flash_attn=False` run on CPU too. The other
     sparse-voxel and flash-attention families need a CUDA device: Point Transformer V3, Sonata, Concerto, Utonia,
     LitePT, Find3D, SpUNet, MinkUNet, OpenScene, RegionPLC, SPFormer-UNet, SPFormer, SGIFormer, SoftGroup, ForAINet,
@@ -73,7 +74,8 @@
     model_info("sonata-base.pretrain.fair")["weights"]["license"]  # 'CC-BY-NC-4.0'
     ```
 
-    Sonata, Concerto and Utonia are CC-BY-NC-4.0, so no commercial use. The others are MIT, Apache-2.0 or Etalab-2.0.
+    Sonata, Concerto and Utonia are CC-BY-NC-4.0, so no commercial use. The others are MIT, Apache-2.0, BSD-3-Clause
+    or Etalab-2.0.
     [`THIRD_PARTY_NOTICES.md`](https://github.com/arthurdjn/pytorch-pointcloud/blob/main/THIRD_PARTY_NOTICES.md) lists
     every source.
 

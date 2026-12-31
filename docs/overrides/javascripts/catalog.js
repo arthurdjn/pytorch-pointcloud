@@ -142,6 +142,12 @@
           values.appendChild(pair[1])
         })
         tooltip.replaceChildren(name, meta, values)
+        if (data.note) {
+          var note = document.createElement("div")
+          note.className = "tp-parity__tooltip-note"
+          note.textContent = data.note
+          tooltip.appendChild(note)
+        }
         tooltip.hidden = false
 
         var bounds = plot.getBoundingClientRect()

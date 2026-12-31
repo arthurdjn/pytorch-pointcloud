@@ -564,6 +564,9 @@ class SphereFormerSegmentation(SemanticSegmentationModel):
     real-valued coordinates `pos` (used by the attention), and a per-point `batch` index. The output is
     per-point class logits.
 
+    The attention windows start at the minimum corner of the whole batch, so the predictions for a scene change
+    with the scenes it is batched with; run one scene per batch to avoid it.
+
     Args:
         in_channels: Input feature channels.
         num_classes: Number of semantic classes.

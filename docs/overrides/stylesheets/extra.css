@@ -562,6 +562,11 @@ div > div.n {
   width: .55rem;
   height: .55rem;
 }
+.tp-parity__tooltip-note {
+  margin-top: .4rem;
+  text-align: left;
+  color: var(--md-default-fg-color--light);
+}
 .md-typeset .tp-parity__tooltip dl {
   display: grid;
   grid-template-columns: auto auto;
@@ -687,6 +692,10 @@ div > div.n {
   white-space: nowrap;
 }
 .md-typeset .tp-catalog__tag {
+  color: var(--md-default-fg-color--light);
+}
+.md-typeset .tp-catalog__note {
+  font-size: .6rem;
   color: var(--md-default-fg-color--light);
 }
 .md-typeset .tp-catalog__table .tp-catalog__score,
