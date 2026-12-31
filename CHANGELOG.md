@@ -27,7 +27,7 @@ All notable changes to this project are documented in this file. The format is b
 - Added a `sigma` option to `RandomColorShift` for normal per-channel offsets.
 - Fixed `LitDetectionModel` multiplying the scores of the anchor heads twice: their `decode` returns the per-class scores as `class_scores` instead of `class_probs`, which holds the class probabilities to multiply with the objectness in every detector.
 - Fixed the detection losses: a box label outside the classes raises a `ValueError`, `CenterHeadLoss`, `VoxelNeXtHeadLoss` and `TransFusionHeadLoss` give no target to a box centered outside the range, a NaN or missing velocity adds nothing, and `dir_limit_offset` of `AnchorHeadLoss`, which has no effect, is deprecated.
-- Fixed LION training from scratch: its state-space layers start with the decay rates and step sizes of Mamba, and the example does not decay them.
+- Fixed the start values of LION's state-space layers: the decay rates and step sizes of Mamba, with no weight decay on the rates in the training example.
 - Changed `LIONDetection` and `VoxelMambaDetection` to decode any number of classes: the exponent of the IoU rescoring is an `iou_rectifier` argument of the model, and `decode(iou_rectifier=None)` uses it (pass `0` for the scores without rescoring). Voxel Mamba rejects a grid larger than its Hilbert curves, and `MultiGroupAnchorHead` class groups out of order.
 - Changed the `select_inputs` error for a missing `batch_<key>` input to name the `cat_keys` to collate with.
 - Fixed the docs on the detector inputs, the models that need `spconv` or a CUDA device, the ignore index of the checkpoints and the keys and terms of use of the datasets.
