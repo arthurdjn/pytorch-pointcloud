@@ -144,8 +144,8 @@ def rescale(
     if pos.shape[-2] == 0:
         return pos
     if method == "bbox":
-        bbmin = pos.min(dim=-2).values
-        bbmax = pos.max(dim=-2).values
+        bbmin = pos.min(dim=-2, keepdim=True).values
+        bbmax = pos.max(dim=-2, keepdim=True).values
         center = (bbmin + bbmax) / 2
         radius = (bbmax - bbmin).max() / 2
         return (pos - center) / (radius + eps)
