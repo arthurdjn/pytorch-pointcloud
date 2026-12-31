@@ -834,20 +834,22 @@ def test_create_model_checkpoint_path(tmp_path: Path) -> None:
     assert torch.equal(model.encoder.weight, reference.encoder.weight)
 
 
-def test_create_model_checkpoint_of_another_shape_warns_unless_hparams_are_overridden(tmp_path: Path) -> None:
+def test_create_model_checkpoint_of_another_shape_warns(tmp_path: Path) -> None:
     checkpoint_path = tmp_path / "checkpoint.pt"
     torch.save(DummyClassificationModel(in_channels=4).state_dict(), checkpoint_path)
-    # Nothing was asked that changes the model: weights that do not fit are a surprise.
     with pytest.warns(UserWarning, match=r": encoder\.weight \(checkpoint \(8, 4\), model \(8, 3\)\)\.$"):
         create_model("dummy.classification", task="classification", checkpoint_path=checkpoint_path)
 
 
-@pytest.mark.filterwarnings("error::UserWarning")
-def test_create_model_checkpoint_of_another_shape_is_quiet_when_hparams_are_overridden(tmp_path: Path) -> None:
+def test_create_model_checkpoint_of_another_shape_warns_when_hparams_are_overridden(tmp_path: Path) -> None:
     reference = DummyClassificationModel(in_channels=4)
     checkpoint_path = tmp_path / "checkpoint.pt"
     torch.save(reference.state_dict(), checkpoint_path)
-    model = create_model("dummy.classification", task="classification", checkpoint_path=checkpoint_path, num_classes=7)
+    with pytest.warns(UserWarning, match=r"encoder\.weight \(checkpoint \(8, 4\), model \(8, 3\)\)") as record:
+        model = create_model(
+            "dummy.classification", task="classification", checkpoint_path=checkpoint_path, num_classes=7
+        )
+    assert len(record) == 1
     assert isinstance(model, DummyClassificationModel)
     assert isinstance(model.fc, nn.Linear)
     assert model.fc.weight.shape == (7, 8)
