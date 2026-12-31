@@ -149,15 +149,6 @@ def test_voxel_mamba_decodes_any_number_of_classes() -> None:
 
 
 @pytest.mark.skipif(not (_MAMBA_SSM_AVAILABLE and _SPCONV_AVAILABLE), reason="mamba_ssm or spconv is not installed")
-def test_voxel_mamba_decode_rescores_with_the_registered_rectifier() -> None:
-    model = create_model("voxel-mamba.waymo", task="detection")
-    assert isinstance(model, VoxelMambaDetection)
-    out = _make_head_output(3)
-    expected = model.head.decode(out, iou_rectifier=(0.68, 0.71, 0.65))
-    assert torch.equal(model.decode(out)["scores"], expected["scores"])
-
-
-@pytest.mark.skipif(not (_MAMBA_SSM_AVAILABLE and _SPCONV_AVAILABLE), reason="mamba_ssm or spconv is not installed")
 def test_voxel_mamba_decode_validates_iou_rectifier_length() -> None:
     """`iou_rectifier` must carry one exponent per class; a mismatched length raises instead of misindexing."""
     model = create_model("voxel-mamba.waymo", task="detection")
@@ -166,6 +157,8 @@ def test_voxel_mamba_decode_validates_iou_rectifier_length() -> None:
     with pytest.raises(ValueError, match="iou_rectifier"):
         model.decode(out, iou_rectifier=(0.68, 0.71))
     det = model.decode(out, top_k=8)
+    registered = model.head.decode(out, top_k=8, iou_rectifier=(0.68, 0.71, 0.65))
+    assert torch.equal(det["scores"], registered["scores"])
     assert det["boxes"].shape == (8, 7)
     assert det["labels"].dtype == torch.long
     assert int(det["labels"].max()) < 3
