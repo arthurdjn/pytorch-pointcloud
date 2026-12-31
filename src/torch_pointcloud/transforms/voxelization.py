@@ -240,8 +240,7 @@ class DivisiblePad(DictTransform, Randomizable):
             `None` draws from the global generator (see `Randomizable`).
         dst_inverse_key: Key for the source-to-padded row map (see the module docs on sampling keys); composes
             with any prior value at the same key. `None` (the default) disables it.
-        allow_missing_keys: If `True`, return the data unchanged when `ref_key`
-            is missing instead of raising.
+        allow_missing_keys: Has no effect, `ref_key` is always required.
 
     Example:
         ```python
@@ -274,9 +273,6 @@ class DivisiblePad(DictTransform, Randomizable):
     def transform(self, data: Dict[str, Any]) -> Dict[str, Any]:
         d = dict(data)
         if self.ref_key not in d:
-            if self.allow_missing_keys:
-                return d
-
             raise KeyError(f"`DivisiblePad` requires {self.ref_key!r} in data.")
 
         ref = d[self.ref_key]
@@ -680,7 +676,7 @@ class Voxelize(DictTransform, Randomizable):
             `False` (default) for deterministic validation.
         seed: Seed for the random voxel representative (`random_first`);
             `None` draws from the global generator (see `Randomizable`).
-        allow_missing_keys: If `True`, return the data unchanged when `pos_key` is missing and skip absent `keys`.
+        allow_missing_keys: If `True`, silently skip absent `keys`. `pos_key` is always required.
 
     Raises:
         ValueError: If `size` is not positive, or `pos_reduce` / `method` / `origin` / any `reduce` entry is
@@ -744,9 +740,6 @@ class Voxelize(DictTransform, Randomizable):
     def transform(self, data: Dict[str, Any]) -> Dict[str, Any]:
         data = dict(data)
         if self.pos_key not in data:
-            if self.allow_missing_keys:
-                return data
-
             raise KeyError(f"`Voxelize` requires {self.pos_key!r} in data.")
 
         pos = data[self.pos_key]

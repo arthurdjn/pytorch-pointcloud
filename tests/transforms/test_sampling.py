@@ -670,17 +670,11 @@ def test_random_plane_crop_keeps_at_least_one_point(num_nodes: int) -> None:
 def test_random_plane_crop_missing_keys() -> None:
     with pytest.raises(KeyError, match="pos"):
         T.RandomPlaneCrop("pos", ratio=0.5)({"x": torch.rand(5, 3)})
-    assert set(T.RandomPlaneCrop("pos", ratio=0.5, allow_missing_keys=True)({"x": torch.rand(5, 3)})) == {"x"}
+    crop = T.RandomPlaneCrop("pos", ratio=0.5, keys="normal", allow_missing_keys=True)
+    assert set(crop({"pos": torch.rand(5, 3)})) == {"pos"}
 
 
 @pytest.mark.parametrize("ratio", [pytest.param(0.0, id="zero"), pytest.param(1.5, id="above-one")])
 def test_random_plane_crop_rejects_invalid_ratios(ratio: float) -> None:
     with pytest.raises(ValueError, match="ratio"):
         T.RandomPlaneCrop("pos", ratio=ratio)
-
-
-def test_sphere_crop_stores_its_center_when_skipped() -> None:
-    pos = torch.tensor([[0, 0, 0], [2, 4, 6]])
-    out = T.SphereCrop(pos_key="pos", radius=1.0, p=0.0, dst_center_key="center")({"pos": pos})
-    assert torch.equal(out["pos"], pos)
-    assert torch.equal(out["center"], torch.tensor([1.0, 2.0, 3.0]))

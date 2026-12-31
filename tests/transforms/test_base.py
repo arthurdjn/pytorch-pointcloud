@@ -84,10 +84,6 @@ def test_compose_over_list_applies_per_item() -> None:
         T.RenameItems(keys=["absent"], dst_keys=["new"], allow_missing_keys=True),
         T.CopyItems(keys=["absent"], dst_keys=["new"], allow_missing_keys=True),
         T.KeepItems(keys=["pos"], allow_missing_keys=True),
-        T.FarthestPointSample(pos_key="absent", num_samples=2, allow_missing_keys=True),
-        T.RemoveNearOrigin(pos_key="absent", allow_missing_keys=True),
-        T.SphereCrop(pos_key="absent", radius=1.0, allow_missing_keys=True),
-        T.Voxelize(pos_key="absent", pos_reduce="mean", size=0.1, allow_missing_keys=True),
         T.Cat(keys=["absent"], dst_key="feat", allow_missing_keys=True),
     ],
     ids=lambda t: type(t).__name__,
@@ -121,6 +117,25 @@ def test_allow_missing_keys_true_is_noop(transform: T.DictTransform) -> None:
 def test_allow_missing_keys_false_raises(transform: T.DictTransform) -> None:
     with pytest.raises(KeyError, match="absent"):
         transform({"pos": torch.randn(5, 3)})
+
+
+@pytest.mark.parametrize(
+    "transform",
+    [
+        pytest.param(T.ApplyMask("pos", mask_key="absent", allow_missing_keys=True), id="ApplyMask"),
+        pytest.param(T.RemoveNearOrigin("absent", allow_missing_keys=True), id="RemoveNearOrigin"),
+        pytest.param(T.FarthestPointSample("absent", num_samples=2, allow_missing_keys=True), id="FarthestPointSample"),
+        pytest.param(T.SphereCrop("absent", radius=1.0, allow_missing_keys=True), id="SphereCrop"),
+        pytest.param(T.RandomPlaneCrop("absent", ratio=0.5, allow_missing_keys=True), id="RandomPlaneCrop"),
+        pytest.param(T.RandomBlockCrop("absent", allow_missing_keys=True), id="RandomBlockCrop"),
+        pytest.param(T.Voxelize("absent", "mean", size=0.1, allow_missing_keys=True), id="Voxelize"),
+        pytest.param(T.DivisiblePad(4, ref_key="absent", allow_missing_keys=True), id="DivisiblePad"),
+        pytest.param(T.InstanceToBox("absent", allow_missing_keys=True), id="InstanceToBox"),
+    ],
+)
+def test_required_key_raises_even_when_missing_keys_are_allowed(transform: T.DictTransform) -> None:
+    with pytest.raises(KeyError, match="absent"):
+        transform({"pos": torch.randn(5, 3), "segment": torch.zeros(5, dtype=torch.long)})
 
 
 def test_transforms_do_not_mutate_input_dict(sample_scene: dict) -> None:

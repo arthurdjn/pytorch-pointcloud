@@ -16,10 +16,6 @@ def _box(heading: float = 0.0) -> Tensor:
     return torch.tensor([[1.0, 0.5, 0.3, 0.8, 0.6, 0.4, heading]])
 
 
-def _half_extent(box: Tensor) -> Tensor:
-    return torch.cat([box[0:3], box[3:6] / 2, box[6:7]])
-
-
 def test_flip_boxes_yz_plane() -> None:
     box = _box(heading=0.2)
     flipped = F.flip_boxes(box, axis=0)
@@ -59,19 +55,11 @@ def test_translate_boxes_centers_only() -> None:
     assert torch.allclose(shifted[:, 3:7], box[:, 3:7])
 
 
-def test_points_in_oriented_box_axis_aligned() -> None:
-    box = torch.tensor([1.0, 0.5, 0.3, 0.4, 0.3, 0.2, 0.0])  # half extents
-    pts = torch.tensor([[1.0, 0.5, 0.3], [1.4, 0.5, 0.3], [2.0, 0.5, 0.3]])
-    mask = F.points_in_oriented_box(pts, box)
-    assert mask.tolist() == [True, True, False]
-
-
-def test_points_in_oriented_box_yaw_aware() -> None:
+def test_points_in_oriented_box_is_deprecated() -> None:
     box = torch.tensor([1.0, 0.5, 0.3, 0.4, 0.3, 0.2, math.pi / 2])  # half extents
-    corner = torch.tensor([[1.0 + 0.3, 0.5 + 0.4, 0.3]])
-    outside = torch.tensor([[1.0 + 0.4, 0.5, 0.3]])
-    assert F.points_in_oriented_box(corner, box).tolist() == [True]
-    assert F.points_in_oriented_box(outside, box).tolist() == [False]
+    pos = torch.tensor([[1.2, 0.8, 0.3], [1.35, 0.5, 0.3]])
+    with pytest.warns(FutureWarning, match="points_in_boxes"):
+        assert F.points_in_oriented_box(pos, box).tolist() == [True, False]
 
 
 def test_random_flip_boxes_preserves_membership() -> None:
@@ -79,7 +67,7 @@ def test_random_flip_boxes_preserves_membership() -> None:
     face = torch.tensor([[1.4, 0.5, 0.3]])
     data = {"pos": face.clone(), "box": box.clone()}
     out = T.RandomFlip(keys="pos", box_key="box", axes=(0,), p=1.0, seed=0)(data)
-    assert F.points_in_oriented_box(out["pos"], _half_extent(out["box"][0])).item()
+    assert points_in_boxes(out["pos"], out["box"]).item()
 
 
 def test_random_rotate_boxes_preserves_membership() -> None:
@@ -87,7 +75,7 @@ def test_random_rotate_boxes_preserves_membership() -> None:
     face = torch.tensor([[1.4, 0.5, 0.3]])
     data = {"pos": face.clone(), "box": box.clone()}
     out = T.RandomRotate(keys="pos", box_key="box", angle_range=(25.0, 25.0), p=1.0, seed=0)(data)
-    assert F.points_in_oriented_box(out["pos"], _half_extent(out["box"][0])).item()
+    assert points_in_boxes(out["pos"], out["box"]).item()
 
 
 def test_random_rotate_boxes_containment_is_exact() -> None:
@@ -99,11 +87,11 @@ def test_random_rotate_boxes_containment_is_exact() -> None:
     box = torch.cat([center, dims, torch.tensor([heading])]).unsqueeze(0)
     local = (torch.rand(500, 3, generator=gen) - 0.5) * dims * 0.99
     pos = local @ F.rotation_matrix(heading, axis=2).T + center
-    assert F.points_in_oriented_box(pos, _half_extent(box[0])).all()
+    assert points_in_boxes(pos, box).all()
 
     data = {"pos": pos, "box": box.clone()}
     out = T.RandomRotate(keys="pos", box_key="box", angle_range=(140.0, 140.0), p=1.0, seed=0)(data)
-    assert F.points_in_oriented_box(out["pos"], _half_extent(out["box"][0])).all()
+    assert points_in_boxes(out["pos"], out["box"]).all()
 
     rotation = F.rotation_matrix(math.radians(140.0), axis=2)
     assert torch.allclose(box_corners(out["box"]), box_corners(box) @ rotation.T, atol=1e-5)
@@ -114,7 +102,7 @@ def test_random_scale_boxes_preserves_membership() -> None:
     face = torch.tensor([[1.4, 0.5, 0.3]])
     data = {"pos": face.clone(), "box": box.clone()}
     out = T.RandomScale(keys="pos", box_key="box", scale_range=(1.3, 1.3), p=1.0, seed=0)(data)
-    assert F.points_in_oriented_box(out["pos"], _half_extent(out["box"][0])).item()
+    assert points_in_boxes(out["pos"], out["box"]).item()
 
 
 def test_random_translate_boxes_move_with_points() -> None:
@@ -124,7 +112,7 @@ def test_random_translate_boxes_move_with_points() -> None:
     out = T.RandomTranslate(keys="pos", box_key="box", translation_range=(0.7, 0.7), p=1.0, seed=0)(data)
     assert torch.allclose(out["box"][:, 0:3], box[:, 0:3] + 0.7)
     assert torch.allclose(out["box"][:, 3:7], box[:, 3:7])
-    assert F.points_in_oriented_box(out["pos"], _half_extent(out["box"][0])).item()
+    assert points_in_boxes(out["pos"], out["box"]).item()
 
 
 def test_random_rotate_boxes_p_zero_is_noop() -> None:
@@ -145,7 +133,7 @@ def test_random_rotate_boxes_votes_stay_consistent() -> None:
     expected = out["box"][:, 0:3] - out["pos"]
     assert torch.allclose(out["vote_label"][:, 0:3], expected, atol=1e-5)
     assert torch.allclose(out["vote_label"][:, 3:6], expected, atol=1e-5)
-    assert F.points_in_oriented_box(out["pos"], _half_extent(out["box"][0])).item()
+    assert points_in_boxes(out["pos"], out["box"]).item()
 
 
 def test_random_scale_boxes_votes_stay_consistent() -> None:

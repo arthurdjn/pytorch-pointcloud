@@ -1,4 +1,5 @@
 import math
+from typing import Any
 
 import pytest
 import torch
@@ -241,6 +242,20 @@ def test_shift_chained_disjoint_axes_match_pointcept_centering() -> None:
     out = F.shift(out, method="min", axes=[2])
     expected = torch.tensor([[-1.0, -2.0, 0.0], [1.0, 2.0, 6.0]])
     assert torch.allclose(out, expected)
+
+
+@pytest.mark.parametrize(
+    "method",
+    [
+        pytest.param("bbox", id="bbox"),
+        pytest.param("centroid", id="centroid"),
+        pytest.param("min", id="min"),
+    ],
+)
+def test_shift_batched_clouds_each_by_its_own_offset(method: Any) -> None:
+    x = torch.rand(2, 5, 3)
+    expected = torch.stack([F.shift(cloud, method, axes=[0, 2]) for cloud in x])
+    assert torch.equal(F.shift(x, method, dim=1, axes=[0, 2]), expected)
 
 
 def test_functional_shift_empty_passthrough() -> None:

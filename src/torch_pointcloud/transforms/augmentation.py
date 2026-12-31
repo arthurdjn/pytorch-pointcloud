@@ -96,8 +96,9 @@ class RandomRotate(DictTransform, Randomizable):
         dst_box_key: Where to store the rotated boxes. Defaults to `box_key` (in-place).
         seed: Seed of the transform's own random stream; `None` draws from the global generator (see `Randomizable`).
         allow_missing_keys: If `True`, silently skip absent keys.
-        dst_transform_key: Key of the $(4, 4)$ transform that records the motion applied to the positions; a transform
-            already under that key is composed with it. `None` (the default) records nothing.
+        dst_transform_key: Key of the $(4, 4)$ transform that records the motion, from the old positions to the new
+            ones; a transform already under that key is composed with it. When the source of a registration pair
+            moves, use another key than its source-to-reference `transform`. `None` (the default) records nothing.
     """
 
     def __init__(
@@ -668,8 +669,9 @@ class RandomTranslate(DictTransform, Randomizable):
         seed: Seed of the transform's own random stream; `None` draws from the global generator (see `Randomizable`).
         distribution: `uniform` or `normal` draws of every axis of the translation.
         allow_missing_keys: If `True`, silently skip absent keys.
-        dst_transform_key: Key of the $(4, 4)$ transform that records the motion applied to the positions; a transform
-            already under that key is composed with it. `None` (the default) records nothing.
+        dst_transform_key: Key of the $(4, 4)$ transform that records the motion, from the old positions to the new
+            ones; a transform already under that key is composed with it. When the source of a registration pair
+            moves, use another key than its source-to-reference `transform`. `None` (the default) records nothing.
     """
 
     def __init__(
@@ -1063,9 +1065,6 @@ def color_auto_contrast(color: Tensor, blend: float = 0.5, int_color: bool = Fal
     out = color.float()
     lo = out.min(dim=0).values
     hi = out.max(dim=0).values
-    if not bool((hi > lo).any()):
-        return color  # a flat cloud has no contrast to stretch
-
     scale = max_val / (hi - lo).clamp(min=1e-6)
     stretched = (out - lo) * scale
     blended = torch.where(hi > lo, blend * stretched + (1.0 - blend) * out, out)

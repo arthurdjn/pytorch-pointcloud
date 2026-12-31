@@ -373,9 +373,9 @@ class FarthestPointSample(DictTransform):
         `torch_pointcloud.transforms.functional.farthest_point_sample`
 
     Note:
-        The underlying `fps` does not accept a `torch.Generator`. To make
-        `random_start=True` reproducible, seed PyTorch globally via
-        `torch.manual_seed(...)` before applying this transform.
+        `random_start=True` draws from the random generator of the kernel, which `torch.manual_seed` does not seed:
+        `DataLoader` workers repeat the same few start points in every epoch. For a random start that follows the
+        seed, apply `ShufflePoint` first and keep `random_start=False`.
 
     Args:
         pos_key: The key holding the positions used for FPS.
@@ -385,7 +385,7 @@ class FarthestPointSample(DictTransform):
         random_start: Whether to start the sampling from a random point.
         dst_index_key: Key for the output-to-input row map (see the module docs on sampling keys); `None` (the
             default) disables it.
-        allow_missing_keys: If `True`, the transform will not raise an error if the keys are not present in the data.
+        allow_missing_keys: If `True`, silently skip absent `keys`. `pos_key` is always required.
     """
 
     def __init__(
@@ -411,9 +411,6 @@ class FarthestPointSample(DictTransform):
     def transform(self, data: Dict[str, Any]) -> Dict[str, Any]:
         d = dict(data)
         if self.pos_key not in d:
-            if self.allow_missing_keys:
-                return d
-
             raise KeyError(f"`FarthestPointSample` requires {self.pos_key!r} in data.")
 
         indices = farthest_point_sample(
@@ -563,14 +560,13 @@ class SphereCrop(DictTransform, Randomizable):
             no cap is applied; otherwise the `max_nodes` points nearest the center are kept.
         max_ratio: Optional cap as a fraction of the input point count (keeps that fraction of the points nearest
             the center); combined with `max_nodes` by the minimum.
-        dst_center_key: Key receiving the center $(D,)$ of the sphere, also when the crop is not applied; `None` does
-            not store it.
+        dst_center_key: Key receiving the center $(D,)$ the crop was taken around; `None` does not store it.
         p: Probability of applying the transform.
         seed: Seed for the random center (`center="random_point"`) and the probability draw;
             `None` draws from the global generator (see `Randomizable`).
         dst_index_key: Key for the output-to-input row map (see the module docs on sampling keys); `None` (the
             default) disables it.
-        allow_missing_keys: If `True`, silently skip absent keys.
+        allow_missing_keys: If `True`, silently skip absent `keys`. `pos_key` is always required.
     """
 
     def __init__(
@@ -626,21 +622,17 @@ class SphereCrop(DictTransform, Randomizable):
     def transform(self, data: Dict[str, Any]) -> Dict[str, Any]:
         data = dict(data)
         if self.pos_key not in data:
-            if self.allow_missing_keys:
-                return data
-
             raise KeyError(f"`SphereCrop` requires {self.pos_key!r} in data.")
+
+        if torch.rand(1, generator=self.R).item() >= self.p:
+            if self.dst_index_key is not None and self.dst_index_key not in data:
+                n = data[self.pos_key].shape[0]
+                data[self.dst_index_key] = torch.arange(n, device=data[self.pos_key].device)
+            return data
 
         # pos may be integer grid coords (post-Voxelize); norm() needs float.
         pos = data[self.pos_key]
         pos = pos if pos.is_floating_point() else pos.float()
-        if torch.rand(1, generator=self.R).item() >= self.p:
-            if self.dst_center_key is not None:
-                data[self.dst_center_key] = self._resolve_center(pos).clone()
-            if self.dst_index_key is not None and self.dst_index_key not in data:
-                data[self.dst_index_key] = torch.arange(pos.shape[0], device=pos.device)
-            return data
-
         center = self._resolve_center(pos)
         if self.dst_center_key is not None:
             data[self.dst_center_key] = center.clone()
@@ -676,7 +668,7 @@ class RandomPlaneCrop(DictTransform, Randomizable):
         seed: Seed of the transform's own random stream; `None` draws from the global generator (see `Randomizable`).
         dst_index_key: Key for the output-to-input row map (see the module docs on sampling keys); `None` (the
             default) disables it.
-        allow_missing_keys: If `True`, silently skip absent keys.
+        allow_missing_keys: If `True`, silently skip absent `keys`. `pos_key` is always required.
 
     Example:
         ```pycon
@@ -717,9 +709,6 @@ class RandomPlaneCrop(DictTransform, Randomizable):
     def transform(self, data: Dict[str, Any]) -> Dict[str, Any]:
         data = dict(data)
         if self.pos_key not in data:
-            if self.allow_missing_keys:
-                return data
-
             raise KeyError(f"`RandomPlaneCrop` requires {self.pos_key!r} in data.")
 
         pos = data[self.pos_key]
@@ -760,7 +749,7 @@ class RandomBlockCrop(DictTransform, Randomizable):
         seed: Seed of the transform's own random stream; `None` draws from the global generator (see `Randomizable`).
         dst_index_key: Key for the output-to-input row map (see the module docs on sampling keys); `None` (the
             default) does not record it.
-        allow_missing_keys: If `True`, silently skip absent keys.
+        allow_missing_keys: If `True`, silently skip absent `keys`. `pos_key` is always required.
 
     Example:
         ```python
@@ -807,9 +796,6 @@ class RandomBlockCrop(DictTransform, Randomizable):
     def transform(self, data: Dict[str, Any]) -> Dict[str, Any]:
         data = dict(data)
         if self.pos_key not in data:
-            if self.allow_missing_keys:
-                return data
-
             raise KeyError(f"`RandomBlockCrop` requires {self.pos_key!r} in data.")
 
         pos = data[self.pos_key]
