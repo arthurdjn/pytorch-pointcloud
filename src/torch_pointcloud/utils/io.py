@@ -134,7 +134,7 @@ def load_off(file_path: PathLike) -> Tuple[np.ndarray, np.ndarray]:
 
     nodes = np.array([list(map(float, line.split())) for line in lines[1 : 1 + num_nodes]])
 
-    faces = []
+    faces: List[List[int]] = []
     for line in lines[1 + num_nodes : 1 + num_nodes + num_faces]:
         num_corners, *values = line.split()
         corners = list(map(int, values[: int(num_corners)]))  # the values after the corners are a color
