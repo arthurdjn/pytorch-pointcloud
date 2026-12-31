@@ -773,7 +773,12 @@ def dgcnn_antao_modelnet40_1024_cls(**hparams: Any) -> DGCNNClassification:
     transform=T.Compose(
         [
             T.CopyItems(keys=DataKeys.POS, dst_keys=DataKeys.ORIGIN_POS),
-            T.Slice(keys=[DataKeys.POS, DataKeys.NORMAL], stop=2048, dst_index_key=DataKeys.INDEX),
+            T.FarthestPointSample(
+                pos_key=DataKeys.POS,
+                keys=[DataKeys.NORMAL],
+                num_samples=2048,
+                dst_index_key=DataKeys.INDEX,
+            ),
         ]
     ),
 )

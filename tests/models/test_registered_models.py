@@ -1494,23 +1494,22 @@ def test_registered_transform_fills_a_voxel_from_several_sweeps(model_name: str)
 
 
 @pytest.mark.parametrize(
-    "model_name,num_points",
+    "model_name",
     [
-        pytest.param("pointmlp-base.modelnet40.xu-ma", 1024, id="pointmlp-base"),
-        pytest.param("pointmlp-elite.modelnet40.xu-ma", 1024, id="pointmlp-elite"),
-        pytest.param("pointnext-sm-c64.modelnet40.openpoints", 1024, id="pointnext-sm-c64"),
-        pytest.param("pointnet2.modelnet40.openpoints", 1024, id="pointnet2"),
-        pytest.param("pct.modelnet40.strawberry-eat-mango", 1024, id="pct"),
-        pytest.param("curvenet.modelnet40.tiange-xiang", 1024, id="curvenet"),
-        pytest.param("dgcnn.modelnet40-1024.an-tao", 1024, id="dgcnn-1024"),
-        pytest.param("dgcnn.modelnet40-2048.an-tao", 2048, id="dgcnn-2048"),
+        pytest.param("pointmlp-base.modelnet40.xu-ma", id="pointmlp-base"),
+        pytest.param("pointmlp-elite.modelnet40.xu-ma", id="pointmlp-elite"),
+        pytest.param("pointnext-sm-c64.modelnet40.openpoints", id="pointnext-sm-c64"),
+        pytest.param("pointnet2.modelnet40.openpoints", id="pointnet2"),
+        pytest.param("pct.modelnet40.strawberry-eat-mango", id="pct"),
+        pytest.param("curvenet.modelnet40.tiange-xiang", id="curvenet"),
+        pytest.param("dgcnn.modelnet40-1024.an-tao", id="dgcnn"),
     ],
 )
-def test_registered_modelnet40_transform_keeps_the_first_points(model_name: str, num_points: int) -> None:
+def test_registered_modelnet40_transform_keeps_the_first_points(model_name: str) -> None:
     transform = model_info(model_name, task="classification")["transform"]
     assert transform is not None
-    pos = torch.rand(4096, 3)
+    pos = torch.rand(2048, 3)
 
-    out = transform({"pos": pos, "normal": torch.rand(4096, 3)})
+    out = transform({"pos": pos, "normal": torch.rand(2048, 3)})
 
-    assert torch.equal(out["pos"], pos[:num_points])
+    assert torch.equal(out["pos"], pos[:1024])
