@@ -37,6 +37,10 @@ All notable changes to this project are documented in this file. The format is b
 - Added `ops.mask.matrix_nms` and the `Rotate` transform, and a stemless `SPFormerUNetEncoder(stem_kernel_size=None)`.
 - Moved `PositionEmbeddingFourier` from `models.threedetr` to `layers`; the former class still works with a `FutureWarning` and will be removed in a future release.
 - Fixed the registered Point Transformer V3, Sonata, Concerto, Utonia and LitePT models failing without `ocnn` installed.
+- Deprecated `x=None` for the PointNet++, PointNeXt, PointMLP, RandLA-Net, PVCNN and KPFCNN models that expect features (pass `x`), and the arguments without effect `PointMLPEncoder(aggr=)`, `PointMLPDecoder(dropout=)`, `PointConv(eps=)` and `PointConvDensity(eps=)`.
+- Added `sort_neighbors` and `fp_eps` to the PointNet++ models and `voxel_act`, `voxel_act_kwargs` and `voxel_norm_kwargs` to the PVCNN++ ones.
+- Fixed `create_model(checkpoint_path=...)` skipping weights of another shape without a warning when a hyperparameter is overridden, and the PVCNN and PVCNN++ segmentation models failing with 1 or 2 input channels.
+- Fixed a deformable `KPConv` failing to copy after a training step, `norm` not reaching the `XConv` layers of PointCNN and `act` not reaching the global layers of the PointNeXt part decoder.
 - Fixed `pointmlp-base.modelnet40.xu-ma` and `pointmlp-elite.modelnet40.xu-ma` running the per-sample standard deviation: they use one over the whole batch, as trained (OA 93.88 to 94.17 and 92.79 to 93.31). The PointMLP ModelNet40 training script keeps the per-sample one.
 - Fixed the PointMLP ScanObjectNN training script using one standard deviation over the whole batch: it uses one per shape, as the authors' later code does.
 - Fixed the PointNet++ ModelNet40 benchmark scoring `pointnet2.modelnet40.openpoints` on the resampled shapes instead of the HDF5 ones it was trained on (OA 91.90 to 92.87).
