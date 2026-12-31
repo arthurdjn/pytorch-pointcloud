@@ -39,7 +39,6 @@ All notable changes to this project are documented in this file. The format is b
 - Added `--simple`, a single-pass mode, to the PTv3 ScanNet, ScanNet200 and S3DIS benchmarks.
 - Changed the install commands of the docs to take `pyg-lib` from the PyG index only (`--no-index`).
 - Changed the `lightning` extra to require `lightning>=2.6.6,<3.0`.
-- Fixed `ScanNet` processing a split list with a line that is not a scan id: it raises and names the line.
 - Added the `registration` task, its data keys and the registration metrics.
 - Added GeoTransformer with the authors' 3DMatch, KITTI and ModelNet40 weights, its loss, and its benchmark and training scripts; the ModelNet40 scores of the registration models are measured on random pairs.
 - Added the `ThreeDMatch` and `KITTIOdometry` datasets.

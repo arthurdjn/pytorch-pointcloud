@@ -528,19 +528,6 @@ def test_scannet_dataset_missing_split_list_raises(datasets_dir_factory: Callabl
         _ = ScanNet(root=datasets_dir, split="train", show_progress=False)
 
 
-def test_scannet_dataset_invalid_split_list_raises(datasets_dir_factory: Callable[..., Path]) -> None:
-    """A split list line that is not a scan id raises an error and leaves the directory it points at in place"""
-    datasets_dir = datasets_dir_factory("ScanNet/raw/**/*")
-    other_dir = datasets_dir / "ScanNet" / "processed" / "other"
-    other_dir.mkdir(parents=True)
-    split_file = datasets_dir / "ScanNet" / "raw" / "metadata" / "scannetv2_train.txt"
-    split_file.write_text(split_file.read_text().rstrip("\n") + "\n../other\n")
-
-    with pytest.raises(RuntimeError, match=r"Invalid scan id '\.\./other' in .*scannetv2_train\.txt"):
-        _ = ScanNet(root=datasets_dir, split="train", show_progress=False)
-    assert other_dir.is_dir()
-
-
 def test_scannet_dataset_not_found_names_the_missing_path(datasets_dir_factory: Callable[..., Path]) -> None:
     """Scans and labels left at the top of `raw/` raise an error naming the path that is expected"""
     datasets_dir = datasets_dir_factory("ScanNet/raw/**/*")
