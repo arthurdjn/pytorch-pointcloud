@@ -118,7 +118,8 @@ class KPConv(MessagePassing):
         out_channels: Number of output channels.
         kernel_size: Number of kernel points $K$.
         kp_radius: Radius of the sphere the kernel points are placed on.
-        kp_sigma: Kernel extent, the distance over which a kernel point still influences a neighbor.
+        kp_sigma: Kernel extent, the distance over which a kernel point still influences a neighbor. The standard
+            deviation of the `"gaussian"` influence.
         kp_influence: Influence function: `"constant"`, `"linear"`, or `"gaussian"`.
         fixed_position: Which kernel point is pinned: `"none"`, `"center"`, or `"vertical"`.
         aggregation_mode: `"sum"` over all kernel points, or `"closest"` to keep only the nearest one.
@@ -202,6 +203,14 @@ class KPConv(MessagePassing):
             if fan_in != 0:
                 bound = 1 / math.sqrt(fan_in)
                 nn.init.uniform_(self.bias, -bound, bound)
+
+    def __getstate__(self) -> Dict[str, Any]:
+        # The cached statistics are attached to the autograd graph, which copy refuses.
+        state = self.__dict__.copy()
+        state["running_min_d2"] = None
+        state["running_deformed_kernel"] = None
+        state["running_offset_features"] = None
+        return state
 
     def configure_offsets(self) -> Tuple[nn.Module, nn.Parameter]:
         """Builds the rigid `KPConv` and the bias predicting the deformable offsets (and modulations)."""
@@ -443,7 +452,8 @@ class KPResidualBlock(nn.Module):
         out_channels: Number of output channels.
         kernel_size: Number of kernel points.
         kp_radius: Radius of the sphere the kernel points are placed on.
-        kp_sigma: Kernel extent, the distance over which a kernel point still influences a neighbor.
+        kp_sigma: Kernel extent, the distance over which a kernel point still influences a neighbor. The standard
+            deviation of the `"gaussian"` influence.
         kp_influence: Influence function: `"constant"`, `"linear"`, or `"gaussian"`.
         fixed_position: Which kernel point is pinned: `"none"`, `"center"`, or `"vertical"`.
         aggregation_mode: `"sum"` over all kernel points, or `"closest"` to keep only the nearest one.
