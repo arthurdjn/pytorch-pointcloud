@@ -1554,6 +1554,7 @@ def test_model_without_input_channels_takes_no_features(model_name: str) -> None
     assert logits.shape[1] == 5
 
 
+@pytest.mark.skipif(not _PYG_LIB_AVAILABLE, reason="pyg-lib is not installed")
 @pytest.mark.parametrize(
     "model_name",
     [
