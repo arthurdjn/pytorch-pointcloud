@@ -7,11 +7,16 @@ import torch.nn.functional as F
 from torch_pointcloud.layers.spconv_blocks import (
     SparseBasicBlock,
     SparseBasicStage,
+    SparseConv3d,
     SparseConvBlock,
+    SparseConvTranspose3d,
+    SparseInverseConv3d,
+    SparseResidualBlock,
     StridedSparseConv3d,
     StridedSparseConvTranspose3d,
     SubMConv3d,
     SubMConv3dBlock,
+    SubMConv3dResidualBlock,
 )
 from torch_pointcloud.utils.conversion import convert_to_spconv_tensor
 from torch_pointcloud.utils.imports import _CUDA_AVAILABLE, _SPCONV_AVAILABLE, _SPCONV_GITHUB_URL, optional_import
@@ -62,17 +67,35 @@ def test_submconv3d_block_inference_casts_features_to_the_weight_dtype() -> None
 
 
 @CUDA
-def test_submconv3d_inference_casts_features_to_the_weight_dtype() -> None:
-    conv = SubMConv3d(8, 16, kernel_size=3, indice_key="subm").cuda().eval()
-    pos = torch.cartesian_prod(torch.arange(4), torch.arange(5), torch.arange(1)).cuda()
-    batch = torch.zeros(20, dtype=torch.long).cuda()
-    x = torch.randn(20, 8).cuda()
+@pytest.mark.parametrize(
+    "make_block",
+    [
+        pytest.param(lambda: SubMConv3d(8, 16, 3, padding=1), id="submanifold"),
+        pytest.param(lambda: SparseConvTranspose3d(8, 16, 2, stride=2), id="transposed"),
+        pytest.param(
+            lambda: spconv.SparseSequential(
+                SparseConv3d(8, 16, 2, stride=2, indice_key="down"), SparseInverseConv3d(16, 8, 2, indice_key="down")
+            ),
+            id="strided_then_inverse",
+        ),
+        pytest.param(lambda: SparseResidualBlock(8, 16), id="residual_block"),
+        pytest.param(lambda: SparseBasicBlock(8, 16, stride=2), id="basic_block"),
+        pytest.param(lambda: SubMConv3dResidualBlock(8, indice_key="subm"), id="submanifold_residual_block"),
+    ],
+)
+def test_sparse_convolutions_infer_half_precision_features(make_block: Callable[[], torch.nn.Module]) -> None:
+    torch.manual_seed(0)
+    block = make_block().cuda().eval()
+    pos = torch.cartesian_prod(torch.arange(4), torch.arange(5), torch.arange(6)).cuda()
+    batch = torch.zeros(120, dtype=torch.long).cuda()
+    x = torch.randn(120, 8).cuda()
 
     with torch.no_grad():
-        out = conv(convert_to_spconv_tensor(x.half(), pos, batch)).features
+        expected = block(convert_to_spconv_tensor(x, pos, batch)).dense()
+        with torch.autocast("cuda", dtype=torch.float16):
+            out = block(convert_to_spconv_tensor(x.half(), pos, batch)).dense()
 
-    assert out.dtype == torch.float32
-    torch.testing.assert_close(out, conv(convert_to_spconv_tensor(x, pos, batch)).features, atol=1e-2, rtol=1e-2)
+    torch.testing.assert_close(out.float(), expected, atol=1e-2, rtol=1e-2)
 
 
 def test_sparse_conv_block_state_dict_positions() -> None:

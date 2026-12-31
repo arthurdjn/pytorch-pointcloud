@@ -26,6 +26,7 @@ from torch_pointcloud.datasets.scannet import SCANNET20_CLASSES
 from torch_pointcloud.layers import SparseBasicStage
 from torch_pointcloud.layers.act import create_act
 from torch_pointcloud.layers.norms import create_norm
+from torch_pointcloud.layers.spconv_blocks import SparseConv3d, SparseInverseConv3d, SubMConv3d
 from torch_pointcloud.models._base import SemanticSegmentationModel
 from torch_pointcloud.models._registry import WeightsDict, register_model
 from torch_pointcloud.utils.conversion import convert_from_spconv_tensor, convert_to_spconv_tensor
@@ -117,7 +118,7 @@ class SparseUNetEncoder(nn.Module):
         act_kwargs = act_kwargs or {}
 
         self.conv_input = spconv.SparseSequential(
-            spconv.SubMConv3d(
+            SubMConv3d(
                 in_channels,
                 stem_channels,
                 kernel_size=stem_kernel_size,
@@ -136,7 +137,7 @@ class SparseUNetEncoder(nn.Module):
         for s in range(self.num_stages):
             self.down.append(
                 spconv.SparseSequential(
-                    spconv.SparseConv3d(
+                    SparseConv3d(
                         enc_channels,
                         self.down_channels[s],
                         kernel_size=2,
@@ -196,8 +197,6 @@ class SparseUNetEncoder(nn.Module):
 
         sparse_x = convert_to_spconv_tensor(x, pos_grid, batch, padding=self.spatial_padding)
         sparse_x = self.conv_input(sparse_x)
-        # The large stem kernel returns float16 under autocast; the next convolutions need the weight dtype to infer.
-        sparse_x = sparse_x.replace_feature(sparse_x.features.to(self.conv_input[0].weight.dtype))
 
         skips: List[FeaturesDict] = []
         if return_intermediates:
@@ -273,7 +272,7 @@ class SparseUNetDecoder(nn.Module):
 
             self.up.append(
                 spconv.SparseSequential(
-                    spconv.SparseInverseConv3d(
+                    SparseInverseConv3d(
                         up_in,
                         dec_out,
                         kernel_size=2,
@@ -459,7 +458,7 @@ class SparseUNetSegmentation(SemanticSegmentationModel):
     def configure_head(self) -> nn.Module:
         if self.num_classes == 0:
             return nn.Identity()
-        return spconv.SubMConv3d(
+        return SubMConv3d(
             self.num_features,
             self.num_classes,
             kernel_size=1,

@@ -481,8 +481,7 @@ class LIONLayer(nn.Module):
             x_features = x.features[indices][mappings["flat2win"]]
             x_features = x_features.view(-1, self.group_size, x.features.shape[-1])
             x_features = block(x_features)
-            x_features = x_features.view(-1, x_features.shape[-1])[mappings["win2flat"]]
-            x.features[indices] = x_features.to(x.features.dtype)
+            x.features[indices] = x_features.view(-1, x_features.shape[-1])[mappings["win2flat"]].to(x.features.dtype)
         return x
 
 

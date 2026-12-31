@@ -15,7 +15,7 @@ from torch_pointcloud.utils.imports import _SPCONV_GITHUB_URL, optional_import
 
 from .act import create_act
 from .norms import create_norm
-from .spconv_blocks import SparseModule
+from .spconv_blocks import SparseInverseConv3d, SparseModule, SubMConv3d
 
 if TYPE_CHECKING:
     import spconv.pytorch as spconv
@@ -29,7 +29,7 @@ KernelSize = Tuple[int, int, int]
 
 def _submconv3d(in_channels: int, out_channels: int, kernel_size: KernelSize, indice_key: str) -> nn.Module:
     """A bias-free `SubMConv3d` centered on each voxel, whose index table is keyed by `indice_key` and the kernel."""
-    return spconv.SubMConv3d(
+    return SubMConv3d(
         in_channels,
         out_channels,
         kernel_size,
@@ -170,7 +170,7 @@ class AsymmetricUpsampleBlock(SparseModule):
 
         self.conv1 = _submconv3d(in_channels, out_channels, (3, 3, 3), indice_key + "_proj")
         self.norm1 = create_norm(norm, out_channels, **norm_kwargs) or nn.Identity()
-        self.upsample = spconv.SparseInverseConv3d(
+        self.upsample = SparseInverseConv3d(
             out_channels,
             out_channels,
             3,
