@@ -41,10 +41,9 @@ def gaussian_kernel_density(x: Tensor, batch: Tensor, bandwidth: float) -> Tenso
         # torch.Size([100])
         ```
     """
-    batch = _ensure_sorted_batch(batch, "batch", x.size(0))
+    x_dense, mask = to_dense_batch(x, _ensure_sorted_batch(batch, "batch", x.size(0)))
     # The distances below cancel out far from the origin.
-    x = x - stable_scatter(x, batch, reduce="mean")[batch]
-    x_dense, mask = to_dense_batch(x, batch)
+    x_dense = x_dense - stable_scatter(x, batch.long(), reduce="mean").unsqueeze(1)
 
     dist = -2 * torch.matmul(x_dense, x_dense.transpose(1, 2))
     sq_norm = torch.sum(x_dense**2, dim=-1)
