@@ -527,7 +527,7 @@ class RandLANetSegmentation(SemanticSegmentationModel):
         pool: Reduction over the neighbors of each point kept by the decimation, or `None`, see `RandLANetEncoder`.
         aggr_channels: Channels for the bottleneck MLP between the encoder and the decoder
             (the upstream "decoder_0").
-        dropout: Dropout rate inside the segmentation head MLP.
+        dropout: Dropout rate after the last hidden layer of the segmentation head.
         act: Activation type for both the decoder FP MLPs and the segmentation head MLP
             (string passed to `create_act`, or a `Callable` / `nn.Module`).
         act_kwargs: Keyword arguments forwarded to the activation.
@@ -666,10 +666,13 @@ class RandLANetSegmentation(SemanticSegmentationModel):
         if self.num_classes == 0:
             return nn.Identity()
 
-        # Per-point seg head: hidden layers carry `Linear(bias=`self.bias`)+norm+act+Dropout`,
-        # the final `plain_last` layer is a bare `Linear(bias=True)`: its bias is
+        # Per-point seg head: hidden layers carry `Linear(bias=`self.bias`)+norm+act`, the last of them
+        # `Dropout` too, the final `plain_last` layer is a bare `Linear(bias=True)`: its bias is
         # meaningful since it sees no normalization.
         n_hidden = len(self.head_channels)
+        dropout_list = [0.0] * (n_hidden + 1)
+        if n_hidden > 0:
+            dropout_list[-2] = self.dropout
         return MLP(
             channel_list=[self.num_features, *self.head_channels, self.num_classes],
             act=self.act,
@@ -678,7 +681,7 @@ class RandLANetSegmentation(SemanticSegmentationModel):
             norm=self.norm,
             norm_kwargs=self.norm_kwargs,
             bias=[self.bias] * n_hidden + [True],
-            dropout=self.dropout,
+            dropout=dropout_list,
             plain_last=True,
         )
 
@@ -799,10 +802,9 @@ class RandLANetSegmentation(SemanticSegmentationModel):
 )
 def randlanet_tsunghanwu_semantickitti_seg(**hparams: Any) -> RandLANetSegmentation:
     model = RandLANetSegmentation(**hparams)
-    # Upstream `tsunghan-wu/RandLA-Net-pytorch` uses BN `eps=1e-6` (vs PyTorch's 1e-5)
-    # and `momentum=0.99` (BNMomentumScheduler default, vs PyTorch's 0.1). The eps
-    # affects per-channel scaling at inference and so must match the training-time value
-    # to reproduce the upstream logits.
+    # Upstream `tsunghan-wu/RandLA-Net-pytorch` uses BN `eps=1e-6` (vs PyTorch's 1e-5) and `momentum=0.99` (vs 0.1).
+    # The eps scales the channels at inference, so it must match to reproduce the upstream logits. The momentum acts in
+    # training only: the running statistics are then 99% those of the last batch.
     for m in model.modules():
         if isinstance(m, (nn.BatchNorm1d, nn.BatchNorm2d, nn.BatchNorm3d)):
             m.eps = 1e-6

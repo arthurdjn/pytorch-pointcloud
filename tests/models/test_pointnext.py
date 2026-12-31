@@ -5,7 +5,8 @@ import torch
 from torch import Tensor
 
 from torch_pointcloud.datasets.s3dis import S3DIS_CLASSES, S3DIS_HDF5_CLASSES
-from torch_pointcloud.models import create_model, model_info
+from torch_pointcloud.models import create_model, list_models, model_info
+from torch_pointcloud.models._registry import Task
 from torch_pointcloud.models.pointnext import (
     PointNeXtClassification,
     PointNeXtDecoder,
@@ -222,6 +223,13 @@ def test_pointnext_part_segmentation_reset_classifier(
     model_partseg.reset_classifier(num_classes=42)
     logits = model_partseg(data["features"], data["pos"], data["batch"], partseg_category)
     assert logits.shape == (data["pos"].shape[0], 42)
+
+
+@pytest.mark.parametrize("task", ["classification", "semantic-segmentation", "part-segmentation"])
+def test_pointnext_registered_configurations_drop_half_of_the_head(task: Task) -> None:
+    names = [name for name in list_models(task=task) if name.startswith("pointnext-")]
+    assert names
+    assert {name: model_info(name, task=task)["hparams"].get("dropout") for name in names} == dict.fromkeys(names, 0.5)
 
 
 def test_pointnext_segmentation_single_dropout_with_mlp_head() -> None:

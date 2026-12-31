@@ -9,11 +9,10 @@ from torch.nn import Module
 from torch.utils.data import DataLoader, Dataset, Subset
 from tqdm import tqdm
 
-import torch_pointcloud.transforms as T
 from torch_pointcloud.config import DATA_DIR
 from torch_pointcloud.datasets import ModelNet40Hdf5
 from torch_pointcloud.metrics import accuracy, confusion_matrix
-from torch_pointcloud.models import ClassificationModel, create_model
+from torch_pointcloud.models import ClassificationModel, create_model, model_info
 from torch_pointcloud.utils.data import DataKeys, PointCloudDataLoader
 from torch_pointcloud.utils.random import seed_everything, set_determinism
 
@@ -23,10 +22,7 @@ DEVICE = "cuda" if CUDA_AVAILABLE else "cpu"
 NUM_WORKERS = CPU_COUNT // 2 if CPU_COUNT is not None else 0
 BATCH_SIZE = 16
 SEED = 42
-NUM_POINTS = {
-    "dgcnn.modelnet40-1024.an-tao": 1024,
-    "dgcnn.modelnet40-2048.an-tao": 2048,
-}
+MODELS = ("dgcnn.modelnet40-1024.an-tao", "dgcnn.modelnet40-2048.an-tao")
 
 
 def main() -> None:
@@ -48,7 +44,7 @@ def main() -> None:
 
 def parse_args() -> Namespace:
     parser = ArgumentParser(description="Benchmark DGCNN classification on ModelNet40 (HDF5).")
-    parser.add_argument("--model", default="dgcnn.modelnet40-1024.an-tao", choices=sorted(NUM_POINTS))
+    parser.add_argument("--model", default=MODELS[0], choices=MODELS)
     parser.add_argument("--device", default=DEVICE)
     parser.add_argument("--root", default=DATA_DIR, help="Dataset root directory.")
     parser.add_argument("--seed", default=SEED, type=int)
@@ -59,13 +55,9 @@ def parse_args() -> Namespace:
     return parser.parse_args()
 
 
-def configure_transform(args: Namespace) -> T.Transform:
-    return T.Slice(keys=[DataKeys.POS, DataKeys.NORMAL], stop=NUM_POINTS[args.model])
-
-
 def configure_dataset(args: Namespace) -> Dataset:
     dataset: Dataset
-    transform = configure_transform(args)
+    transform = model_info(args.model)["transform"]
     dataset = ModelNet40Hdf5(root=args.root, train=False, download=args.download, transform=transform)
     if args.limit is not None:
         n = min(int(args.limit), len(dataset))

@@ -734,12 +734,7 @@ _S3DIS_TRANSFORM = T.Cat(keys=[DataKeys.POS, DataKeys.COLOR], dst_key=DataKeys.X
     transform=T.Compose(
         [
             T.CopyItems(keys=DataKeys.POS, dst_keys=DataKeys.ORIGIN_POS),
-            T.FarthestPointSample(
-                pos_key=DataKeys.POS,
-                keys=[DataKeys.NORMAL],
-                num_samples=1024,
-                dst_index_key=DataKeys.INDEX,
-            ),
+            T.Slice(keys=[DataKeys.POS, DataKeys.NORMAL], stop=1024, dst_index_key=DataKeys.INDEX),
         ]
     ),
 )

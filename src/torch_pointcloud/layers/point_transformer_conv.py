@@ -66,7 +66,8 @@ class PointTransformerConv(MessagePassing):
             $\gamma_\mathbf{\Theta}$ which maps transformed
             node features of shape $[-1, \text{out\_channels}]$
             to shape $[-1, \text{out\_channels}]$.
-        add_self_loops: If `False`, do not add self-loops to the input graph.
+        add_self_loops: Whether to add self-loops when the source and target points are the same tensor. A graph from
+            points to centers never gets any.
         bias: Whether the query, key and value projections carry a bias.
 
     Shapes:
@@ -156,10 +157,10 @@ class PointTransformerConv(MessagePassing):
         if isinstance(pos, Tensor):
             pos = (pos, pos)
 
-        if self.add_self_loops:
+        if self.add_self_loops and pos[0] is pos[1]:
             if isinstance(edge_index, Tensor):
                 edge_index, _ = remove_self_loops(edge_index)
-                edge_index, _ = add_self_loops(edge_index, num_nodes=min(pos[0].size(0), pos[1].size(0)))
+                edge_index, _ = add_self_loops(edge_index, num_nodes=pos[0].size(0))
             elif isinstance(edge_index, SparseTensor):
                 edge_index = torch_sparse.set_diag(edge_index)
 

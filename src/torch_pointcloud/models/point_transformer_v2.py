@@ -503,7 +503,7 @@ class PointTransformerV2Decoder(nn.Module):
         pe_multiplier: Whether to scale the query-key relation by a positional encoding.
         pe_bias: Whether to shift the query-key relation and the values by a positional encoding.
         attn_drop: Dropout rate on the attention weights.
-        drop_path: Maximum drop path rate, reached by the first block.
+        drop_path: Maximum drop path rate, reached by the last block of the first stage.
 
     Inputs:
         x: Features at the coarsest encoder stage, of shape $(N', \text{encoder\_channels}[-1])$.
@@ -552,12 +552,12 @@ class PointTransformerV2Decoder(nn.Module):
             decoder_num_neighbors, size=n, extra_msg="Decoder length `decoder_num_neighbors` != `decoder_depths`."
         )
 
-        # The schedule mirrors the encoder's, so it decreases within and across stages. For example, drop path 0.3
-        # with depths (4, 3, 2) yields:
-        # - stage 0: [0.3000, 0.2625, 0.2250, 0.1875]
-        # - stage 1: [0.1500, 0.1125, 0.0750]
-        # - stage 2: [0.0375, 0.0000]
-        drop_paths = torch.split(torch.linspace(0, drop_path, sum(depths)), list(depths))[::-1]
+        # The rates decrease from stage to stage and increase within one. For example, drop path 0.3 with depths
+        # (4, 3, 2) yields:
+        # - stage 0: [0.1875, 0.2250, 0.2625, 0.3000]
+        # - stage 1: [0.0750, 0.1125, 0.1500]
+        # - stage 2: [0.0000, 0.0375]
+        drop_paths = torch.split(torch.linspace(0, drop_path, sum(depths)), list(depths[::-1]))[::-1]
 
         self.blocks = nn.ModuleList()
         for i in range(n):
@@ -584,7 +584,7 @@ class PointTransformerV2Decoder(nn.Module):
                 pe_multiplier=pe_multiplier,
                 pe_bias=pe_bias,
                 attn_drop=attn_drop,
-                drop_path=drop_paths[i].tolist()[::-1],
+                drop_path=drop_paths[i].tolist(),
                 upsample=upsample,
             )
             self.blocks.append(block)

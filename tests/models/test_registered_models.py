@@ -1500,6 +1500,9 @@ def test_registered_transform_fills_a_voxel_from_several_sweeps(model_name: str)
         pytest.param("pointmlp-elite.modelnet40.xu-ma", id="pointmlp-elite"),
         pytest.param("pointnext-sm-c64.modelnet40.openpoints", id="pointnext-sm-c64"),
         pytest.param("pointnet2.modelnet40.openpoints", id="pointnet2"),
+        pytest.param("pct.modelnet40.strawberry-eat-mango", id="pct"),
+        pytest.param("curvenet.modelnet40.tiange-xiang", id="curvenet"),
+        pytest.param("dgcnn.modelnet40-1024.an-tao", id="dgcnn"),
     ],
 )
 def test_registered_modelnet40_transform_keeps_the_first_points(model_name: str) -> None:

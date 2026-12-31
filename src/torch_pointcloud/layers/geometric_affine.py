@@ -39,7 +39,8 @@ class GeometricAffineConv(MessagePassing):
         normalize: Neighborhood normalization mode (`"center"` or `"anchor"`).
         std_mode: Scope of the standard deviation that rescales the offsets: one per graph (`"graph"`) or one
             over every graph in the batch (`"batch"`).
-        add_self_loops: Whether to add self-loops to the edge index.
+        add_self_loops: Whether to add self-loops when the source and target points are the same tensor. A graph from
+            points to centers never gets any.
         **kwargs: Additional `MessagePassing` arguments.
     """
 
@@ -89,10 +90,10 @@ class GeometricAffineConv(MessagePassing):
         if isinstance(batch, tuple) and len(batch) == 2:
             batch = batch[1] if self.flow == "source_to_target" else batch[0]
 
-        if self.add_self_loops:
+        if self.add_self_loops and pos_src is pos_dst:
             if isinstance(edge_index, Tensor):
                 edge_index, _ = remove_self_loops(edge_index)
-                edge_index, _ = add_self_loops(edge_index, num_nodes=min(pos_src.size(0), pos_dst.size(0)))
+                edge_index, _ = add_self_loops(edge_index, num_nodes=pos_src.size(0))
             elif isinstance(edge_index, SparseTensor):
                 edge_index = torch_sparse.set_diag(edge_index)
 

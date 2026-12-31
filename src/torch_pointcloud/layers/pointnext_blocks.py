@@ -37,6 +37,7 @@ out = conv(x, pos, edge_index)
 ```
 """
 
+import warnings
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, Union
 
 import torch
@@ -122,7 +123,8 @@ class PointNeXtConv(MessagePassing):
 
     Args:
         local_nn: Network applied to each message of shape $(E, D + C)$.
-        add_self_loops: Whether to add self-loops to the edge index.
+        add_self_loops: Whether to add self-loops when the source and target points are the same tensor. A graph from
+            points to centers never gets any.
         **kwargs: Additional `MessagePassing` arguments (`aggr` defaults to `"max"`).
     """
 
@@ -150,10 +152,10 @@ class PointNeXtConv(MessagePassing):
         if isinstance(pos, Tensor):
             pos = (pos, pos)
 
-        if self.add_self_loops:
+        if self.add_self_loops and pos[0] is pos[1]:
             if isinstance(edge_index, Tensor):
                 edge_index, _ = remove_self_loops(edge_index)
-                edge_index, _ = add_self_loops(edge_index, num_nodes=min(pos[0].size(0), pos[1].size(0)))
+                edge_index, _ = add_self_loops(edge_index, num_nodes=pos[0].size(0))
             elif isinstance(edge_index, SparseTensor):
                 edge_index = torch_sparse.set_diag(edge_index)
 
@@ -197,7 +199,7 @@ class PointNeXtSetAbstraction(nn.Module):
         radius: Ball-query radius per scale, also used to normalize the relative positions.
         num_neighbors: Maximum number of neighbors per scale.
         dropout: Dropout rate inside the per-scale MLPs.
-        add_self_loops: Whether to add self-loops to the grouping edge index.
+        add_self_loops: Deprecated, has no effect: the grouping graph goes from points to centers.
         aggr: Message aggregation used by the convolutions.
         use_res: Whether each scale adds a residual skip connection from the sampled centroid
             features (with a linear projection when the channel counts differ).
@@ -218,11 +220,19 @@ class PointNeXtSetAbstraction(nn.Module):
         norm: Union[str, Callable, None] = "batch_norm",
         norm_kwargs: Optional[Dict[str, Any]] = None,
         bias: Union[bool, List[bool]] = True,
-        add_self_loops: bool = False,
+        add_self_loops: Optional[bool] = None,
         aggr: AggrType = "max",
         use_res: bool = True,
     ) -> None:
         super().__init__()
+        if add_self_loops is not None:
+            warnings.warn(
+                "The `add_self_loops` argument of `PointNeXtSetAbstraction` has no effect, is deprecated and will be "
+                "removed in a future release.",
+                FutureWarning,
+                stacklevel=2,
+            )
+
         act_kwargs = act_kwargs or {}
         norm_kwargs = norm_kwargs or {}
 
@@ -231,7 +241,6 @@ class PointNeXtSetAbstraction(nn.Module):
         self.dropout = dropout
         self.act = create_act(act, **act_kwargs) or nn.Identity()
         self.ratio = ratio
-        self.add_self_loops = add_self_loops
         self.aggr = aggr
         self.use_res = use_res
 
@@ -273,7 +282,7 @@ class PointNeXtSetAbstraction(nn.Module):
                 dropout=dropout,
                 plain_last=False,
             )
-            self.convs.append(PointNeXtConv(local_nn=local_nn, add_self_loops=add_self_loops, aggr=self.aggr))
+            self.convs.append(PointNeXtConv(local_nn=local_nn, add_self_loops=False, aggr=self.aggr))
 
         self.skip_convs = nn.ModuleList()
         if use_res:
@@ -331,7 +340,8 @@ class PointNeXtResidualBlock(nn.Module):
         expansion: Expansion factor of the bottleneck MLP.
         radius: Radius of the grouping graph, also used to normalize the relative positions.
         num_neighbors: Maximum number of neighbors in the grouping graph.
-        add_self_loops: Whether to add self-loops to the grouping edge index.
+        add_self_loops: Whether each point is also its own neighbor, as in the ball query of the authors. The graph
+            leaves it out by default.
         aggr: Message aggregation used by the convolution.
     """
 

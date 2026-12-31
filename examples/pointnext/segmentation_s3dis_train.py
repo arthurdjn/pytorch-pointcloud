@@ -160,10 +160,15 @@ def configure_datasets(args: Namespace) -> tuple[Dataset, Dataset]:
         root=args.root, download=args.download, force_process=args.force_process, num_workers=args.num_workers
     )
 
+    train_transform = TRAIN_TRANSFORM
+    if args.model in ("pointnext-base", "pointnext-lg", "pointnext-xl"):  # no rotation for S and PointNet++
+        rotate = T.RandomRotate(keys=DataKeys.POS, axis=2, angle_range=(-180.0, 180.0))
+        train_transform = T.Compose([TRAIN_TRANSFORM, rotate])
+
     # Each room is drawn `loop` times per epoch, as a new random crop every time.
     train_dataset: Dataset
     val_dataset: Dataset
-    train_dataset = RepeatDataset(S3DIS(areas=train_areas, transform=TRAIN_TRANSFORM, **common), k=args.loop)
+    train_dataset = RepeatDataset(S3DIS(areas=train_areas, transform=train_transform, **common), k=args.loop)
     val_dataset = S3DIS(areas=val_areas, transform=VAL_TRANSFORM, **common)
 
     if args.limit_train_batches is not None:
