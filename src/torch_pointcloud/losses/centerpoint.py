@@ -139,13 +139,9 @@ def iou_prediction_loss(
 
 
 def _target_columns(boxes: Tensor, code_size: int) -> Tensor:
-    r"""Box columns behind `code_size` codes: the seven of the geometry (eight codes), then e.g. the velocity."""
-    if boxes.shape[1] < code_size - 1:
-        raise ValueError(
-            f"{code_size} code weights need boxes with {code_size - 1} columns, got {boxes.shape[1]}: add the missing "
-            "ones, NaN where unknown."
-        )
-    return boxes[:, : code_size - 1]
+    r"""Box columns behind `code_size` codes: the seven of the geometry, then e.g. the velocity, NaN when missing."""
+    num_missing = max(code_size - 1 - boxes.shape[1], 0)
+    return F.pad(boxes[:, : code_size - 1], (0, num_missing), value=torch.nan)
 
 
 def _select_group(boxes: Tensor, labels: Tensor, group: List[int]) -> Tuple[Tensor, Tensor]:
@@ -217,6 +213,7 @@ class CenterHeadLoss(nn.Module):
             )
             class_groups = [list(range(class_groups))]
         self.class_groups = [list(group) for group in class_groups]
+        self.num_classes = max(map(max, self.class_groups)) + 1
         self.point_cloud_range = tuple(point_cloud_range)
         self.voxel_size = tuple(voxel_size)
         self.feature_map_stride = feature_map_stride
@@ -238,7 +235,8 @@ class CenterHeadLoss(nn.Module):
             output: A `CenterHeadOutput`: per-group lists `heatmap` $(B, n_g, H, W)$, `center` $(B, 2, H, W)$,
                 `center_z` $(B, 1, H, W)$, `dim` $(B, 3, H, W)$, `rot` $(B, 2, H, W)$ and optionally `vel`
                 $(B, 2, H, W)$ and `iou` $(B, 1, H, W)$.
-            data: Packed GT (`DataKeys.BOX`, `DataKeys.LABEL`, `DataKeys.BATCH_BOX`).
+            data: Packed GT (`DataKeys.BOX`, `DataKeys.LABEL`, `DataKeys.BATCH_BOX`). A NaN or missing velocity
+                adds nothing to the loss.
 
         Returns:
             A dict with the scalar `loss` and detached `heatmap_loss`, `box_loss` (and `iou_loss` when enabled).
@@ -249,8 +247,7 @@ class CenterHeadLoss(nn.Module):
 
         batch_size, _, height, width = output["heatmap"][0].shape
         device = output["heatmap"][0].device
-        num_classes = max(map(max, self.class_groups)) + 1
-        boxes_per_scene, labels_per_scene = unbatch_boxes(data, batch_size, device, num_classes)
+        boxes_per_scene, labels_per_scene = unbatch_boxes(data, batch_size, device, self.num_classes)
         boxes_per_scene = [_target_columns(boxes, self.code_size) for boxes in boxes_per_scene]
         use_iou = self.iou_weight > 0 and "iou" in output
 
@@ -368,6 +365,7 @@ class VoxelNeXtHeadLoss(nn.Module):
     ) -> None:
         super().__init__()
         self.class_groups = [list(group) for group in class_groups]
+        self.num_classes = max(map(max, self.class_groups)) + 1
         self.point_cloud_range = tuple(point_cloud_range)
         self.voxel_size = tuple(voxel_size)
         self.feature_map_stride = feature_map_stride
@@ -394,7 +392,8 @@ class VoxelNeXtHeadLoss(nn.Module):
             output: A `VoxelNeXtHeadOutput`: per-group lists `hm` $(V, n_g)$, `center` $(V, 2)$,
                 `center_z` $(V, 1)$, `dim` $(V, 3)$, `rot` $(V, 2)$, `vel` $(V, 2)$ and shared
                 `voxel_indices` $(V, 3)$ with columns $(\text{batch}, y, x)$.
-            data: Packed GT (`DataKeys.BOX`, `DataKeys.LABEL`, `DataKeys.BATCH_BOX`).
+            data: Packed GT (`DataKeys.BOX`, `DataKeys.LABEL`, `DataKeys.BATCH_BOX`). A NaN or missing velocity
+                adds nothing to the loss.
 
         Returns:
             A dict with the scalar `loss` and detached `heatmap_loss`, `box_loss`.
@@ -404,8 +403,7 @@ class VoxelNeXtHeadLoss(nn.Module):
         batch_size = int(batch_index.max().item()) + 1 if voxel_indices.numel() else 0
         voxel_xy = voxel_indices[:, [2, 1]].float()
 
-        num_classes = max(map(max, self.class_groups)) + 1
-        boxes_per_scene, labels_per_scene = unbatch_boxes(data, batch_size, voxel_indices.device, num_classes)
+        boxes_per_scene, labels_per_scene = unbatch_boxes(data, batch_size, voxel_indices.device, self.num_classes)
         boxes_per_scene = [_target_columns(boxes, self.code_size) for boxes in boxes_per_scene]
 
         total = voxel_indices.new_zeros((), dtype=torch.float32)

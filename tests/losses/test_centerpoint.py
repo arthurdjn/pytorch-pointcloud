@@ -483,14 +483,27 @@ def test_center_loss_rejects_mismatched_codes_and_boxes() -> None:
     output, data = _dense_data(use_velocity=True)
     with pytest.raises(ValueError, match="regresses 10 box codes"):
         CenterHeadLoss([[0, 1, 2]], code_weights=[1.0] * 8, **kwargs)(output, data)
-    with pytest.raises(ValueError, match="boxes with 9 columns"):
-        CenterHeadLoss([[0, 1, 2]], code_weights=[1.0] * 10, **kwargs)(output, data)
 
 
-def test_sparse_center_loss_rejects_boxes_without_the_velocity_columns() -> None:
+def test_center_loss_missing_velocity_adds_nothing() -> None:
+    output, data = _dense_data(use_velocity=True)
+    output["vel"][0].requires_grad_(True)
+    loss_fn = CenterHeadLoss(
+        [[0, 1, 2]],
+        point_cloud_range=_POINT_CLOUD_RANGE,
+        voxel_size=_VOXEL_SIZE,
+        feature_map_stride=1,
+        code_weights=[1.0] * 10,
+    )
+    loss_fn(output, data)["loss"].backward()
+    assert output["vel"][0].grad.abs().sum() == 0
+
+
+def test_sparse_center_loss_missing_velocity_adds_nothing() -> None:
     output, data = _sparse_data([[0]])
     data[DataKeys.BOX] = data[DataKeys.BOX][:, :7]
-    data[DataKeys.LABEL] = torch.zeros(len(data[DataKeys.BOX]), dtype=torch.long)
+    data[DataKeys.LABEL] = torch.zeros(3, dtype=torch.long)
+    output["vel"][0].requires_grad_(True)
     loss_fn = VoxelNeXtHeadLoss(
         [[0]],
         point_cloud_range=(-54.0, -54.0, -5.0, 54.0, 54.0, 3.0),
@@ -498,8 +511,8 @@ def test_sparse_center_loss_rejects_boxes_without_the_velocity_columns() -> None
         feature_map_stride=8,
         code_weights=[1.0] * 10,
     )
-    with pytest.raises(ValueError, match="boxes with 9 columns"):
-        loss_fn(output, data)
+    loss_fn(output, data)["loss"].backward()
+    assert output["vel"][0].grad.abs().sum() == 0
 
 
 def test_iou_prediction_loss_trains_the_prediction_only() -> None:
