@@ -252,14 +252,14 @@ class SemanticKITTI(PointCloudDataset):
 
     Each sample is returned as a dict with the following keys:
 
-    | Key         | Shape    | Dtype   | Description                                              |
-    | ----------- | -------- | ------- | -------------------------------------------------------- |
-    | `pos`       | $(N, 3)$ | float32 | XYZ coordinates                                          |
-    | `intensity` | $(N, 1)$ | float32 | Reflected LiDAR intensity                                |
-    | `segment`   | $(N,)$   | int64   | Raw per-point semantic id (when available)               |
-    | `instance`  | $(N,)$   | int64   | Per-point object id, $-1$ when none (when available)     |
-    | `sequence`  | -        | str     | Source sequence id (e.g. `"00"`)                         |
-    | `frame`     | -        | str     | Source frame id (e.g. `"000000"`)                        |
+    | Key         | Shape    | Dtype   | Description                                |
+    | ----------- | -------- | ------- | ------------------------------------------ |
+    | `pos`       | $(N, 3)$ | float32 | XYZ coordinates                            |
+    | `intensity` | $(N, 1)$ | float32 | Reflected LiDAR intensity                  |
+    | `segment`   | $(N,)$   | int64   | Raw per-point semantic id (when available) |
+    | `instance`  | $(N,)$   | int64   | Object id, $-1$ when none (when available) |
+    | `sequence`  | -        | str     | Source sequence id (e.g. `"00"`)           |
+    | `frame`     | -        | str     | Source frame id (e.g. `"000000"`)          |
 
     Note:
         Scans are loaded from disk on demand (lazy loading), so the dataset can be used
