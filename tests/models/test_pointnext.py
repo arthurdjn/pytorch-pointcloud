@@ -3,10 +3,9 @@ from typing import Dict
 import pytest
 import torch
 from torch import Tensor
-from torch_geometric.nn import MLP
 
 from torch_pointcloud.datasets.s3dis import S3DIS_CLASSES, S3DIS_HDF5_CLASSES
-from torch_pointcloud.models import create_model, model_info
+from torch_pointcloud.models import create_model, list_models, model_info
 from torch_pointcloud.models._registry import Task
 from torch_pointcloud.models.pointnext import (
     PointNeXtClassification,
@@ -226,17 +225,11 @@ def test_pointnext_part_segmentation_reset_classifier(
     assert logits.shape == (data["pos"].shape[0], 42)
 
 
-@pytest.mark.parametrize(
-    "model_name,task",
-    [
-        pytest.param("pointnext-sm.s3dis-area5.openpoints", "semantic-segmentation", id="s3dis"),
-        pytest.param("pointnext-sm.shapenetpart.openpoints", "part-segmentation", id="shapenetpart"),
-    ],
-)
-def test_pointnext_registered_segmentation_head_drops_the_hidden_layer(model_name: str, task: Task) -> None:
-    model = create_model(model_name, task=task)
-    assert isinstance(model.head, MLP)
-    assert model.head.dropout == [0.5, 0.0]
+@pytest.mark.parametrize("task", ["classification", "semantic-segmentation", "part-segmentation"])
+def test_pointnext_registered_configurations_drop_half_of_the_head(task: Task) -> None:
+    names = [name for name in list_models(task=task) if name.startswith("pointnext-")]
+    assert names
+    assert {name: model_info(name, task=task)["hparams"].get("dropout") for name in names} == dict.fromkeys(names, 0.5)
 
 
 def test_pointnext_segmentation_single_dropout_with_mlp_head() -> None:

@@ -1129,6 +1129,7 @@ class PointNeXtSegmentation(SemanticSegmentationModel):
         norm="batch_norm",
         bias=True,
         add_self_loops=False,
+        dropout=0.5,
         head_channels=[512, 256],
         global_sa_channels=[512, 512],
     ),
@@ -1157,6 +1158,7 @@ def pointnext_sm_clf(**hparams: Any) -> PointNeXtClassification:
         norm="batch_norm",
         bias=True,
         add_self_loops=False,
+        dropout=0.5,
         head_channels=[512, 256],
         global_sa_channels=[512],
     ),
@@ -1185,6 +1187,7 @@ def pointnext_base_clf(**hparams: Any) -> PointNeXtClassification:
         norm="batch_norm",
         bias=True,
         add_self_loops=False,
+        dropout=0.5,
         head_channels=[512, 256],
         global_sa_channels=[512],
     ),
@@ -1213,6 +1216,7 @@ def pointnext_lg_clf(**hparams: Any) -> PointNeXtClassification:
         norm="batch_norm",
         bias=True,
         add_self_loops=False,
+        dropout=0.5,
         head_channels=[1024, 512],
         global_sa_channels=[1024],
     ),
@@ -1343,6 +1347,7 @@ def pointnext_sm_c64_modelnet40_clf(**hparams: Any) -> PointNeXtClassification:
         norm="batch_norm",
         bias=True,
         add_self_loops=False,
+        dropout=0.5,
     ),
 )
 def pointnext_sm_seg(**hparams: Any) -> PointNeXtSegmentation:
@@ -1373,6 +1378,7 @@ def pointnext_sm_seg(**hparams: Any) -> PointNeXtSegmentation:
         norm="batch_norm",
         bias=True,
         add_self_loops=False,
+        dropout=0.5,
     ),
 )
 def pointnext_base_seg(**hparams: Any) -> PointNeXtSegmentation:
@@ -1403,6 +1409,7 @@ def pointnext_base_seg(**hparams: Any) -> PointNeXtSegmentation:
         norm="batch_norm",
         bias=True,
         add_self_loops=False,
+        dropout=0.5,
     ),
 )
 def pointnext_lg_seg(**hparams: Any) -> PointNeXtSegmentation:
@@ -1433,6 +1440,7 @@ def pointnext_lg_seg(**hparams: Any) -> PointNeXtSegmentation:
         norm="batch_norm",
         bias=True,
         add_self_loops=False,
+        dropout=0.5,
     ),
 )
 def pointnext_xl_seg(**hparams: Any) -> PointNeXtSegmentation:
