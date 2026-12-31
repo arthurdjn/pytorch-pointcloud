@@ -64,7 +64,7 @@ class DataKeys(StrEnum):
     REF_NORMAL = "ref_normal"
     REF_FRAME = "ref_frame"
     BATCH_REF_POS = "batch_ref_pos"
-    TRANSFORM = "transform"
+    TRANSFORM = "transform"  # (4, 4), maps the source `pos` onto `ref_pos`
     INFORMATION = "information"
     OVERLAP = "overlap"
     VELOCITY = "velocity"
@@ -377,8 +377,9 @@ def set_random_states(obj: Any, seed: int) -> int:
     """Re-seed every seeded random object reachable from `obj`, each with its own seed.
 
     A random object exposes `set_random_state(seed=...)` and its generator as `R` (e.g. a `Randomizable` transform).
-    Objects are found through sequences, mappings and instance attributes, such as a dataset's `transform`. Objects
-    drawing from the global generator (`R is None`) are left as they are.
+    Objects are found through sequences, mappings and instance attributes, such as a dataset's `transform`, not
+    inside a `lambda` or a `functools.partial`. Objects drawing from the global generator (`R is None`) are left as
+    they are.
 
     Args:
         obj: Root object, typically a dataset.
@@ -422,7 +423,7 @@ def set_random_states(obj: Any, seed: int) -> int:
 
 
 # inspired by: https://github.com/Project-MONAI/MONAI/blob/1.4.0/monai/data/utils.py#L709
-def seed_worker(worker_id: int) -> None:
+def seed_worker(worker_id: int, mix: Optional[Callable] = None) -> None:
     """`worker_init_fn` re-seeding the dataset's seeded random objects from the worker's seed.
 
     Every worker receives a copy of the dataset, so a seeded transform would replay the same numbers in every worker.
@@ -432,6 +433,7 @@ def seed_worker(worker_id: int) -> None:
 
     Args:
         worker_id: Index of the worker, as passed by the `DataLoader`.
+        mix: Transform applied by the `collate_fn`, re-seeded along with the dataset.
 
     Example:
         ```python
@@ -449,11 +451,11 @@ def seed_worker(worker_id: int) -> None:
         # Worker seeds are consecutive: a draw from each spreads them, so the seeds of two workers' objects differ.
         generator = torch.Generator().manual_seed(info.seed)
         draw = torch.randint(2**62, (1,), generator=generator)
-        set_random_states(info.dataset, seed=int(draw.item()))
+        set_random_states([info.dataset, mix], seed=int(draw.item()))
 
 
-def _worker_init_fn(worker_init_fn: Optional[Callable[[int], None]], worker_id: int) -> None:
-    seed_worker(worker_id)
+def _worker_init_fn(worker_init_fn: Optional[Callable[[int], None]], mix: Optional[Callable], worker_id: int) -> None:
+    seed_worker(worker_id, mix)
     if worker_init_fn is not None:
         worker_init_fn(worker_id)
 
@@ -467,10 +469,12 @@ class PointCloudDataLoader(DataLoader):
     truth, `cat_keys` for ragged per-scene ground truth). These are supplied by the caller, never
     read off the dataset: transforms rewrite the key set downstream of the dataset (a `box` key may
     be derived from an object by a transform), so only the code building the loader knows which keys
-    must stack or cat. Passing `collate_fn=...` via the usual `DataLoader` kwarg overrides the spec.
+    must stack or cat. Passing `collate_fn=...` via the usual `DataLoader` kwarg overrides the spec, not `mix`.
 
     Workers are re-seeded with [`seed_worker`][torch_pointcloud.utils.data.seed_worker] before any `worker_init_fn`
-    passed in `kwargs`, so seeded random transforms draw different numbers in every worker and epoch.
+    passed in `kwargs`, so seeded random transforms and `mix` draw different numbers in every worker and epoch. On
+    Linux, sending seeded transforms to `spawn` or `forkserver` workers needs
+    `torch.multiprocessing.set_sharing_strategy("file_system")`.
 
     Args:
         dataset: The dataset to load from.
@@ -493,21 +497,21 @@ class PointCloudDataLoader(DataLoader):
         stack_keys: Optional[Sequence[str]] = None,
         cat_keys: Optional[Sequence[str]] = None,
         mix: Optional[Callable[[Dict[str, Any], Dict[str, Any]], Dict[str, Any]]] = None,
-        mix_prob: float = 0.0,
+        mix_prob: float = 1.0,
         **kwargs: Any,
     ) -> None:
-        collate_fn: Callable[[List[Dict[str, Any]]], Dict[str, Any]] = functools.partial(
+        default_collate_fn = functools.partial(
             collate,
             batch_from=batch_from,
             batch_key=batch_key,
             stack_keys=stack_keys,
             cat_keys=cat_keys,
         )
+        collate_fn = kwargs.pop("collate_fn", default_collate_fn)
         if mix is not None and mix_prob > 0:
             collate_fn = functools.partial(_mix_then_collate, mix=mix, mix_prob=mix_prob, collate_fn=collate_fn)
-        kwargs.setdefault("collate_fn", collate_fn)
-        kwargs["worker_init_fn"] = functools.partial(_worker_init_fn, kwargs.get("worker_init_fn"))
-        super().__init__(dataset, **kwargs)
+        kwargs["worker_init_fn"] = functools.partial(_worker_init_fn, kwargs.get("worker_init_fn"), mix)
+        super().__init__(dataset, collate_fn=collate_fn, **kwargs)
 
 
 def _mix_then_collate(

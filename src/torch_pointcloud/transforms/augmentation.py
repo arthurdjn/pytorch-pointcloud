@@ -96,8 +96,9 @@ class RandomRotate(DictTransform, Randomizable):
         dst_box_key: Where to store the rotated boxes. Defaults to `box_key` (in-place).
         seed: Seed of the transform's own random stream; `None` draws from the global generator (see `Randomizable`).
         allow_missing_keys: If `True`, silently skip absent keys.
-        dst_transform_key: Key of the $(4, 4)$ transform that records the motion applied to the positions; a transform
-            already under that key is composed with it. `None` (the default) records nothing.
+        dst_transform_key: Key of the $(4, 4)$ transform that records the motion, from the old positions to the new
+            ones; a transform already under that key is composed with it. When the source of a registration pair
+            moves, use another key than its source-to-reference `transform`. `None` (the default) records nothing.
     """
 
     def __init__(
@@ -182,7 +183,7 @@ class RandomRotate(DictTransform, Randomizable):
         for key, dst_key in self.iter_keys(data, self.dst_keys):
             value = data[key]
             if center is not None:
-                shift = center.to(value).repeat(value.shape[-1] // 3)
+                shift = _cast_like(center, value).repeat(value.shape[-1] // 3)
                 data[dst_key] = rotate_vectors(value - shift, rotation) + shift
             else:
                 data[dst_key] = rotate_vectors(value, rotation)
@@ -668,8 +669,9 @@ class RandomTranslate(DictTransform, Randomizable):
         seed: Seed of the transform's own random stream; `None` draws from the global generator (see `Randomizable`).
         distribution: `uniform` or `normal` draws of every axis of the translation.
         allow_missing_keys: If `True`, silently skip absent keys.
-        dst_transform_key: Key of the $(4, 4)$ transform that records the motion applied to the positions; a transform
-            already under that key is composed with it. `None` (the default) records nothing.
+        dst_transform_key: Key of the $(4, 4)$ transform that records the motion, from the old positions to the new
+            ones; a transform already under that key is composed with it. When the source of a registration pair
+            moves, use another key than its source-to-reference `transform`. `None` (the default) records nothing.
     """
 
     def __init__(
@@ -1040,7 +1042,7 @@ class RandomColorGrayScale(DictTransform, Randomizable):
 def color_auto_contrast(color: Tensor, blend: float = 0.5, int_color: bool = False) -> Tensor:
     """Stretch per-cloud color range to the full `[0, max]` interval, then blend.
 
-    For each channel, the min becomes 0 and the max becomes `max_val`. The
+    For each channel, the min becomes 0 and the max becomes `max_val`; a constant channel is left unchanged. The
     output is then linearly blended with the original by `blend`
     (`blend=1.0` is the fully stretched version, `blend=0.0` is the input).
 
@@ -1063,12 +1065,9 @@ def color_auto_contrast(color: Tensor, blend: float = 0.5, int_color: bool = Fal
     out = color.float()
     lo = out.min(dim=0).values
     hi = out.max(dim=0).values
-    if not bool((hi > lo).any()):
-        return color  # a flat cloud has no contrast to stretch
-
     scale = max_val / (hi - lo).clamp(min=1e-6)
     stretched = (out - lo) * scale
-    blended = blend * stretched + (1.0 - blend) * out
+    blended = torch.where(hi > lo, blend * stretched + (1.0 - blend) * out, out)
     return blended.clamp(0.0, max_val).to(color.dtype)
 
 

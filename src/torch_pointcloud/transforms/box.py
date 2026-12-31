@@ -1,5 +1,6 @@
 """Transforms that build and encode 3D box targets."""
 
+import warnings
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import torch
@@ -12,7 +13,6 @@ from torch_pointcloud.utils.random import Randomizable
 from torch_pointcloud.utils.types import KeyCollection
 
 from .base import DictTransform
-from .geometry import rotation_matrix
 from .utils import relabel
 
 __all__ = [
@@ -154,7 +154,6 @@ class InstanceToBox(DictTransform):
         dst_class_key: Key to write the $(K,)$ per-box classes to.
         ignore_index: Class value whose instances are dropped (e.g. unlabeled / stuff).
         dst_box_index_key: Optional key to write the $(N,)$ per-point box row to.
-        allow_missing_keys: If `True`, return the data unchanged when an input key is missing instead of raising.
     """
 
     def __init__(
@@ -166,9 +165,8 @@ class InstanceToBox(DictTransform):
         dst_class_key: str = "label",
         ignore_index: int = -1,
         dst_box_index_key: Optional[str] = None,
-        allow_missing_keys: bool = False,
     ) -> None:
-        super().__init__([instance_key, semantic_key, pos_key], allow_missing_keys)
+        super().__init__([instance_key, semantic_key, pos_key])
         self.instance_key = instance_key
         self.semantic_key = semantic_key
         self.pos_key = pos_key
@@ -181,10 +179,7 @@ class InstanceToBox(DictTransform):
         d = dict(data)
         for key in (self.instance_key, self.semantic_key, self.pos_key):
             if key not in d:
-                if self.allow_missing_keys:
-                    return d
-
-                raise KeyError(f"Key {key!r} was missing in the data and `allow_missing_keys==False`.")
+                raise KeyError(f"`InstanceToBox` requires {key!r} in data.")
 
         boxes, classes, box_index = self._instance_boxes(d[self.pos_key], d[self.instance_key], d[self.semantic_key])
         d[self.dst_box_key] = boxes
@@ -217,12 +212,9 @@ class InstanceToBox(DictTransform):
 
 
 def points_in_oriented_box(pos: Tensor, box: Tensor) -> Tensor:
-    r"""Test which points lie inside a single oriented 3D box.
+    r"""Deprecated: use `torch_pointcloud.ops.box3d.points_in_boxes(pos, boxes)[:, 0]`.
 
-    The point offsets relative to the box center are rotated into the box frame by $-\theta$ about $+z$, then
-    compared against the half-extents with an axis-aligned bounding-box test. The heading $\theta$ is in
-    radians counterclockwise about $+z$. For a box with zero heading this reduces to a plain axis-aligned
-    test.
+    There, `boxes` has shape $(1, 7)$ and full extents, twice the half extents of `box`.
 
     Args:
         pos: Coordinate tensor of shape $(N, 3)$.
@@ -231,12 +223,15 @@ def points_in_oriented_box(pos: Tensor, box: Tensor) -> Tensor:
     Returns:
         A boolean mask of shape $(N,)$ that is `True` for points inside the box.
     """
-    center = box[0:3]
-    half = box[3:6]
-    heading = box[6]
-    rotation = rotation_matrix(float(-heading), axis=2, device=pos.device).to(pos.dtype)
-    local = (pos - center) @ rotation.transpose(-1, -2)
-    return (local.abs() <= half).all(dim=1)
+    warnings.warn(
+        "`points_in_oriented_box` is deprecated and will be removed in a future release; use "
+        "`torch_pointcloud.ops.box3d.points_in_boxes(pos, boxes)[:, 0]` instead, with `boxes` of shape (1, 7) and "
+        "full extents (twice the half extents).",
+        FutureWarning,
+        stacklevel=2,
+    )
+    box = torch.cat([box[0:3], 2 * box[3:6], box[6:7]])
+    return points_in_boxes(pos, box[None])[:, 0]
 
 
 def cut_boxes(

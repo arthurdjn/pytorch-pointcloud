@@ -1,4 +1,5 @@
 import math
+from typing import Any
 
 import pytest
 import torch
@@ -243,6 +244,20 @@ def test_shift_chained_disjoint_axes_match_pointcept_centering() -> None:
     assert torch.allclose(out, expected)
 
 
+@pytest.mark.parametrize(
+    "method",
+    [
+        pytest.param("bbox", id="bbox"),
+        pytest.param("centroid", id="centroid"),
+        pytest.param("min", id="min"),
+    ],
+)
+def test_shift_batched_clouds_each_by_its_own_offset(method: Any) -> None:
+    x = torch.rand(2, 5, 3)
+    expected = torch.stack([F.shift(cloud, method, axes=[0, 2]) for cloud in x])
+    assert torch.equal(F.shift(x, method, dim=1, axes=[0, 2]), expected)
+
+
 def test_functional_shift_empty_passthrough() -> None:
     x = torch.empty(0, 3)
     out = F.shift(x, method="bbox")
@@ -425,3 +440,10 @@ def test_rotate_vectors_promotes_integer_input() -> None:
     out = F.rotate_vectors(x, rotation)
     assert out.is_floating_point()
     assert torch.allclose(out, F.rotate_vectors(x.float(), rotation))
+
+
+def test_translate_applies_a_geographic_offset_in_float64() -> None:
+    pos = torch.tensor([[650000.123, 6862345.678, 35.25]], dtype=torch.float64)
+    offset = [-value for value in pos[0].tolist()]
+    out = T.Translate(keys="pos", offset=offset)({"pos": pos})["pos"]
+    assert torch.equal(out, torch.zeros(1, 3, dtype=torch.float64))

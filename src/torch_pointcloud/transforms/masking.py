@@ -9,6 +9,7 @@ from torch_pointcloud.utils.conversion import ensure_tuple, ensure_tuple_size
 from torch_pointcloud.utils.types import KeyCollection, ValueCollection
 
 from .base import DictTransform
+from .geometry import _cast_like
 
 __all__ = [
     "ApplyMask",
@@ -102,7 +103,7 @@ class RemoveNearOrigin(DictTransform):
         radius: The radius of the sphere.
         dst_index_key: Key for the output-to-input row map (see the module docs on sampling keys); `None` (the
             default) disables it.
-        allow_missing_keys: If `True`, the transform will not raise an error if the keys are not present in the data.
+        allow_missing_keys: If `True`, silently skip absent `keys`. `pos_key` is always required.
     """
 
     def __init__(
@@ -124,9 +125,6 @@ class RemoveNearOrigin(DictTransform):
     def transform(self, data: Dict[str, Any]) -> Dict[str, Any]:
         d = dict(data)
         if self.pos_key not in d:
-            if self.allow_missing_keys:
-                return d
-
             raise KeyError(f"`RemoveNearOrigin` requires {self.pos_key!r} in data.")
 
         _, mask = remove_near_origin(d[self.pos_key], radius=self.radius, return_mask=True)
@@ -185,8 +183,8 @@ def box_mask(x: Tensor, bbox: tuple[float, ...], dim: int = -1, strict: bool = F
     # A longer row is tested by its leading coordinates: a box row (c_x, c_y, c_z, ...) by its center.
     x = x.narrow(dim, 0, size // 2)
 
-    bbmin = torch.tensor(bbox[: size // 2], device=x.device, dtype=x.dtype)
-    bbmax = torch.tensor(bbox[size // 2 :], device=x.device, dtype=x.dtype)
+    bbmin = _cast_like(torch.tensor(bbox[: size // 2], dtype=torch.float64), x)
+    bbmax = _cast_like(torch.tensor(bbox[size // 2 :], dtype=torch.float64), x)
     if strict:
         return (x > bbmin).all(dim=dim) & (x < bbmax).all(dim=dim)
     return (x >= bbmin).all(dim=dim) & (x <= bbmax).all(dim=dim)
@@ -417,7 +415,8 @@ class ApplyMask(DictTransform):
         dst_index_key: Key for the output-to-input row map (see the module docs on sampling keys); `None` (the
             default) disables it. Leave it unset when `dst_keys` differ from `keys`, since the map would describe
             the `dst_keys` rows.
-        allow_missing_keys: If `True`, the transform will not raise an error if the keys are not present in the data.
+        allow_missing_keys: If `True`, silently skip absent `keys`, and return the data unchanged when `mask_key` is
+            missing (e.g. a mask made from the labels, on a cloud without labels).
     """
 
     def __init__(
@@ -478,7 +477,7 @@ def cube_mask(
     Returns:
         The boolean mask, with `dim` reduced.
     """
-    center_t = torch.as_tensor(center, device=x.device, dtype=x.dtype)
+    center_t = _cast_like(torch.as_tensor(center, dtype=torch.float64), x)
     return (x - center_t).abs().amax(dim=dim) <= radius
 
 

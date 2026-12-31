@@ -199,15 +199,15 @@ def shift(
         return x
 
     if method == "bbox":
-        offset = (x.min(dim=dim).values + x.max(dim=dim).values) / 2
+        offset = (x.amin(dim=dim, keepdim=True) + x.amax(dim=dim, keepdim=True)) / 2
     elif method == "centroid":
-        offset = x.mean(dim=dim)
+        offset = x.mean(dim=dim, keepdim=True)
     else:  # "min"
-        offset = x.min(dim=dim).values
+        offset = x.amin(dim=dim, keepdim=True)
     if axes is not None:
         full_offset = torch.zeros_like(offset)
         axes_idx = torch.tensor(tuple(axes), device=offset.device, dtype=torch.long)
-        full_offset.index_copy_(0, axes_idx, offset.index_select(0, axes_idx))
+        full_offset.index_copy_(-1, axes_idx, offset.index_select(-1, axes_idx))
         offset = full_offset
     return x - offset
 
@@ -700,15 +700,17 @@ class Translate(DictTransform):
         allow_missing_keys: bool = False,
     ) -> None:
         super().__init__(keys, allow_missing_keys)
-        self.offset = torch.as_tensor(offset)
+        self.offset = offset
         self.dst_keys = ensure_tuple_size(dst_keys or self.keys, len(self.keys))
 
     def transform(self, data: Dict[str, Any]) -> Dict[str, Any]:
         data = dict(data)
         for key, dst_key in self.iter_keys(data, self.dst_keys):
             x = data[key]
-            data[dst_key] = x + _cast_like(self.offset, x)
+            # Read in the dtype of `x`: the default float32 rounds a geographic offset by up to 25 cm.
+            dtype = x.dtype if x.is_floating_point() else None
+            data[dst_key] = x + _cast_like(torch.as_tensor(self.offset, dtype=dtype), x)
         return data
 
     def extra_repr(self) -> str:
-        return f"offset={self.offset.tolist()}"
+        return f"offset={self.offset}"

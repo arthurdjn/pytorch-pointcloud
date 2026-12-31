@@ -32,10 +32,10 @@ TRANSFORM = T.Compose(
         T.CopyItems(keys=DataKeys.POS, dst_keys=DataKeys.REF_POS),
         T.RandomPlaneCrop(pos_key=DataKeys.POS, ratio=0.7),
         T.RandomPlaneCrop(pos_key=DataKeys.REF_POS, ratio=0.7),
-        T.RandomTranslate(keys=DataKeys.POS, translation_range=(-0.5, 0.5), dst_transform_key=DataKeys.TRANSFORM),
-        T.RandomRotate(keys=DataKeys.POS, angle_range=(-45.0, 0.0), axis=0, dst_transform_key=DataKeys.TRANSFORM),
-        T.RandomRotate(keys=DataKeys.POS, angle_range=(-45.0, 0.0), axis=1, dst_transform_key=DataKeys.TRANSFORM),
-        T.RandomRotate(keys=DataKeys.POS, angle_range=(-45.0, 0.0), axis=2, dst_transform_key=DataKeys.TRANSFORM),
+        T.RandomTranslate(keys=DataKeys.POS, translation_range=(-0.5, 0.5), dst_transform_key="motion"),
+        T.RandomRotate(keys=DataKeys.POS, angle_range=(-45.0, 0.0), axis=0, dst_transform_key="motion"),
+        T.RandomRotate(keys=DataKeys.POS, angle_range=(-45.0, 0.0), axis=1, dst_transform_key="motion"),
+        T.RandomRotate(keys=DataKeys.POS, angle_range=(-45.0, 0.0), axis=2, dst_transform_key="motion"),
         T.RandomSample(keys=DataKeys.POS, num_samples=NUM_POINTS),
         T.RandomSample(keys=DataKeys.REF_POS, num_samples=NUM_POINTS),
         T.RandomJitter(keys=[DataKeys.POS, DataKeys.REF_POS], sigma=0.01, clip=0.05),
@@ -101,7 +101,7 @@ def configure_dataloader(args: Namespace) -> DataLoader:
         shuffle=False,
         num_workers=args.num_workers,
         cat_keys=[DataKeys.REF_POS],
-        stack_keys=[DataKeys.TRANSFORM],
+        stack_keys=["motion"],
     )
 
 
@@ -130,7 +130,7 @@ def evaluate(model: GeoTransformerRegistration, dataloader: DataLoader, device: 
             data[DataKeys.BATCH_REF_POS],
         )
         transform = model.decode(output)["transform"]
-        target = torch.linalg.inv(data[DataKeys.TRANSFORM])  # back from the motion applied to the source
+        target = torch.linalg.inv(data["motion"])  # back from the motion applied to the source
         rotation_errors.append(rotation_error(transform, target))
         translation_errors.append(translation_error(transform, target))
         alignment_errors.append(alignment_error(data[DataKeys.POS], transform, target, batch=data[DataKeys.BATCH]))

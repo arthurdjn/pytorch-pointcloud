@@ -659,7 +659,8 @@ def test_random_plane_crop_keeps_at_least_one_point(num_nodes: int) -> None:
 def test_random_plane_crop_missing_keys() -> None:
     with pytest.raises(KeyError, match="pos"):
         T.RandomPlaneCrop("pos", ratio=0.5)({"x": torch.rand(5, 3)})
-    assert set(T.RandomPlaneCrop("pos", ratio=0.5, allow_missing_keys=True)({"x": torch.rand(5, 3)})) == {"x"}
+    crop = T.RandomPlaneCrop("pos", ratio=0.5, keys="normal", allow_missing_keys=True)
+    assert set(crop({"pos": torch.rand(5, 3)})) == {"pos"}
 
 
 @pytest.mark.parametrize("ratio", [pytest.param(0.0, id="zero"), pytest.param(1.5, id="above-one")])

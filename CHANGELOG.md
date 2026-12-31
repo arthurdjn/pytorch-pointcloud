@@ -48,6 +48,10 @@ All notable changes to this project are documented in this file. The format is b
 - Fixed `pointmlp-base.modelnet40.xu-ma` and `pointmlp-elite.modelnet40.xu-ma` running the per-sample standard deviation: they use one over the whole batch, as trained (OA 93.88 to 94.17 and 92.79 to 93.31). The PointMLP ModelNet40 training script keeps the per-sample one.
 - Fixed the PointMLP ScanObjectNN training script using one standard deviation over the whole batch: it uses one per shape, as the authors' later code does.
 - Fixed the PointNet++ ModelNet40 benchmark scoring `pointnet2.modelnet40.openpoints` on the resampled shapes instead of the HDF5 ones it was trained on (OA 91.90 to 92.87).
+- Changed `mix_prob` of `PointCloudDataLoader` to 1 by default, and fixed `mix` being ignored with a `collate_fn` and a seeded `mix` drawing the same numbers in every worker and epoch.
+- Changed `RemoveNearOrigin`, `SphereCrop`, `RandomPlaneCrop`, `RandomBlockCrop`, `FarthestPointSample` and `Voxelize` to raise on a missing required key with `allow_missing_keys=True`. `InstanceToBox` and `DivisiblePad` no longer take `allow_missing_keys`, since their input keys are always required.
+- Deprecated `transforms.functional.points_in_oriented_box`, which takes half extents: use `ops.box3d.points_in_boxes`.
+- Fixed `box_mask`, `cube_mask` and `RandomRotate` truncating a fractional bound or center on integer positions, `Translate` rounding its offset to float32, `color_auto_contrast` darkening a constant channel and `shift` along another dimension than the first.
 - Fixed the registered transforms of the PointMLP ModelNet40 checkpoints, `pointnext-sm-c64.modelnet40.openpoints` and `pointnet2.modelnet40.openpoints` to the protocol of their scores: the first 1024 points, not rescaled. Shuffle a cloud stored in scan order first.
 - Changed the z-order curves of `ops.serialization` to accept a depth up to 21, as the Hilbert curves do.
 - Added the PTv3 PPT and LabelMaker checkpoints for ScanNet, ScanNet200 and S3DIS.

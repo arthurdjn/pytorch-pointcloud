@@ -48,7 +48,8 @@ TRAIN_TRANSFORM = T.Compose(
     [
         T.KeepItems(keys=[DataKeys.POS, DataKeys.LABEL]),
         # `PointcloudSubsampling`: the farthest points of the 2048, from a random first point.
-        T.FarthestPointSample(pos_key=DataKeys.POS, num_samples=NUM_POINTS, random_start=True),
+        T.ShufflePoint(keys=DataKeys.POS),
+        T.FarthestPointSample(pos_key=DataKeys.POS, num_samples=NUM_POINTS, random_start=False),
         # `scale`: a per-axis scale in [0.6, 1.4].
         T.RandomScale(keys=DataKeys.POS, scale_range=(0.6, 1.4), anisotropic=True),
         # `center` and `unit_sphere`.

@@ -536,3 +536,15 @@ def test_masked_fill_with_label_mask_zeroes_colour_past_first_return() -> None:
     assert result["color_out"].sum(dim=1).tolist() == [3.0, 0.0, 3.0]
     assert result["nir_out"].flatten().tolist() == [1.0, 0.0, 1.0]
     assert torch.equal(result["color"], torch.ones(3, 3))
+
+
+def test_box_mask_fractional_bounds_on_integer_positions() -> None:
+    pos = torch.arange(5)[:, None].repeat(1, 3)
+    mask = F.box_mask(pos, (0.5, 0.5, 0.5, 2.5, 2.5, 2.5))
+    assert mask.tolist() == [False, True, True, False, False]
+
+
+def test_cube_mask_fractional_center_on_integer_positions() -> None:
+    pos = torch.arange(5)[:, None].repeat(1, 3)
+    mask = F.cube_mask(pos, center=(1.5, 1.5, 1.5), radius=1.0)
+    assert mask.tolist() == [False, True, True, False, False]

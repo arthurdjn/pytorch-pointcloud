@@ -747,3 +747,22 @@ def test_dst_transform_key_is_the_identity_without_motion(transform: T.DictTrans
     assert torch.equal(transform(data)["motion"], torch.eye(4))
     assert "motion" not in data
     assert torch.equal(transform({**data, "motion": 2 * torch.eye(4)})["motion"], 2 * torch.eye(4))
+
+
+@pytest.mark.parametrize(
+    "color",
+    [
+        pytest.param(torch.tensor([[10, 200, 0], [110, 200, 50]], dtype=torch.uint8), id="uint8"),
+        pytest.param(torch.tensor([[0.1, 0.8, 0.0], [0.6, 0.8, 0.3]]), id="float"),
+    ],
+)
+def test_color_auto_contrast_leaves_a_constant_channel_unchanged(color: torch.Tensor) -> None:
+    out = F.color_auto_contrast(color, blend=0.3)
+    assert torch.equal(out[:, 1], color[:, 1])
+    assert out[1, 0] > color[1, 0]
+
+
+def test_random_rotate_integer_positions_about_a_fractional_center() -> None:
+    pos = torch.tensor([[0, 0, 0], [1, 1, 1]])
+    out = T.RandomRotate(keys="pos", angle_range=(180, 180), center="bbox")({"pos": pos})["pos"]
+    assert torch.allclose(out, torch.tensor([[1.0, 1.0, 0.0], [0.0, 0.0, 1.0]]), atol=1e-5)
