@@ -208,7 +208,8 @@ def _draw_heatmap_targets_loop(
         if dx[i] <= 0 or dy[i] <= 0:
             continue
 
-        if not (0 <= center_int[i, 0] <= width and 0 <= center_int[i, 1] <= height):
+        x_min, y_min, _, x_max, y_max, _ = point_cloud_range
+        if not (x_min <= x[i] <= x_max and y_min <= y[i] <= y_max):
             continue
 
         draw_gaussian_to_heatmap(heatmap[int(labels[i])], center[i], int(radius[i].item()))
@@ -232,7 +233,7 @@ def test_draw_heatmap_targets_matches_per_object_loop(seed: int) -> None:
     num = 70
     boxes = torch.cat(
         [
-            torch.rand(num, 2) * 60 - 30,  # some centers outside the +-24 range: clamped to the border
+            torch.rand(num, 2) * 60 - 30,  # some centers outside the +-24 range: skipped
             torch.rand(num, 1) * 2 - 1,
             torch.rand(num, 3) * 12 + 0.1,  # wide radii
             (torch.rand(num, 1) - 0.5) * 6.28,
@@ -289,6 +290,10 @@ def _draw_sparse_heatmap_targets_loop(
         if dx[k] <= 0 or dy[k] <= 0:
             continue
 
+        x_min, y_min, _, x_max, y_max, _ = point_cloud_range
+        if not (x_min <= x[k] <= x_max and y_min <= y[k] <= y_max):
+            continue
+
         dist_center = ((voxel_xy - center[k]) ** 2).sum(dim=-1)
         nearest = int(dist_center.argmin())
         inds[k] = nearest
@@ -315,7 +320,7 @@ def test_draw_sparse_heatmap_targets_matches_per_object_loop(seed: int) -> None:
     num = 40
     boxes = torch.cat(
         [
-            torch.rand(num, 2) * 24 - 12,
+            torch.rand(num, 2) * 30 - 15,  # some centers outside the +-12 range: skipped
             torch.rand(num, 1),
             torch.rand(num, 3) * 6 + 0.2,
             torch.randn(num, 1),

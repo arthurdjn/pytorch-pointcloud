@@ -172,6 +172,7 @@ def test_center_head_decode_velocity_and_rectifier() -> None:
     rescored = head.decode(out, top_k=5, iou_rectifier=(0.5, 0.5, 0.5))
     assert ((rescored["scores"] >= 0) & (rescored["scores"] <= 1)).all()
     assert not torch.allclose(rescored["scores"], det["scores"])
+    assert torch.equal(head.decode(out, top_k=5, iou_rectifier=0.5)["scores"], rescored["scores"])
 
     threshold = float(det["scores"].median())
     partial = head.decode(out, top_k=5, score_threshold=threshold)

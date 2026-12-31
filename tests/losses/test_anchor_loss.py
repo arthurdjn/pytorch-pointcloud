@@ -174,6 +174,22 @@ def test_anchor_loss_without_dir_offset_warns_and_keeps_the_former_default() -> 
     assert loss_fn.dir_offset == 0.78539
 
 
+def test_anchor_loss_dir_limit_offset_is_deprecated() -> None:
+    with pytest.warns(FutureWarning, match="`dir_limit_offset=0.5` has no effect"):
+        AnchorHeadLoss(
+            1,
+            voxel_size=_VOXEL_SIZE,
+            point_cloud_range=_POINT_CLOUD_RANGE,
+            anchor_sizes=[[3.0, 1.5, 1.5]],
+            anchor_bottom_heights=[-1.0],
+            feature_map_stride=1,
+            matched_thresholds=[0.6],
+            unmatched_thresholds=[0.45],
+            dir_offset=0.78539,
+            dir_limit_offset=0.5,
+        )
+
+
 @pytest.mark.parametrize(
     "name",
     [
@@ -322,3 +338,25 @@ def test_multihead_anchor_loss_rejects_plain_angle_encoding() -> None:
             unmatched_thresholds=[0.45, 0.45],
             encode_angle_by_sincos=False,
         )
+
+
+@pytest.mark.parametrize(
+    "velocity",
+    [pytest.param(None, id="missing"), pytest.param(torch.full((1, 2), float("nan")), id="nan")],
+)
+def test_multihead_anchor_loss_unknown_velocity_adds_nothing(velocity: Optional[Tensor]) -> None:
+    loss_fn = _multi_loss(code_weights=(1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.2, 0.2))
+    output, data, idx = _perfect_multi(loss_fn)
+    output["box"][0][0, idx, 8:10] = 5.0
+    if velocity is not None:
+        data[DataKeys.BOX] = torch.cat([data[DataKeys.BOX], velocity], dim=1)
+    assert loss_fn(output, data)["box_loss"] == 0.0
+
+
+@pytest.mark.parametrize("label", [pytest.param(-1, id="negative"), pytest.param(1, id="num-classes")])
+def test_anchor_loss_rejects_a_label_outside_the_classes(label: int) -> None:
+    loss_fn = _single_loss()
+    output, data, _ = _perfect_single(loss_fn)
+    data[DataKeys.LABEL] = torch.tensor([label])
+    with pytest.raises(ValueError, match=r"must be in 0\.\.0"):
+        loss_fn(output, data)

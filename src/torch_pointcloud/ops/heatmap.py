@@ -155,7 +155,8 @@ def draw_heatmap_targets(
     records the regression target at that peak cell. The regression code is the sub-cell center
     offset, absolute $z$, log extents, and $(\cos\theta, \sin\theta)$, followed by any extra box
     columns (e.g. velocity): $8 + (D - 7)$ channels for a $(M, D)$ box tensor. Extents are clamped
-    to $10^{-5}$ before the log so a degenerate box does not produce a non-finite target.
+    to $10^{-5}$ before the log so a degenerate box does not produce a non-finite target. A box whose BEV center
+    is outside the range gets no target.
 
     Args:
         boxes: Ground truth boxes $(c_x, c_y, c_z, d_x, d_y, d_z, \theta, \ldots)$, shape $(M, D)$, $D \ge 7$.
@@ -224,10 +225,10 @@ def draw_heatmap_targets(
     radius = gaussian_radius(dy, dx, min_overlap=gaussian_overlap)
     radius = torch.clamp_min(radius.int(), min_radius)
 
-    # Degenerate boxes and centers outside the map (impossible after the clamp, kept for parity) get no target.
-    in_map_x = (center_int[:, 0] >= 0) & (center_int[:, 0] <= width)
-    in_map_y = (center_int[:, 1] >= 0) & (center_int[:, 1] <= height)
-    valid = (dx > 0) & (dy > 0) & in_map_x & in_map_y
+    # Degenerate boxes and centers outside the range get no target.
+    in_range_x = (x >= point_cloud_range[0]) & (x <= point_cloud_range[3])
+    in_range_y = (y >= point_cloud_range[1]) & (y <= point_cloud_range[4])
+    valid = (dx > 0) & (dy > 0) & in_range_x & in_range_y
 
     # Per-object targets: the peak cell, its flat index and the regression code.
     mask[:num_objs] = valid.long()
@@ -305,7 +306,7 @@ def draw_sparse_heatmap_targets(
     around both the box center and its nearest occupied voxel. The regression code is anchored to that
     nearest voxel: the center offset is measured against its real (non-integer) index rather than a dense-grid
     floor. Extents are clamped to $10^{-5}$ before the log so a degenerate box does not produce a non-finite
-    target.
+    target. A box whose BEV center is outside the range gets no target.
 
     Args:
         boxes: Ground truth boxes $(c_x, c_y, c_z, d_x, d_y, d_z, \theta, \ldots)$, shape $(M, D)$, $D \ge 7$.
@@ -365,7 +366,9 @@ def draw_sparse_heatmap_targets(
     dx = boxes[:, 3] / voxel_size[0] / feature_map_stride
     dy = boxes[:, 4] / voxel_size[1] / feature_map_stride
     radius = torch.clamp_min(gaussian_radius(dy, dx, min_overlap=gaussian_overlap).int(), min_radius)
-    valid = (dx > 0) & (dy > 0)
+    in_range_x = (x >= point_cloud_range[0]) & (x <= point_cloud_range[3])
+    in_range_y = (y >= point_cloud_range[1]) & (y <= point_cloud_range[4])
+    valid = (dx > 0) & (dy > 0) & in_range_x & in_range_y
 
     # Every object's nearest occupied voxel, from the squared distances of all (object, voxel) pairs.
     dist_center = ((voxel_xy[None, :, :] - center[:, None, :]) ** 2).sum(dim=-1)  # (M, V)

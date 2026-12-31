@@ -4,6 +4,7 @@ import torch
 from torch_pointcloud.layers.center_head import CenterHeadOutput
 from torch_pointcloud.models import create_model, list_models
 from torch_pointcloud.models.voxel_mamba import (
+    VoxelMambaBackbone,
     VoxelMambaDetection,
     build_hilbert_template,
     hilbert_serialize,
@@ -50,6 +51,14 @@ def test_hilbert_serialize_round_trip() -> None:
     flat = voxel_indices[:, 1] * 16 * 16 + voxel_indices[:, 2] * 16 + voxel_indices[:, 3]
     positions = template[flat]
     assert torch.equal(positions[forward[0]], torch.sort(positions).values)
+
+
+@pytest.mark.skipif(not _FULL_STACK, reason="Voxel Mamba forward needs CUDA + mamba_ssm + spconv")
+def test_voxel_mamba_backbone_rejects_a_grid_larger_than_its_hilbert_curves() -> None:
+    backbone = VoxelMambaBackbone(16, (600, 468, 32)).to(DEVICE).eval()
+    voxel_indices = torch.tensor([[0, 0, 0, 0], [0, 1, 2, 599]], device=DEVICE)
+    with pytest.raises(ValueError, match="does not fit the Hilbert curve of rank 9"):
+        backbone(torch.randn(2, 16, device=DEVICE), voxel_indices, 1)
 
 
 def test_voxel_mamba_registered_variant() -> None:
@@ -120,23 +129,39 @@ def test_voxel_mamba_decode() -> None:
     assert raw["boxes"].shape[0] >= det["boxes"].shape[0]
 
 
-@pytest.mark.skipif(not (_MAMBA_SSM_AVAILABLE and _SPCONV_AVAILABLE), reason="mamba_ssm or spconv is not installed")
-def test_voxel_mamba_decode_validates_iou_rectifier_length() -> None:
-    """`iou_rectifier` must carry one exponent per class; a mismatched length raises instead of misindexing."""
+def _make_head_output(num_classes: int) -> CenterHeadOutput:
     torch.manual_seed(0)
-    model = create_model("voxel-mamba.waymo", task="detection")
-    assert isinstance(model, VoxelMambaDetection)
-    out: CenterHeadOutput = {
-        "heatmap": [torch.randn(1, 3, 4, 4)],
+    return {
+        "heatmap": [torch.randn(1, num_classes, 4, 4)],
         "center": [torch.randn(1, 2, 4, 4)],
         "center_z": [torch.randn(1, 1, 4, 4)],
         "dim": [torch.randn(1, 3, 4, 4)],
         "rot": [torch.randn(1, 2, 4, 4)],
         "iou": [torch.randn(1, 1, 4, 4)],
     }
+
+
+@pytest.mark.skipif(not (_MAMBA_SSM_AVAILABLE and _SPCONV_AVAILABLE), reason="mamba_ssm or spconv is not installed")
+def test_voxel_mamba_decodes_any_number_of_classes() -> None:
+    model = create_model("voxel-mamba.waymo", task="detection", num_classes=5)
+    assert isinstance(model, VoxelMambaDetection)
+    out = _make_head_output(5)
+    with pytest.raises(ValueError, match="`iou_rectifier` has 3 exponents for 5 classes"):
+        model.decode(out)
+    assert model.decode(out, top_k=8, iou_rectifier=0.7)["boxes"].shape == (8, 7)
+
+
+@pytest.mark.skipif(not (_MAMBA_SSM_AVAILABLE and _SPCONV_AVAILABLE), reason="mamba_ssm or spconv is not installed")
+def test_voxel_mamba_decode_validates_iou_rectifier_length() -> None:
+    """`iou_rectifier` must carry one exponent per class; a mismatched length raises instead of misindexing."""
+    model = create_model("voxel-mamba.waymo", task="detection")
+    assert isinstance(model, VoxelMambaDetection)
+    out = _make_head_output(3)
     with pytest.raises(ValueError, match="iou_rectifier"):
         model.decode(out, iou_rectifier=(0.68, 0.71))
     det = model.decode(out, top_k=8)
+    registered = model.head.decode(out, top_k=8, iou_rectifier=(0.68, 0.71, 0.65))
+    assert torch.equal(det["scores"], registered["scores"])
     assert det["boxes"].shape == (8, 7)
     assert det["labels"].dtype == torch.long
     assert int(det["labels"].max()) < 3

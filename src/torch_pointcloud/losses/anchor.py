@@ -13,6 +13,7 @@ import torch.nn.functional as F
 from torch import Tensor, nn
 
 from torch_pointcloud.layers.anchors import AnchorHeadMultiOutput, AnchorHeadOutput
+from torch_pointcloud.losses._utils import box_labels
 from torch_pointcloud.losses.focal import one_hot_foreground, sigmoid_focal_loss
 from torch_pointcloud.ops.anchors import assign_anchor_targets, generate_anchors
 from torch_pointcloud.ops.box3d import angle_to_direction_bin
@@ -38,8 +39,8 @@ class AnchorHeadLoss(nn.Module):
 
     Anchors are rebuilt in the constructor from the same geometry the head uses
     ([`generate_anchors`][torch_pointcloud.ops.anchors.generate_anchors]); the loss holds no reference
-    to the model. It supervises the $7$ box codes only: the output of a head built with `code_size=9` (box and
-    velocity) raises a `ValueError`.
+    to the model. It supervises heads with one anchor size per class and the $7$ box codes only: the output of a head
+    built with `code_size=9` (box and velocity) raises a `ValueError`.
 
     Args:
         num_classes: Number of foreground classes.
@@ -60,7 +61,8 @@ class AnchorHeadLoss(nn.Module):
         num_dir_bins: Number of direction bins.
         dir_offset: Direction-target angle offset, the head's. Omitting it is deprecated since 0.0.19 (it warns and
             uses $0.78539$) and will be an error in a future release.
-        dir_limit_offset: Offset used when wrapping the heading before binning.
+        dir_limit_offset: Not used, the direction targets assume $0$. Another value has no effect, is deprecated and
+            will be removed in a future release.
         focal_alpha: Focal-loss positive/negative balance.
         focal_gamma: Focal-loss focusing exponent.
         smooth_l1_beta: Smooth-$L_1$ transition point $\beta$.
@@ -113,6 +115,13 @@ class AnchorHeadLoss(nn.Module):
                 stacklevel=2,
             )
             dir_offset = 0.78539
+        if dir_limit_offset != 0.0:
+            warnings.warn(
+                f"`dir_limit_offset={dir_limit_offset}` has no effect on `AnchorHeadLoss`, whose direction targets "
+                "assume 0; the argument is deprecated and will be removed in a future release.",
+                FutureWarning,
+                stacklevel=2,
+            )
 
         self.num_classes = num_classes
         self.matched_thresholds = tuple(matched_thresholds)
@@ -205,7 +214,7 @@ class AnchorHeadLoss(nn.Module):
         """
         anchors = self.anchors
         gt_boxes: Tensor = data[DataKeys.BOX]
-        gt_labels: Tensor = data[DataKeys.LABEL].long() + 1  # 1-based foreground for `assign_anchor_targets`
+        gt_labels = box_labels(data, self.num_classes) + 1  # 1-based foreground for `assign_anchor_targets`
         gt_batch: Tensor = data[DataKeys.BATCH_BOX]
 
         cls_labels = anchors.new_full((batch_size, anchors.shape[0]), -1, dtype=torch.long)
@@ -277,9 +286,8 @@ class MultiGroupAnchorHeadLoss(nn.Module):
       $(\cos, \sin)$ residual, so no separate direction classifier is used.
 
     !!! note
-        Ground-truth boxes of $(K, 9)$ columns carry the velocity $(v_x, v_y)$ the last two codes regress; with
-        $(K, 7)$ boxes those targets are zero, so leave the last two `code_weights` at their default $0$ to
-        keep the velocity branch unsupervised.
+        Ground-truth boxes of $(K, 9)$ columns carry the velocity $(v_x, v_y)$ the last two codes regress. A NaN
+        velocity, or the missing one of $(K, 7)$ boxes, is unknown and adds nothing to the loss.
 
     Anchors are rebuilt in the constructor from the same geometry the head uses
     ([`generate_anchors`][torch_pointcloud.ops.anchors.generate_anchors]), in the head's class-group
@@ -422,7 +430,7 @@ class MultiGroupAnchorHeadLoss(nn.Module):
         """
         anchors = self.anchors
         gt_boxes: Tensor = data[DataKeys.BOX]
-        gt_labels: Tensor = data[DataKeys.LABEL].long() + 1  # 1-based foreground for `assign_anchor_targets`
+        gt_labels = box_labels(data, self.num_classes) + 1  # 1-based foreground for `assign_anchor_targets`
         gt_batch: Tensor = data[DataKeys.BATCH_BOX]
 
         cls_labels = anchors.new_full((batch_size, anchors.shape[0]), -1, dtype=torch.long)
@@ -455,7 +463,7 @@ class MultiGroupAnchorHeadLoss(nn.Module):
         The center / size residuals are shared with the plain encoding; the heading delta $\theta_g - \theta_a$
         (stored in channel 6, zero for non-positive anchors) is expanded to
         $(\cos\theta_g - \cos\theta_a, \sin\theta_g - \sin\theta_a)$ and the velocity codes follow: the extra
-        target columns when the ground-truth boxes carry a velocity, zeros otherwise.
+        target columns when the ground-truth boxes carry a velocity, NaN (unknown) otherwise.
         """
         anchor_yaw = anchors[:, 6]
         gt_yaw = box_reg_targets[..., 6] + anchor_yaw
@@ -464,7 +472,7 @@ class MultiGroupAnchorHeadLoss(nn.Module):
 
         velocity = box_reg_targets[..., 7 : 7 + self.num_velocity]
         if velocity.shape[-1] < self.num_velocity:
-            velocity = box_reg_targets.new_zeros((*box_reg_targets.shape[:-1], self.num_velocity))
+            velocity = box_reg_targets.new_full((*box_reg_targets.shape[:-1], self.num_velocity), torch.nan)
         return torch.cat([box_reg_targets[..., :6], cos_diff, sin_diff, velocity], dim=-1)
 
     def _cls_loss(self, cls_preds: List[Tensor], box_cls_labels: Tensor, label_mapping: List[Tensor]) -> Tensor:
@@ -503,8 +511,9 @@ class MultiGroupAnchorHeadLoss(nn.Module):
             num_head_anchors = head_box.shape[1]
             head_target = box_reg_targets[:, start : start + num_head_anchors]
             head_weights = reg_weights[:, start : start + num_head_anchors]
-            diff = (head_box - head_target) * self.code_weights.view(1, 1, -1)
-            loss = diff.abs() * head_weights.unsqueeze(-1)
+            # A non-finite target (an unknown velocity) adds nothing, whatever its weight.
+            diff = torch.where(torch.isfinite(head_target), head_box - torch.nan_to_num(head_target), 0.0)
+            loss = (diff * self.code_weights.view(1, 1, -1)).abs() * head_weights.unsqueeze(-1)
             total = total + loss.sum() / batch_size
             start += num_head_anchors
         return total

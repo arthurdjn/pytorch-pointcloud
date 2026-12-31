@@ -14,10 +14,14 @@ import torch
 import torch.nn as nn
 from packaging.version import Version
 
+from torch_pointcloud.layers.center_head import CenterHead
+from torch_pointcloud.layers.transfusion_head import TransFusionHead
+from torch_pointcloud.losses import CenterHeadLoss, TransFusionHeadLoss
 from torch_pointcloud.models import create_model, list_models, model_info
 from torch_pointcloud.models._registry import _REGISTERED_MODELS, _is_non_commercial_license
 from torch_pointcloud.ops.octree import build_octree
 from torch_pointcloud.utils.conversion import ensure_tuple
+from torch_pointcloud.utils.data import DataKeys
 from torch_pointcloud.utils.hub import HF_ENDPOINT, HF_URL_RE
 from torch_pointcloud.utils.imports import (
     _DWCONV_AVAILABLE,
@@ -1121,6 +1125,48 @@ def test_detection_model_forward(model_name: str, model_kwargs: Dict[str, Any]) 
         assert detections["labels"].max().item() < model.num_classes
         assert detections["batch"].min().item() >= 0
         assert detections["batch"].max().item() <= 1
+
+
+@pytest.mark.parametrize(
+    "model_name",
+    [
+        pytest.param("lion-mamba.nuscenes.zhe-liu", id="lion-mamba.nuscenes.zhe-liu"),
+        pytest.param("transfusion-lidar.nuscenes.openpcdet", id="transfusion-lidar.nuscenes.openpcdet"),
+        pytest.param("voxel-mamba.waymo", id="voxel-mamba.waymo"),
+    ],
+)
+def test_detection_head_trains_with_another_class_count(model_name: str) -> None:
+    """`num_classes` is the only argument to change to train a registered detector on other classes."""
+    _skip_if_model_deps_missing(model_name)
+    torch.manual_seed(0)
+    num_classes = 5
+    model = create_model(model_name, task="detection", num_classes=num_classes)
+    head = model.head
+    assert isinstance(head, (CenterHead, TransFusionHead))
+    geometry: Dict[str, Any] = dict(
+        point_cloud_range=head.point_cloud_range,
+        voxel_size=head.voxel_size,
+        feature_map_stride=head.feature_map_stride,
+    )
+    criterion: nn.Module
+    if isinstance(head, CenterHead):
+        criterion = CenterHeadLoss([list(range(num_classes))], code_weights=[1.0] * 8, iou_weight=1.0, **geometry)
+    else:
+        criterion = TransFusionHeadLoss(num_classes, height_code="center", **geometry)
+    low, high = head.point_cloud_range[0], head.point_cloud_range[3]
+    size = round((high - low) / head.voxel_size[0]) // head.feature_map_stride
+    data = {
+        DataKeys.BOX: torch.tensor([[1.0, 2.0, 0.0, 4.0, 2.0, 1.5, 0.3], [-9.0, 5.0, 0.0, 1.0, 1.0, 1.7, 0.0]]),
+        DataKeys.LABEL: torch.tensor([0, num_classes - 1]),
+        DataKeys.BATCH_BOX: torch.tensor([0, 0]),
+    }
+
+    loss = criterion(model.forward_head(torch.randn(1, model.num_features, size, size)), data)["loss"]
+    loss.backward()
+
+    assert torch.isfinite(loss)
+    assert all(p.grad is None or torch.isfinite(p.grad).all() for p in head.parameters())
+    assert any(p.grad is not None and p.grad.abs().sum() > 0 for p in head.parameters())
 
 
 def _source_version() -> Version:

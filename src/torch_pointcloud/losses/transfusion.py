@@ -141,7 +141,7 @@ class TransFusionHeadLoss(nn.Module):
                 `heatmap` $(B, C, Q)$ class logits, plus the dense `dense_heatmap` $(B, C, H, W)$.
             data: Packed ground truth (`DataKeys.BOX` $(K, 7)$ full-extent, or $(K, 9)$ with the velocity in
                 the last two columns, `DataKeys.LABEL` $(K,)$ $0$-based, `DataKeys.BATCH_BOX` $(K,)$ per-box
-                scene index).
+                scene index). A NaN or missing velocity adds nothing to the loss.
 
         Returns:
             A dict with the scalar `loss` and detached `heatmap_loss`, `cls_loss`, `box_loss`, plus `iou_loss`
@@ -220,14 +220,18 @@ class TransFusionHeadLoss(nn.Module):
 
         return torch.stack(heatmaps)
 
-    @staticmethod
-    def _densify_gt(data: Dict[str, Any], batch_size: int, device: torch.device) -> Tuple[List[Tensor], List[Tensor]]:
-        r"""Split the packed ground truth into per-scene box / zero-based-label lists, dropping empty boxes."""
-        boxes_per_scene, labels_per_scene = unbatch_boxes(data, batch_size, device)
+    def _densify_gt(
+        self, data: Dict[str, Any], batch_size: int, device: torch.device
+    ) -> Tuple[List[Tensor], List[Tensor]]:
+        r"""Split the ground truth into per-scene box / label lists, dropping empty boxes and centers out of the range."""
+        boxes_per_scene, labels_per_scene = unbatch_boxes(data, batch_size, device, self.num_classes)
+        x_min, y_min, _, x_max, y_max, _ = self.point_cloud_range
         kept_boxes: List[Tensor] = []
         kept_labels: List[Tensor] = []
         for boxes, labels in zip(boxes_per_scene, labels_per_scene):
+            x, y = boxes[:, 0], boxes[:, 1]
             keep = (boxes[:, 3] > 0) & (boxes[:, 4] > 0)
+            keep = keep & (x >= x_min) & (x <= x_max) & (y >= y_min) & (y <= y_max)
             kept_boxes.append(boxes[keep])
             kept_labels.append(labels[keep])
         return kept_boxes, kept_labels
@@ -297,8 +301,7 @@ class TransFusionHeadLoss(nn.Module):
         targets[:, 3:6] = boxes[:, 3:6].clamp_min(1e-5).log()
         targets[:, 6] = torch.sin(boxes[:, 6])
         targets[:, 7] = torch.cos(boxes[:, 6])
-        if boxes.shape[1] >= 9:
-            targets[:, 8:10] = boxes[:, 7:9]
+        targets[:, 8:10] = boxes[:, 7:9] if boxes.shape[1] >= 9 else torch.nan
         return targets
 
     def _cls_loss(self, cls_logits: Tensor, labels: Tensor, num_pos: int) -> Tensor:
@@ -323,5 +326,7 @@ class TransFusionHeadLoss(nn.Module):
             [output["center"], output["height"], output["dim"], output["rot"], output["vel"]], dim=1
         ).permute(0, 2, 1)
         reg_weights = bbox_weights * self.code_weights
-        loss = (preds - bbox_targets).abs() * reg_weights
+        # A non-finite target (an unknown velocity) adds nothing, whatever its weight.
+        error = torch.where(torch.isfinite(bbox_targets), preds - torch.nan_to_num(bbox_targets), 0.0).abs()
+        loss = error * reg_weights
         return loss.sum() / max(num_pos, 1)

@@ -340,6 +340,9 @@ class PVRCNNDetection(DetectionModel):
     [`VoxelSetAbstraction`][torch_pointcloud.models.pv_rcnn.VoxelSetAbstraction], weights them by a foreground
     head and refines every RoI with [`PVRCNNBoxHead`][torch_pointcloud.models.pv_rcnn.PVRCNNBoxHead].
 
+    !!! note
+        The second stage has no training targets: `forward` returns the inference output in training mode too.
+
     Args:
         in_channels: Raw point feature channels including xyz (e.g. $4$ for $x, y, z, \text{intensity}$).
         num_classes: Number of foreground classes.

@@ -1,4 +1,5 @@
 import math
+from typing import Sequence
 
 import pytest
 import torch
@@ -28,7 +29,7 @@ def test_encode_decode_round_trip() -> None:
     assert torch.allclose(decoded, boxes, atol=1e-5)
 
 
-def _make_multi_head() -> MultiGroupAnchorHead:
+def _make_multi_head(head_class_groups: Sequence[Sequence[int]] = ((0,), (1,))) -> MultiGroupAnchorHead:
     return MultiGroupAnchorHead(
         8,
         2,
@@ -36,7 +37,7 @@ def _make_multi_head() -> MultiGroupAnchorHead:
         RANGE,
         anchor_sizes=[[4.0, 2.0, 1.5], [2.0, 1.0, 1.0]],
         anchor_bottom_heights=[0.0, 0.0],
-        head_class_groups=[[0], [1]],
+        head_class_groups=head_class_groups,
         feature_map_stride=1,
         shared_conv_num_filter=8,
         num_middle_filter=8,
@@ -127,8 +128,8 @@ def test_anchor_head_shares_templates_across_classes_and_decodes_velocity() -> N
     det = head.decode(out)
     assert out["batch_cls"].shape == (2, 64, 3) and out["batch_box"].shape == (2, 64, 9)
     assert torch.equal(det["velocity"], out["batch_box"][..., 7:9].reshape(-1, 2))
-    assert torch.equal(det["class_probs"], out["batch_cls"].sigmoid().reshape(-1, 3))
-    assert torch.equal(det["scores"], det["class_probs"].max(dim=1).values)
+    assert torch.equal(det["class_scores"], out["batch_cls"].sigmoid().reshape(-1, 3))
+    assert torch.equal(det["scores"], det["class_scores"].max(dim=1).values)
 
 
 def test_anchor_head_without_dir_offset_warns_and_keeps_the_former_default() -> None:
@@ -217,7 +218,7 @@ def test_multi_level_anchor_head_scales_the_templates_of_every_level() -> None:
     assert out["batch_box"].shape == (2, fine + coarse, 9)
     det = head.decode(out)
     assert det["boxes"].shape == (2 * (fine + coarse), 7)
-    assert torch.equal(det["class_probs"], out["batch_cls"].sigmoid().reshape(-1, 3))
+    assert torch.equal(det["class_scores"], out["batch_cls"].sigmoid().reshape(-1, 3))
     # Scene by scene, finest level first.
     level = torch.cat([torch.zeros(fine, dtype=torch.long), torch.ones(coarse, dtype=torch.long)])
     assert torch.equal(det["level"], level.repeat(2))
@@ -263,3 +264,16 @@ def test_multi_level_anchor_head_with_one_level_matches_the_anchor_head() -> Non
 def test_multi_level_anchor_head_needs_one_scale_per_level() -> None:
     with pytest.raises(ValueError, match="one anchor scale per level"):
         _make_multi_level_head([1, 2], [1.0])
+
+
+@pytest.mark.parametrize(
+    "head_class_groups",
+    [
+        pytest.param([[1], [0]], id="descending"),
+        pytest.param([[0], [0, 1]], id="repeated"),
+        pytest.param([[0]], id="missing"),
+    ],
+)
+def test_anchor_head_multi_rejects_misordered_class_groups(head_class_groups: Sequence[Sequence[int]]) -> None:
+    with pytest.raises(ValueError, match="head_class_groups"):
+        _make_multi_head(head_class_groups)

@@ -483,8 +483,36 @@ def test_center_loss_rejects_mismatched_codes_and_boxes() -> None:
     output, data = _dense_data(use_velocity=True)
     with pytest.raises(ValueError, match="regresses 10 box codes"):
         CenterHeadLoss([[0, 1, 2]], code_weights=[1.0] * 8, **kwargs)(output, data)
-    with pytest.raises(ValueError, match="boxes with 9 columns"):
-        CenterHeadLoss([[0, 1, 2]], code_weights=[1.0] * 10, **kwargs)(output, data)
+
+
+def test_center_loss_missing_velocity_adds_nothing() -> None:
+    output, data = _dense_data(use_velocity=True)
+    output["vel"][0].requires_grad_(True)
+    loss_fn = CenterHeadLoss(
+        [[0, 1, 2]],
+        point_cloud_range=_POINT_CLOUD_RANGE,
+        voxel_size=_VOXEL_SIZE,
+        feature_map_stride=1,
+        code_weights=[1.0] * 10,
+    )
+    loss_fn(output, data)["loss"].backward()
+    assert output["vel"][0].grad.abs().sum() == 0
+
+
+def test_sparse_center_loss_missing_velocity_adds_nothing() -> None:
+    output, data = _sparse_data([[0]])
+    data[DataKeys.BOX] = data[DataKeys.BOX][:, :7]
+    data[DataKeys.LABEL] = torch.zeros(3, dtype=torch.long)
+    output["vel"][0].requires_grad_(True)
+    loss_fn = VoxelNeXtHeadLoss(
+        [[0]],
+        point_cloud_range=(-54.0, -54.0, -5.0, 54.0, 54.0, 3.0),
+        voxel_size=(0.075, 0.075, 0.2),
+        feature_map_stride=8,
+        code_weights=[1.0] * 10,
+    )
+    loss_fn(output, data)["loss"].backward()
+    assert output["vel"][0].grad.abs().sum() == 0
 
 
 def test_iou_prediction_loss_trains_the_prediction_only() -> None:
@@ -507,6 +535,22 @@ def test_iou_prediction_loss_trains_the_prediction_only() -> None:
     masked = iou_prediction_loss(torch.tensor([[0.0, 0.0]]), pred_boxes, boxes, mask=torch.tensor([[1, 0]]))
     assert torch.allclose(masked, torch.tensor(1.0), atol=1e-6)
     assert iou_prediction_loss(torch.tensor([[0.0, 0.0]]), pred_boxes, boxes, mask=torch.tensor([[0, 0]])) == 0
+
+
+@pytest.mark.parametrize("label", [pytest.param(-1, id="negative"), pytest.param(3, id="num-classes")])
+def test_center_loss_rejects_a_label_outside_the_class_groups(label: int) -> None:
+    groups = [[0, 1], [2]]
+    output, data = _dense_data(groups)
+    data[DataKeys.LABEL][0] = label
+    loss_fn = CenterHeadLoss(
+        groups,
+        point_cloud_range=_POINT_CLOUD_RANGE,
+        voxel_size=_VOXEL_SIZE,
+        feature_map_stride=1,
+        code_weights=[1.0] * 8,
+    )
+    with pytest.raises(ValueError, match=r"must be in 0\.\.2"):
+        loss_fn(output, data)
 
 
 def test_sparse_center_loss_half_precision_outputs_match_single_precision() -> None:

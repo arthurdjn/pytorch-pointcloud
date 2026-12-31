@@ -245,7 +245,7 @@ class CenterHead(nn.Module):
         *,
         top_k: int = 500,
         score_threshold: float = 0.0,
-        iou_rectifier: Optional[Sequence[float]] = None,
+        iou_rectifier: Union[float, Sequence[float], None] = None,
     ) -> Detection3D:
         r"""Decode the raw head maps into raw candidate detections (no NMS).
 
@@ -261,16 +261,17 @@ class CenterHead(nn.Module):
             top_k: Heatmap peaks gathered per group and scene.
             score_threshold: Minimum heatmap score (before rectification) to keep a peak; the non-filtering $0$
                 default returns every peak.
-            iou_rectifier: Per-class IoU-rectification exponent, one entry per global class, for a head built
-                with `use_iou`.
+            iou_rectifier: IoU-rectification exponent, one for all classes or one per global class, for a head
+                built with `use_iou`.
 
         Returns:
             Packed candidate detections `{"boxes": (K, 7), "scores": (K,), "labels": (K,), "batch": (K,)}`
             (PyG layout, `batch` sorted), plus `"velocity"` $(K, 2)$ from a head built with `use_velocity`.
         """
-        if iou_rectifier is not None and len(iou_rectifier) != self.num_classes:
+        if isinstance(iou_rectifier, Sequence) and len(iou_rectifier) != self.num_classes:
             raise ValueError(
-                f"`iou_rectifier` must have one entry per class ({self.num_classes}), got {len(iou_rectifier)}."
+                f"`iou_rectifier` has {len(iou_rectifier)} exponents for {self.num_classes} classes: "
+                "pass one exponent or one per class."
             )
         if iou_rectifier is not None and "iou" not in out:
             raise ValueError("`iou_rectifier` needs the `iou` maps of a head built with `use_iou`.")
@@ -297,7 +298,7 @@ class CenterHead(nn.Module):
             rescored = scores
             if iou_rectifier is not None:
                 iou = torch.clamp((transpose_gather(out["iou"][group_idx], inds) + 1) * 0.5, min=0, max=1).squeeze(-1)
-                rectifier = scores.new_tensor(iou_rectifier)[labels]
+                rectifier = scores.new_tensor(iou_rectifier).expand(self.num_classes)[labels]
                 rescored = scores.pow(1 - rectifier) * iou.pow(rectifier)
             velocity = transpose_gather(out["vel"][group_idx], inds) if "vel" in out else None
 

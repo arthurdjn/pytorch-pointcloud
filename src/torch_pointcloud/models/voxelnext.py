@@ -285,8 +285,8 @@ class VoxelNeXtHead(nn.Module):
 
     A stack of [`VoxelNeXtSeparateHead`][torch_pointcloud.models.voxelnext.VoxelNeXtSeparateHead]s,
     one per class group, predicting CenterPoint-style attributes directly on the BEV sparse voxels.
-    `decode` performs per-group top-$K$ voxel selection, recovers oriented boxes from the sparse
-    indices, then per-group 3D NMS.
+    `decode` performs per-group top-$K$ voxel selection and recovers oriented boxes from the sparse
+    indices, without NMS.
 
     Args:
         in_channels: Shared-conv feature channels feeding each separate head.

@@ -23,9 +23,9 @@ from torch_pointcloud.utils.types import Detection3D
 
 
 def _anchor_detections(batch_cls: Tensor, batch_box: Tensor, with_velocity: bool) -> Detection3D:
-    """Score every anchor by its top sigmoid class probability; box code columns 7 and 8 are the velocity."""
-    class_probs = batch_cls.sigmoid()
-    scores, labels = class_probs.max(dim=-1)
+    """Score every anchor by its top sigmoid class score; box code columns 7 and 8 are the velocity."""
+    class_scores = batch_cls.sigmoid()
+    scores, labels = class_scores.max(dim=-1)
     batch_size, num_anchors = scores.shape
     batch = torch.arange(batch_size, device=scores.device).repeat_interleave(num_anchors)
     det: Detection3D = {
@@ -33,7 +33,7 @@ def _anchor_detections(batch_cls: Tensor, batch_box: Tensor, with_velocity: bool
         "scores": scores.reshape(-1),
         "labels": labels.reshape(-1),
         "batch": batch,
-        "class_probs": class_probs.reshape(batch_size * num_anchors, -1),
+        "class_scores": class_scores.reshape(batch_size * num_anchors, -1),
     }
     if with_velocity:
         det["velocity"] = batch_box[..., 7:9].reshape(-1, 2)
@@ -75,7 +75,8 @@ class AnchorHead(nn.Module):
         num_dir_bins: Number of direction bins.
         dir_offset: Direction-classifier angle offset of the checkpoint. Omitting it is deprecated since 0.0.19 (it
             warns and uses $0.78539$) and will be an error in a future release.
-        dir_limit_offset: Offset used when wrapping the decoded heading before snapping.
+        dir_limit_offset: Offset used when wrapping the decoded heading before snapping. The direction targets of
+            [`AnchorHeadLoss`][torch_pointcloud.losses.anchor.AnchorHeadLoss] assume $0$.
     """
 
     anchors: Tensor
@@ -214,7 +215,7 @@ class AnchorHead(nn.Module):
 
         Returns:
             Packed per-anchor detections `{"boxes": (B * A, 7), "scores": (B * A,), "labels": (B * A,),
-            "batch": (B * A,), "class_probs": (B * A, C)}` (PyG layout), plus `"velocity"` $(B \cdot A, 2)$ when the
+            "batch": (B * A,), "class_scores": (B * A, C)}` (PyG layout), plus `"velocity"` $(B \cdot A, 2)$ when the
             box code carries it. The anchors come scene by scene, each scene in the order of `anchors`: feature-map
             row ($y$), column ($x$), anchor template, rotation.
         """
@@ -421,7 +422,7 @@ class MultiLevelAnchorHead(nn.Module):
 
         Returns:
             Packed per-anchor detections `{"boxes": (B * A, 7), "scores": (B * A,), "labels": (B * A,),
-            "batch": (B * A,), "class_probs": (B * A, C), "level": (B * A,)}` (PyG layout), plus `"velocity"`
+            "batch": (B * A,), "class_scores": (B * A, C), "level": (B * A,)}` (PyG layout), plus `"velocity"`
             $(B \cdot A, 2)$ when the box code carries it. `level` is the pyramid level of every anchor. The anchors
             come scene by scene, level by level (finest first), each level in the order of its anchor grid:
             feature-map row ($y$), column ($x$), anchor template, rotation.
@@ -619,7 +620,8 @@ class MultiGroupAnchorHead(nn.Module):
         anchor_sizes: Per-class box size $(d_x, d_y, d_z)$, shape $(\text{num\_classes}, 3)$.
         anchor_bottom_heights: Per-class anchor bottom $z$, shape $(\text{num\_classes},)$.
         head_class_groups: Class-index groups, one per RPN head (e.g. `[[0], [1, 2], ...]`); the
-            classes in each group share one `AnchorGroupHead`.
+            classes in each group share one `AnchorGroupHead`. The flattened groups must enumerate the classes in
+            ascending order.
         anchor_rotations: Yaw angles (radians) shared by all classes.
         feature_map_stride: BEV feature-map stride of the head.
         shared_conv_num_filter: Channels of the shared conv.
@@ -662,6 +664,12 @@ class MultiGroupAnchorHead(nn.Module):
         super().__init__()
         if len(anchor_sizes) != num_classes:
             raise ValueError(f"Expected {num_classes} anchor sizes (one per class), got {len(anchor_sizes)}.")
+        # The anchors are laid out class 0..C-1 and the predictions group by group: any other order misaligns them.
+        if [c for group in head_class_groups for c in group] != list(range(num_classes)):
+            raise ValueError(
+                f"`head_class_groups` must cover classes 0..{num_classes - 1} exactly once, in ascending order, "
+                f"got {[list(g) for g in head_class_groups]}."
+            )
 
         self.encode_angle_by_sincos = encode_angle_by_sincos
         self.code_size = code_size + 1 if encode_angle_by_sincos else code_size

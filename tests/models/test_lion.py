@@ -7,8 +7,10 @@ import torch.nn as nn
 from torch_pointcloud.layers.transfusion_head import TransFusionHead, TransFusionHeadOutput
 from torch_pointcloud.models import create_model, list_models
 from torch_pointcloud.models.lion import (
+    BiMamba,
     FlattenedWindowMapping,
     LION3DBackbone,
+    LIONBlock,
     LIONDetection,
     PatchMerging3D,
     checkpoint_filter_fn,
@@ -70,28 +72,57 @@ def test_lion_checkpoint_filter_fn_reads_the_authors_bev_layout() -> None:
     assert torch.allclose(actual, expected, atol=1e-6)
 
 
-@pytest.mark.skipif(not _SPCONV_AVAILABLE, reason="spconv is not installed")
-def test_lion_decode_rescores_by_the_predicted_iou() -> None:
-    """By default the candidates are rescored as $\\sqrt{s \\cdot \\text{iou}}$, the checkpoint's rectifier $0.5$."""
-    model = create_model("lion-mamba.nuscenes.zhe-liu", task="detection").eval()
-    assert isinstance(model, LIONDetection)
+def _make_head_output(num_classes: int, q: int) -> TransFusionHeadOutput:
     torch.manual_seed(0)
-    q = model.head.num_proposals
-    out: TransFusionHeadOutput = {
+    return {
         "center": torch.rand(1, 2, q) * 180,
         "height": torch.randn(1, 1, q),
         "dim": torch.randn(1, 3, q),
         "rot": torch.randn(1, 2, q),
         "vel": torch.randn(1, 2, q),
         "iou": torch.rand(1, 1, q) * 2 - 1,
-        "heatmap": torch.randn(1, 10, q),
-        "query_heatmap_score": torch.rand(1, 10, q),
-        "query_labels": torch.randint(0, 10, (1, q)),
-        "dense_heatmap": torch.randn(1, 10, 8, 8),
+        "heatmap": torch.randn(1, num_classes, q),
+        "query_heatmap_score": torch.rand(1, num_classes, q),
+        "query_labels": torch.randint(0, num_classes, (1, q)),
+        "dense_heatmap": torch.randn(1, num_classes, 8, 8),
     }
-    raw = model.decode(out, iou_rectifier=None)["scores"]
+
+
+@pytest.mark.skipif(not _SPCONV_AVAILABLE, reason="spconv is not installed")
+def test_lion_decode_rescores_by_the_predicted_iou() -> None:
+    """By default the candidates are rescored as $\\sqrt{s \\cdot \\text{iou}}$, the checkpoint's rectifier $0.5$."""
+    model = create_model("lion-mamba.nuscenes.zhe-liu", task="detection").eval()
+    assert isinstance(model, LIONDetection)
+    out = _make_head_output(10, model.head.num_proposals)
+    raw = model.decode(out, iou_rectifier=0)["scores"]
+    assert torch.equal(raw, model.head.decode(out)["scores"])
     iou = ((out["iou"][:, 0] + 1) * 0.5).clamp(0, 1).reshape(-1)
     assert torch.allclose(model.decode(out)["scores"], (raw * iou).sqrt())
+
+
+def test_bi_mamba_starts_with_a_long_memory_in_both_directions() -> None:
+    """Each channel starts with the decay rates 1 to N and one step size in [0.001, 0.1], as in Mamba."""
+    mixer = BiMamba(32, d_state=8)
+    for a_log, dt_proj in ((mixer.A_log, mixer.dt_proj), (mixer.A_b_log, mixer.dt_proj_b)):
+        assert torch.allclose(a_log.exp(), torch.arange(1.0, 9.0).expand(64, 8))
+        step = nn.functional.softplus(dt_proj.bias)
+        assert step.min() > 0.00099 and step.max() < 0.101
+        assert step.unique().numel() > 32
+
+
+@pytest.mark.skipif(not _SPCONV_AVAILABLE, reason="spconv is not installed")
+def test_lion_block_shifts_every_second_layer() -> None:
+    block = LIONBlock(8, 3, [[2, 2, 2]] * 3, (4, 4, 4), 16, ("x", "y"), shift=True, d_state=4, d_conv=4, expand=2)
+    for layers in (block.encoder, block.decoder):
+        assert [m.shift for m in layers.modules() if isinstance(m, FlattenedWindowMapping)] == [False, True, False]
+
+
+@pytest.mark.skipif(not _SPCONV_AVAILABLE, reason="spconv is not installed")
+def test_lion_decodes_any_number_of_classes() -> None:
+    model = create_model("lion-mamba.nuscenes.zhe-liu", task="detection", num_classes=5)
+    assert isinstance(model, LIONDetection)
+    num_proposals = model.head.num_proposals
+    assert model.decode(_make_head_output(5, num_proposals))["scores"].shape == (num_proposals,)
 
 
 def test_lion_window_mapping_empty_batch_element() -> None:

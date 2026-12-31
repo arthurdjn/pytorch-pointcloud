@@ -251,7 +251,7 @@ class TransFusionHead(nn.Module):
         num_heatmap_layers: Layers in the heatmap branch of the prediction head.
         nms_kernel_size: Odd kernel of the heatmap local-max suppression.
         local_max_classes: Class indices whose heatmap peaks skip the local-max suppression (crowded small objects
-            whose centers fall in neighboring cells).
+            whose centers fall in neighboring cells). Indices from `num_classes` on are ignored.
         query_radius: Half-width, in cells, of the local cross-attention window around each query, which then skips
             the attention between queries; `None` attends to the whole BEV map.
         use_iou: Add the IoU-rectification branch to the prediction head.
@@ -306,10 +306,8 @@ class TransFusionHead(nn.Module):
     ) -> None:
         if nms_kernel_size % 2 == 0:
             raise ValueError(f"`nms_kernel_size` must be odd, got {nms_kernel_size}.")
-        if any(not 0 <= c < num_classes for c in local_max_classes):
-            raise ValueError(
-                f"`local_max_classes` must be class indices in [0, {num_classes}), got {tuple(local_max_classes)}."
-            )
+        if any(c < 0 for c in local_max_classes):
+            raise ValueError(f"`local_max_classes` must be class indices from 0, got {tuple(local_max_classes)}.")
         if height_code not in ("center", "top"):
             raise ValueError(f"`height_code` must be 'center' or 'top', got {height_code!r}.")
 
@@ -321,7 +319,7 @@ class TransFusionHead(nn.Module):
         self.height_code = height_code
         self.num_proposals = num_proposals
         self.nms_kernel_size = nms_kernel_size
-        self.local_max_classes = tuple(int(c) for c in local_max_classes)
+        self.local_max_classes = tuple(int(c) for c in local_max_classes if c < num_classes)
         self.query_radius = query_radius
         self.use_iou = use_iou
 
@@ -475,7 +473,7 @@ class TransFusionHead(nn.Module):
         self,
         out: TransFusionHeadOutput,
         *,
-        iou_rectifier: Optional[Sequence[float]] = None,
+        iou_rectifier: Union[float, Sequence[float], None] = None,
     ) -> Detection3D:
         r"""Decode the raw head predictions into raw candidate detections (no NMS).
 
@@ -487,7 +485,8 @@ class TransFusionHead(nn.Module):
 
         Args:
             out: The dict returned by `forward`.
-            iou_rectifier: Per-class IoU-rectification exponent, one entry per class, for a head built with `use_iou`.
+            iou_rectifier: IoU-rectification exponent, one for all classes or one per class, for a head built with
+                `use_iou`.
 
         Returns:
             Packed candidate detections `{"boxes": (K, 7), "scores": (K,), "labels": (K,), "batch": (K,)}`
@@ -505,9 +504,10 @@ class TransFusionHead(nn.Module):
 
             ```
         """
-        if iou_rectifier is not None and len(iou_rectifier) != self.num_classes:
+        if isinstance(iou_rectifier, Sequence) and len(iou_rectifier) != self.num_classes:
             raise ValueError(
-                f"`iou_rectifier` must have one entry per class ({self.num_classes}), got {len(iou_rectifier)}."
+                f"`iou_rectifier` has {len(iou_rectifier)} exponents for {self.num_classes} classes: "
+                "pass one exponent or one per class."
             )
         if iou_rectifier is not None and "iou" not in out:
             raise ValueError("`iou_rectifier` needs the `iou` branch of a head built with `use_iou`.")
@@ -526,7 +526,7 @@ class TransFusionHead(nn.Module):
         )
         if iou_rectifier is not None:
             iou = ((out["iou"][:, 0] + 1) * 0.5).clamp(0.0, 1.0)
-            rectifier = scores.new_tensor(iou_rectifier)[labels]
+            rectifier = scores.new_tensor(iou_rectifier).expand(self.num_classes)[labels]
             scores = scores.pow(1 - rectifier) * iou.pow(rectifier)
         batch = torch.arange(scores.shape[0], device=scores.device).view(-1, 1).expand_as(scores)
 

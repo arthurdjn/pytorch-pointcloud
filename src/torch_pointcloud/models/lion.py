@@ -4,7 +4,7 @@
 """
 
 import math
-from typing import TYPE_CHECKING, Any, Dict, List, Optional, Sequence, Tuple
+from typing import TYPE_CHECKING, Any, Dict, List, Sequence, Tuple, Union
 
 import numpy as np
 import torch
@@ -90,6 +90,15 @@ class BiMamba(nn.Module):
 
         self.out_proj = nn.Linear(self.d_inner, d_model, bias=False)
         self.register_buffer("_eye", torch.eye(self.d_inner), persistent=False)
+        self.reset_parameters()
+
+    def reset_parameters(self) -> None:
+        r"""Start both scans as `mamba_ssm.Mamba` does: decay rates $1 \ldots N$ and step sizes in $[0.001, 0.1]$."""
+        for a_log, dt_proj in ((self.A_log, self.dt_proj), (self.A_b_log, self.dt_proj_b)):
+            step = torch.empty(self.d_inner).uniform_(math.log(0.001), math.log(0.1)).exp()
+            with torch.no_grad():
+                a_log.copy_(torch.arange(1, self.d_state + 1).log())
+                dt_proj.bias.copy_(step.expm1().log())  # softplus(bias) = step
 
     def _scan(
         self,
@@ -501,7 +510,7 @@ class LIONBlock(nn.Module):
         window_shape: Window size $(w_x, w_y, w_z)$.
         group_size: Mamba group length.
         direction: Serialization directions.
-        shift: Whether the second layer per level uses shifted windows.
+        shift: Whether every second layer uses shifted windows.
         d_state: SSM state width.
         d_conv: Causal-conv kernel width.
         expand: Inner-width expansion factor.
@@ -521,7 +530,7 @@ class LIONBlock(nn.Module):
         expand: int,
     ) -> None:
         super().__init__()
-        shifts = [False, shift]
+        shifts = [shift and idx % 2 == 1 for idx in range(depth)]
         mamba_kwargs: Dict[str, Any] = dict(d_state=d_state, d_conv=d_conv, expand=expand)
 
         self.encoder = nn.ModuleList()
@@ -722,6 +731,8 @@ class LIONDetection(DetectionModel):
         feature_map_stride: BEV stride of the head.
         local_max_classes: Crowded small-object class indices passed to the head (nuScenes pedestrian /
             traffic-cone); see [`TransFusionHead`][torch_pointcloud.layers.transfusion_head.TransFusionHead].
+        iou_rectifier: Exponent of the IoU rescoring in `decode`, one for all classes or one per class; `None`
+            keeps the class scores.
         d_state: SSM state width.
         d_conv: Causal-conv kernel width.
         expand: Inner-width expansion factor of the Mamba operator.
@@ -748,6 +759,7 @@ class LIONDetection(DetectionModel):
         num_upsample_filters: Sequence[int] = (128, 128, 128),
         feature_map_stride: int = 2,
         local_max_classes: Sequence[int] = (),
+        iou_rectifier: Union[float, Sequence[float], None] = None,
         d_state: int = 16,
         d_conv: int = 4,
         expand: int = 2,
@@ -771,6 +783,7 @@ class LIONDetection(DetectionModel):
         self.num_upsample_filters = num_upsample_filters
         self.feature_map_stride = feature_map_stride
         self.local_max_classes = local_max_classes
+        self.iou_rectifier = iou_rectifier
         self.d_state = d_state
         self.d_conv = d_conv
         self.expand = expand
@@ -855,7 +868,7 @@ class LIONDetection(DetectionModel):
         self,
         out: TransFusionHeadOutput,
         *,
-        iou_rectifier: Optional[Sequence[float]] = (0.5,) * 10,
+        iou_rectifier: Union[float, Sequence[float], None] = None,
     ) -> Detection3D:
         r"""Decode a forward output into raw candidate detections rescored by the predicted IoU (no NMS).
 
@@ -863,14 +876,14 @@ class LIONDetection(DetectionModel):
 
         Args:
             out: A `TransFusionHeadOutput` from `forward`.
-            iou_rectifier: Per-class IoU-rectification exponent, one entry per class (the default holds the reference
-                nuScenes value $0.5$ for each of the $10$ classes); `None` keeps the unrectified scores.
+            iou_rectifier: IoU-rectification exponent, one for all classes or one per class; `None` takes the
+                exponents of the model and $0$ keeps the class scores.
 
         Returns:
             Packed candidate detections `{"boxes": (K, 7), "scores": (K,), "labels": (K,), "batch": (K,)}`
             (PyG layout), plus `"velocity"` $(K, 2)$.
         """
-        return self.head.decode(out, iou_rectifier=iou_rectifier)
+        return self.head.decode(out, iou_rectifier=self.iou_rectifier if iou_rectifier is None else iou_rectifier)
 
 
 def checkpoint_filter_fn(state_dict: Dict[str, Any], model: nn.Module) -> Dict[str, Any]:
@@ -927,6 +940,7 @@ def checkpoint_filter_fn(state_dict: Dict[str, Any], model: nn.Module) -> Dict[s
         num_upsample_filters=(128, 128, 128),
         feature_map_stride=2,
         local_max_classes=(8, 9),
+        iou_rectifier=0.5,
         d_state=16,
         d_conv=4,
         expand=2,

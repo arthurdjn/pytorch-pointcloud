@@ -92,12 +92,13 @@ def test_head_decode_rectifies_scores_per_class() -> None:
     assert torch.allclose(det["scores"][labels == 0], scores[labels == 0])
     assert torch.allclose(det["scores"][labels == 1], iou[labels == 1])
     assert torch.allclose(det["scores"][labels == 2], (scores * iou).sqrt()[labels == 2])
+    assert torch.allclose(head.decode(out, iou_rectifier=0.5)["scores"], (scores * iou).sqrt())
 
 
 @pytest.mark.parametrize(
     "use_iou, iou_rectifier, match",
     [
-        pytest.param(True, (0.5, 0.5), "one entry per class", id="length"),
+        pytest.param(True, (0.5, 0.5), "one exponent or one per class", id="length"),
         pytest.param(False, (0.5, 0.5, 0.5), "use_iou", id="no-iou-branch"),
     ],
 )
@@ -111,7 +112,6 @@ def test_head_decode_rejects_a_bad_rectifier(use_iou: bool, iou_rectifier: Tuple
     "kwargs, match",
     [
         pytest.param(dict(nms_kernel_size=2), "nms_kernel_size", id="even-kernel"),
-        pytest.param(dict(local_max_classes=(3,)), "local_max_classes", id="class-above-range"),
         pytest.param(dict(local_max_classes=(-1,)), "local_max_classes", id="negative-class"),
         pytest.param(dict(height_code="bottom"), "height_code", id="height-code"),
     ],
@@ -241,6 +241,11 @@ def test_head_local_max_classes_skip_the_peak_suppression() -> None:
         suppressed = (head(x)["query_heatmap_score"].max(1).values > 0).sum()
         kept = (crowded(x)["query_heatmap_score"].max(1).values > 0).sum()
     assert kept > suppressed
+
+
+def test_head_ignores_local_max_classes_it_does_not_have() -> None:
+    head = TransFusionHead(16, 3, height_code="center", local_max_classes=(2, 3, 8), **GEOMETRY)
+    assert head.local_max_classes == (2,)
 
 
 def test_head_decode_height_code() -> None:

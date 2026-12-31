@@ -7,6 +7,7 @@ import torch
 import torch.nn.functional as F
 from torch import Tensor, nn
 
+from torch_pointcloud.losses._utils import box_labels
 from torch_pointcloud.losses.focal import sigmoid_focal_loss
 from torch_pointcloud.ops.box3d import angle_to_class, points_in_boxes
 from torch_pointcloud.utils.data import DataKeys
@@ -154,7 +155,7 @@ class GroupFree3DLoss(nn.Module):
         num_stages = output["center"].shape[0]
 
         boxes: Tensor = data[DataKeys.BOX][:, :7].to(pos_seed)
-        labels: Tensor = data[DataKeys.LABEL].long().to(pos_seed.device)
+        labels = box_labels(data, self.num_classes).to(pos_seed.device)
         box_batch: Tensor = data[DataKeys.BATCH_BOX].to(pos_seed.device)
 
         num_boxes = boxes.shape[0]
