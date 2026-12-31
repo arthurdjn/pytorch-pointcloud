@@ -71,15 +71,15 @@ class PatchLayout(TypedDict):
         unpadded_indices: Padded slot of every row, shape $(N,)$.
         padded_batch: Batch index of every padded slot, shape $(N_p,)$.
         cu_seqlens: Cumulative patch lengths as `int32`, shape $(P + 1,)$, the layout flash attention takes.
-        repeated: Whether every padded slot repeats a row of its own patch, shape $(N_p,)$. Dense attention masks these
-            slots, so a sample smaller than the patch attends to each of its points once.
+        repeated: Whether every padded slot repeats a row of its own patch, shape $(N_p,)$, or `None` when no slot does.
+            Dense attention masks these slots, so a sample smaller than the patch attends to each of its points once.
     """
 
     padded_indices: Tensor
     unpadded_indices: Tensor
     padded_batch: Tensor
     cu_seqlens: Tensor
-    repeated: Tensor
+    repeated: OptTensor
 
 
 def patch_layout(batch: Tensor, patch_size: int, mode: PadMode) -> PatchLayout:
@@ -116,7 +116,7 @@ def patch_layout(batch: Tensor, patch_size: int, mode: PadMode) -> PatchLayout:
         "unpadded_indices": unpadded_indices,
         "padded_batch": padded_batch,
         "cu_seqlens": cu_seqlens,
-        "repeated": repeated,
+        "repeated": repeated if repeated.any() else None,
     }
 
 
@@ -305,7 +305,9 @@ class SerializedAttention(nn.Module):
             if self.upcast_softmax:
                 attn = attn.float()
 
-            attn.masked_fill_(layout["repeated"].view(-1, 1, 1, K), -math.inf)
+            if layout["repeated"] is not None:
+                attn.masked_fill_(layout["repeated"].view(-1, 1, 1, K), -math.inf)
+
             attn = attn.softmax(dim=-1)
             attn = F.dropout(attn, p=self.attn_drop, training=self.training).to(qkv.dtype)
             feat = (attn @ v).transpose(1, 2).reshape(-1, C)
@@ -399,7 +401,9 @@ class SerializedAttentionRPE(nn.Module):
         if self.upcast_softmax:
             attn = attn.float()
 
-        attn.masked_fill_(layout["repeated"].view(-1, 1, 1, K), -math.inf)
+        if layout["repeated"] is not None:
+            attn.masked_fill_(layout["repeated"].view(-1, 1, 1, K), -math.inf)
+
         attn = attn.softmax(dim=-1)
         attn = F.dropout(attn, p=self.attn_drop, training=self.training).to(qkv.dtype)
         feat = (attn @ v).transpose(1, 2).reshape(-1, C)
@@ -545,7 +549,9 @@ class SerializedAttentionRoPE(nn.Module):
             if self.upcast_softmax:
                 attn = attn.float()
 
-            attn.masked_fill_(layout["repeated"].view(-1, 1, 1, K), -math.inf)
+            if layout["repeated"] is not None:
+                attn.masked_fill_(layout["repeated"].view(-1, 1, 1, K), -math.inf)
+
             attn = attn.softmax(dim=-1)
             attn = F.dropout(attn, p=self.attn_drop, training=self.training).to(qkv.dtype)
             feat = (attn @ v).transpose(1, 2).reshape(-1, C)

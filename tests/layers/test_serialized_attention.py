@@ -358,12 +358,13 @@ def test_patch_layout_pads_to_whole_patches() -> None:
     assert layout["unpadded_indices"].tolist() == [0, 1, 2, 3, 4, 5, 8, 9, 10, 11]
     assert layout["padded_batch"].tolist() == [0] * 8 + [1] * 4
     assert layout["cu_seqlens"].tolist() == [0, 4, 8, 12] and layout["cu_seqlens"].dtype == torch.int32
-    assert not layout["repeated"].any()
+    assert layout["repeated"] is None
 
 
 def test_patch_layout_marks_the_repeated_slots_of_a_sample_below_the_patch_size() -> None:
     layout = patch_layout(torch.tensor([0] * 5 + [1] * 3), patch_size=4, mode="all")
     assert layout["padded_indices"].tolist() == [0, 1, 2, 3, 4, 1, 2, 3, 5, 6, 7, 5]
+    assert layout["repeated"] is not None
     assert layout["repeated"].nonzero().flatten().tolist() == [11]
 
 
