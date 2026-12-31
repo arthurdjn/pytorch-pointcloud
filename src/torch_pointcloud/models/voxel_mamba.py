@@ -270,6 +270,12 @@ class DSB(nn.Module):
         )
         x_high = self.encoder_high(x)
         x_low = self.encoder_low(x_high)
+        for scale, rank in ((x_high, 9), (x_low, self.downsample_rank)):
+            if max(scale.spatial_shape[1:]) + stage > 1 << rank:
+                raise ValueError(
+                    f"A BEV grid of {scale.spatial_shape[1:]} cells shifted by {stage} does not fit the Hilbert curve "
+                    f"of rank {rank}, {1 << rank} cells per axis: use larger voxels or a smaller range."
+                )
 
         forward_high, inverse_high = hilbert_serialize(templates[9], x_high.indices, batch_size, rank=9, shift=stage)
         forward_low, inverse_low = hilbert_serialize(
@@ -347,7 +353,8 @@ class VoxelMambaBackbone(nn.Module):
 
     Args:
         d_model: Voxel feature channels.
-        grid_size: Voxel grid extent $(n_x, n_y, n_z)$.
+        grid_size: Voxel grid extent $(n_x, n_y, n_z)$. The Hilbert curves of the default strides and ranks cover
+            $n_x, n_y \le 492$; `forward` raises on a larger grid.
         num_stage: Number of `DSB` blocks per stage.
         num_down: Per-stage residual-block counts for the two `conv_encoder` scales.
         down_stride: Per-stage strides for the two `conv_encoder` scales.

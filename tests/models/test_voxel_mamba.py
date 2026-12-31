@@ -4,6 +4,7 @@ import torch
 from torch_pointcloud.layers.center_head import CenterHeadOutput
 from torch_pointcloud.models import create_model, list_models
 from torch_pointcloud.models.voxel_mamba import (
+    VoxelMambaBackbone,
     VoxelMambaDetection,
     build_hilbert_template,
     hilbert_serialize,
@@ -50,6 +51,14 @@ def test_hilbert_serialize_round_trip() -> None:
     flat = voxel_indices[:, 1] * 16 * 16 + voxel_indices[:, 2] * 16 + voxel_indices[:, 3]
     positions = template[flat]
     assert torch.equal(positions[forward[0]], torch.sort(positions).values)
+
+
+@pytest.mark.skipif(not _FULL_STACK, reason="Voxel Mamba forward needs CUDA + mamba_ssm + spconv")
+def test_voxel_mamba_backbone_rejects_a_grid_larger_than_its_hilbert_curves() -> None:
+    backbone = VoxelMambaBackbone(16, (600, 468, 32)).to(DEVICE)
+    voxel_indices = torch.tensor([[0, 0, 0, 0], [0, 1, 2, 599]], device=DEVICE)
+    with pytest.raises(ValueError, match="does not fit the Hilbert curve of rank 9"):
+        backbone(torch.randn(2, 16, device=DEVICE), voxel_indices, 1)
 
 
 def test_voxel_mamba_registered_variant() -> None:
