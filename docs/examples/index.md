@@ -60,7 +60,7 @@ Your own data and a plain PyTorch training loop.
 
 ## Advanced
 
-Detection on driving LiDAR, and training on your own survey tiles and mesh scans.
+Detection on driving LiDAR, and training on your own survey tiles.
 
 <div class="grid cards tutorial-cards" markdown>
 
@@ -75,11 +75,5 @@ Detection on driving LiDAR, and training on your own survey tiles and mesh scans
     ![A city block of airborne LiDAR with every point colored by its predicted class](../assets/tutorials/thumbs/08-large-scale-lidar.png)
 
     Train on 50 m blocks cut from 1 km tiles, predict a whole tile with a sliding window, and write the classes back into the LAZ.
-
--   :material-tooth-outline: __[Segment teeth on intraoral scans](09-dental-scans.md)__
-
-    ![A dental arch with every tooth colored by its predicted label](../assets/tutorials/thumbs/09-dental-scans.png)
-
-    Train on 1,080 jaw scans, label every vertex with its FDI tooth number, and score the 600 test scans.
 
 </div>
