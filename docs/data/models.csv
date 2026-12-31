@@ -22,7 +22,7 @@ point-bert-base.scanobjectnn-objonly.xumin-yu,point_bert,classification,scanobje
 point-m2ae-base.modelnet40.renrui-zhang,point_m2ae,classification,modelnet40,true,MIT,12.83,OA,93.43,92.87,OA 92.87 · mAcc 90.13,
 point-m2ae-base.scanobjectnn-hardest.renrui-zhang,point_m2ae,classification,scanobjectnn-hardest,true,MIT,12.92,OA,86.43,86.54,OA 86.54 · mAcc 85.21,
 point-m2ae-base.scanobjectnn-objbg.renrui-zhang,point_m2ae,classification,scanobjectnn-objbg,true,MIT,12.92,OA,91.22,91.22,OA 91.22 · mAcc 89.28,
-point-mae-base.modelnet40-8k.yatian-pang,point_mae,classification,modelnet40,true,MIT,22.10,OA,94.04,93.35,OA 93.35 · mAcc 90.54,"Single pass, for which the released file stores 93.40."
+point-mae-base.modelnet40-8k.yatian-pang,point_mae,classification,modelnet40,true,MIT,22.10,OA,94.04,93.35,OA 93.35 · mAcc 90.54,"Single pass, 93.40 in the released file. The reference uses voting."
 point-mae-base.modelnet40.yatian-pang,point_mae,classification,modelnet40,true,MIT,22.10,OA,93.19,92.83,OA 92.83 · mAcc 90.07,
 point-mae-base.scanobjectnn-hardest.yatian-pang,point_mae,classification,scanobjectnn-hardest,true,MIT,22.09,OA,85.18,85.05,OA 85.05 · mAcc 82.97,
 point-mae-base.scanobjectnn-objbg.yatian-pang,point_mae,classification,scanobjectnn-objbg,true,MIT,22.09,OA,90.02,90.19,OA 90.19 · mAcc 87.92,
@@ -89,15 +89,15 @@ dgcnn.s3dis-area3.an-tao,dgcnn,semantic-segmentation,s3dis-area3,true,MIT,0.99,m
 dgcnn.s3dis-area4.an-tao,dgcnn,semantic-segmentation,s3dis-area4,true,MIT,0.99,mIoU,,50.68,mIoU 50.68 · OA 85.06,
 dgcnn.s3dis-area5.an-tao,dgcnn,semantic-segmentation,s3dis-area5,true,MIT,0.99,mIoU,,50.30,mIoU 50.30 · OA 84.92,
 dgcnn.s3dis-area6.an-tao,dgcnn,semantic-segmentation,s3dis-area6,true,MIT,0.99,mIoU,,75.60,mIoU 75.60 · OA 92.10,
-dgcnn.scannet20.an-tao,dgcnn,semantic-segmentation,scannet20,true,MIT,0.99,mIoU,49.6,52.84,mIoU 52.84 · OA 81.77,"Blocks of more than 8192 points are split at random, in file order in the reference. The effect is not measured, the gap not explained."
+dgcnn.scannet20.an-tao,dgcnn,semantic-segmentation,scannet20,true,MIT,0.99,mIoU,49.6,52.84,mIoU 52.84 · OA 81.77,"Blocks are split at random, in file order in the reference. The gap is not explained."
 kpfcnn-base-deform.s3dis-area5.hugues-thomas,kpconv,semantic-segmentation,s3dis-area5,true,MIT,25.85,mIoU,67.3,67.08,mIoU 67.08 · OA 89.92,
 kpfcnn-base-sm-deform.s3dis-area5.hugues-thomas,kpconv,semantic-segmentation,s3dis-area5,true,MIT,25.59,mIoU,66.7,66.03,mIoU 66.03 · OA 89.52,
 kpfcnn-base-sm.s3dis-area5.hugues-thomas,kpconv,semantic-segmentation,s3dis-area5,true,MIT,23.90,mIoU,65.4,65.34,mIoU 65.34 · OA 88.94,
 kpfcnn-base.s3dis-area5.hugues-thomas,kpconv,semantic-segmentation,s3dis-area5,true,MIT,24.38,mIoU,66.4,66.60,mIoU 66.60 · OA 89.64,
-kpfcnn-deform.parislille3d.open3d,kpconv,semantic-segmentation,parislille3d,true,MIT,14.94,mIoU,76.7,91.78,mIoU 91.78 · OA 99.42,"Scored on the Lille2 tile, which this checkpoint was trained on: not a held-out score."
-kpfcnn.s3dis-area3.open3d,kpconv,semantic-segmentation,s3dis-area3,true,MIT,18.34,mIoU,60,60.85,mIoU 60.85 · OA 80.69,Scored on every point of Area 3. The reference is the best epoch of a patch-level validation.
-kpfcnn.semantickitti.open3d,kpconv,semantic-segmentation,semantickitti,true,MIT,18.34,mIoU,58,51.03,mIoU 51.03 · OA 91.21,Scored on the first 200 scans of sequence 08. The reference is the best epoch of a patch-level validation.
-kpfcnn.toronto3d.open3d,kpconv,semantic-segmentation,toronto3d,true,MIT,14.08,mIoU,65.6,62.77,mIoU 62.77 · OA 94.11,"Scored on every point of L002. The reference was published for an earlier file, which scores 65.3 here."
+kpfcnn-deform.parislille3d.open3d,kpconv,semantic-segmentation,parislille3d,true,MIT,14.94,mIoU,76.7,91.78,mIoU 91.78 · OA 99.42,"Scored on Lille2, a training tile of this checkpoint: not a held-out score."
+kpfcnn.s3dis-area3.open3d,kpconv,semantic-segmentation,s3dis-area3,true,MIT,18.34,mIoU,60,60.85,mIoU 60.85 · OA 80.69,Scored on every point. The reference is the best epoch of a patch-level validation.
+kpfcnn.semantickitti.open3d,kpconv,semantic-segmentation,semantickitti,true,MIT,18.34,mIoU,58,51.03,mIoU 51.03 · OA 91.21,"Scored on the first 200 scans of sequence 08. The reference is the best epoch of a patch-level validation, the gap is not explained."
+kpfcnn.toronto3d.open3d,kpconv,semantic-segmentation,toronto3d,true,MIT,14.08,mIoU,65.6,62.77,mIoU 62.77 · OA 94.11,"Scored on every point. The reference is for an earlier file, which scores 65.3 here."
 litept-base.structured3d.prs-eth,litept,semantic-segmentation,structured3d,true,MIT,45.11,mIoU,85.1,,,
 litept-large.nuscenes.prs-eth,litept,semantic-segmentation,nuscenes,true,MIT,85.86,mIoU,82.6,,simple/mIoU 81.11 · simple/OA 94.68,
 litept-large.structured3d.prs-eth,litept,semantic-segmentation,structured3d,true,MIT,85.88,mIoU,85.4,,,
@@ -120,7 +120,7 @@ octformer-base.scannet20.octree-nn,octformer,semantic-segmentation,scannet20,tru
 octformer-base.scannet200.octree-nn,octformer,semantic-segmentation,scannet200,true,MIT,44.06,mIoU,31.7,31.71,mIoU 31.71 · OA 82.00,
 octformer-lg,octformer,semantic-segmentation,,false,,,mIoU,,,,
 octformer-sm,octformer,semantic-segmentation,,false,,,mIoU,,,,
-point-transformer.s3dis-area5.open3d,point_transformer,semantic-segmentation,s3dis-area5,true,MIT,7.78,mIoU,69.2,67.72,mIoU 67.72 · OA 88.78,"Scored on every point. The reference scores the voxels of cropped rooms, which gives 68.2 here."
+point-transformer.s3dis-area5.open3d,point_transformer,semantic-segmentation,s3dis-area5,true,MIT,7.78,mIoU,69.2,67.72,mIoU 67.72 · OA 88.78,Scored on every point. The reference scores voxels of cropped rooms: 68.2 here.
 point-transformer.scannet20,point_transformer,semantic-segmentation,scannet20,false,,7.78,mIoU,,,,
 pointcnn-base,pointcnn,semantic-segmentation,,false,,,mIoU,,,,
 pointmlp-base,pointmlp,semantic-segmentation,,false,,,mIoU,,,,
@@ -165,27 +165,27 @@ pointnext-xl.s3dis-area5.openpoints,pointnext,semantic-segmentation,s3dis-area5,
 ptv2-base.scannet20,point_transformer_v2,semantic-segmentation,scannet20,false,,11.32,mIoU,,,,
 ptv2-base.scannet200,point_transformer_v2,semantic-segmentation,scannet200,false,,11.33,mIoU,,,,
 ptv3-base.nuscenes.pointcept,point_transformer_v3,semantic-segmentation,nuscenes,true,MIT,46.16,mIoU,80.3,80.21,mIoU 80.21 · OA 94.62 · simple/mIoU 78.32 · simple/OA 94.25,
-ptv3-base.s3dis-area5.pointcept,point_transformer_v3,semantic-segmentation,s3dis-area5,true,MIT,46.19,mIoU,73.6,72.03,mIoU 72.03 · OA 91.15,"Scored with estimated normals, mesh normals in the reference. The effect is not measured, the gap not explained."
+ptv3-base.s3dis-area5.pointcept,point_transformer_v3,semantic-segmentation,s3dis-area5,true,MIT,46.19,mIoU,73.6,72.03,mIoU 72.03 · OA 91.15,"Normals are estimated, read from the mesh in the reference. The gap is not explained."
 ptv3-base.scannet20.pointcept,point_transformer_v3,semantic-segmentation,scannet20,true,MIT,46.17,mIoU,77.6,77.42,mIoU 77.42 · OA 92.00,
 ptv3-base.scannet200.pointcept,point_transformer_v3,semantic-segmentation,scannet200,true,MIT,46.18,mIoU,35.3,35.12,mIoU 35.12 · OA 83.31,
-ptv3-ppt.s3dis-area5.pointcept,point_transformer_v3,semantic-segmentation,s3dis-area5,true,MIT,36.94,mIoU,75.4,74.04,mIoU 74.04 · OA 92.29 · simple/mIoU 72.71 · simple/OA 91.74,"Scored with estimated normals. The mesh normals of the reference add 0.8 in a single pass, the rest of the gap is not explained."
+ptv3-ppt.s3dis-area5.pointcept,point_transformer_v3,semantic-segmentation,s3dis-area5,true,MIT,36.94,mIoU,75.4,74.04,mIoU 74.04 · OA 92.29 · simple/mIoU 72.71 · simple/OA 91.74,"Normals are estimated, which costs 0.8 in a single pass. The rest is not explained."
 ptv3-ppt.scannet20.labelmaker,point_transformer_v3,semantic-segmentation,scannet20,true,MIT,97.32,mIoU,79.1,79.09,mIoU 79.09 · OA 92.69 · simple/mIoU 77.35 · simple/OA 92.03,
 ptv3-ppt.scannet20.pointcept,point_transformer_v3,semantic-segmentation,scannet20,true,MIT,97.32,mIoU,78.5,78.43,mIoU 78.43 · OA 92.43 · simple/mIoU 77.24 · simple/OA 91.91,
 ptv3-ppt.scannet200.labelmaker,point_transformer_v3,semantic-segmentation,scannet200,true,MIT,97.33,mIoU,37.5,37.44,mIoU 37.44 · OA 84.71 · simple/mIoU 35.49 · simple/OA 83.75,
-ptv3.dales.jayakumar-pujar,point_transformer_v3,semantic-segmentation,dales,true,MIT,103.77,mIoU,69.29,68.65,mIoU 68.65 · OA 96.47,Scored on every point. The reference scores one random draw of 24 000 points per 50 m block.
-ptv3.gridnet-hd.heig-vd-geo,point_transformer_v3,semantic-segmentation,gridnet-hd,true,MIT,46.15,mIoU,,71.61,mIoU 71.61 · OA 90.78,"Scored on the six validation zones, which also selected this checkpoint. The paper scores the hidden test zones: 69.32."
-pvcnn-c0p125.s3dis-area5.mit-han-lab,pvcnn,semantic-segmentation,s3dis-area5,true,MIT,0.04,mIoU,48.75,49.25,mIoU 49.25 · OA 83.04 · simple/mIoU 46.36 · simple/OA 80.74,
-pvcnn-c0p25.s3dis-area5.mit-han-lab,pvcnn,semantic-segmentation,s3dis-area5,true,MIT,0.17,mIoU,53.08,53.31,mIoU 53.31 · OA 84.93 · simple/mIoU 51.05 · simple/OA 83.29,
-pvcnn.s3dis-area5.mit-han-lab,pvcnn,semantic-segmentation,s3dis-area5,true,MIT,2.57,mIoU,56.64,57.50,mIoU 57.50 · OA 86.58,"Four overlapping windows per point. The reference uses two block grids, which gives 56.1 here."
-pvcnn2-c0p5.s3dis-area5.mit-han-lab,pvcnn2,semantic-segmentation,s3dis-area5,true,MIT,3.43,mIoU,58.30,59.83,mIoU 59.83 · OA 87.22 · simple/mIoU 56.87 · simple/OA 85.81,"Four overlapping windows per point. The reference uses two block grids, which gives 58.6 here."
-pvcnn2.s3dis-area5.mit-han-lab,pvcnn2,semantic-segmentation,s3dis-area5,true,MIT,13.71,mIoU,59.02,59.95,mIoU 59.95 · OA 87.62 · simple/mIoU 57.27 · simple/OA 86.33,"Four overlapping windows per point. The reference uses two block grids, which gives 58.7 here."
+ptv3.dales.jayakumar-pujar,point_transformer_v3,semantic-segmentation,dales,true,MIT,103.77,mIoU,69.29,68.65,mIoU 68.65 · OA 96.47,Scored on every point. The reference scores one draw of 24 000 points per 50 m block.
+ptv3.gridnet-hd.heig-vd-geo,point_transformer_v3,semantic-segmentation,gridnet-hd,true,MIT,46.15,mIoU,,71.61,mIoU 71.61 · OA 90.78,"Scored in one view on the six validation zones, which also selected this checkpoint. The paper scores the hidden test zones: 66.86 in one view, 69.32 over ten."
+pvcnn-c0p125.s3dis-area5.mit-han-lab,pvcnn,semantic-segmentation,s3dis-area5,true,MIT,0.04,mIoU,48.75,49.25,mIoU 49.25 · OA 83.04 · simple/mIoU 46.36 · simple/OA 80.74,Four overlapping windows per point.
+pvcnn-c0p25.s3dis-area5.mit-han-lab,pvcnn,semantic-segmentation,s3dis-area5,true,MIT,0.17,mIoU,53.08,53.31,mIoU 53.31 · OA 84.93 · simple/mIoU 51.05 · simple/OA 83.29,Four overlapping windows per point.
+pvcnn.s3dis-area5.mit-han-lab,pvcnn,semantic-segmentation,s3dis-area5,true,MIT,2.57,mIoU,56.64,57.50,mIoU 57.50 · OA 86.58,Four overlapping windows per point. The two block grids of the reference give 56.1 here.
+pvcnn2-c0p5.s3dis-area5.mit-han-lab,pvcnn2,semantic-segmentation,s3dis-area5,true,MIT,3.43,mIoU,58.30,59.83,mIoU 59.83 · OA 87.22 · simple/mIoU 56.87 · simple/OA 85.81,Four overlapping windows per point. The two block grids of the reference give 58.6 here.
+pvcnn2.s3dis-area5.mit-han-lab,pvcnn2,semantic-segmentation,s3dis-area5,true,MIT,13.71,mIoU,59.02,59.95,mIoU 59.95 · OA 87.62 · simple/mIoU 57.27 · simple/OA 86.33,Four overlapping windows per point. The two block grids of the reference give 58.7 here.
 randlanet.fractal.ignf,randlanet,semantic-segmentation,fractal,true,etalab-2.0,1.11,mIoU,77.2,77.35,mIoU 77.35 · OA 96.06,
-randlanet.parislille3d.open3d,randlanet,semantic-segmentation,parislille3d,true,MIT,4.99,mIoU,70,83.05,mIoU 83.05 · OA 98.67,"Scored on the held-out Lille2 tile. The reference was published for an earlier file, trained on a 0.06 m grid."
-randlanet.s3dis-area3.open3d,randlanet,semantic-segmentation,s3dis-area3,true,MIT,4.99,mIoU,70.9,70.43,mIoU 70.43 · OA 87.90,Scored on every point of Area 3. The reference is the best epoch of a patch-level validation.
-randlanet.semantic3d.open3d,randlanet,semantic-segmentation,semantic3d,true,MIT,4.99,mIoU,76,90.34,mIoU 90.34 · OA 98.56,Scored on two stations; other stations of both sites are training data. The reference was published for an earlier file.
+randlanet.parislille3d.open3d,randlanet,semantic-segmentation,parislille3d,true,MIT,4.99,mIoU,70,83.05,mIoU 83.05 · OA 98.67,Scored on the held-out Lille2 tile. The reference is for an earlier file (0.06 m grid).
+randlanet.s3dis-area3.open3d,randlanet,semantic-segmentation,s3dis-area3,true,MIT,4.99,mIoU,70.9,70.43,mIoU 70.43 · OA 87.90,Scored on every point. The reference is the best epoch of a patch-level validation.
+randlanet.semantic3d.open3d,randlanet,semantic-segmentation,semantic3d,true,MIT,4.99,mIoU,76,90.34,mIoU 90.34 · OA 98.56,Other stations of both sites are training data. The reference is for an earlier file.
 randlanet.semantickitti.open3d,randlanet,semantic-segmentation,semantickitti,true,MIT,1.24,mIoU,52.8,54.76,mIoU 54.76 · OA 90.19,Scored on every point of sequence 08. The reference is a patch-level validation.
-randlanet.semantickitti.tsung-han-wu,randlanet,semantic-segmentation,semantickitti,true,MIT,1.24,mIoU,52.9,55.33,mIoU 55.33 · OA 90.06,"Scored on every point. The reference scores 0.06 m voxels, which gives 52.7 here on every 8th scan."
-randlanet.toronto3d.open3d,randlanet,semantic-segmentation,toronto3d,true,MIT,4.99,mIoU,74,73.88,mIoU 73.88 · OA 95.85,Scored on every point of L002. The reference is the best epoch over ten random patches.
+randlanet.semantickitti.tsung-han-wu,randlanet,semantic-segmentation,semantickitti,true,MIT,1.24,mIoU,52.9,55.33,mIoU 55.33 · OA 90.06,Scored on every point. The reference scores 0.06 m voxels: 52.7 here on every 8th scan.
+randlanet.toronto3d.open3d,randlanet,semantic-segmentation,toronto3d,true,MIT,4.99,mIoU,74,73.88,mIoU 73.88 · OA 95.85,Scored on every point. The reference is the best epoch over ten random patches.
 sonata-base-lp.scannet20.fair,sonata,semantic-segmentation,scannet20,true,CC-BY-NC-4.0,108.49,mIoU,72.5,72.60,mIoU 72.60 · OA 89.80,
 spformer-unet.scannet,spformer_unet,semantic-segmentation,scannet,false,,10.96,mIoU,,,,
 spformer-unet.scannet20,spformer_unet,semantic-segmentation,scannet20,false,,10.96,mIoU,,,,
@@ -250,14 +250,14 @@ fcaf3d.s3dis-area5.mmdet3d,fcaf3d,detection,s3dis-area5,true,Apache-2.0,70.48,mA
 fcaf3d.scannet.mmdet3d,fcaf3d,detection,scannet,true,Apache-2.0,70.48,mAP,69.72,69.53,mAP@0.25 69.53 · mAP@0.5 55.23,
 fcaf3d.sunrgbd.mmdet3d,fcaf3d,detection,sunrgbd,true,Apache-2.0,70.48,mAP,64.75,64.35,mAP@0.25 64.35 · mAP@0.5 47.82,
 groupfree3d-l12-o256.scannet.mmdet3d,groupfree3d,detection,scannet,true,Apache-2.0,27.77,mAP,66.57,66.37,mAP@0.25 66.37 · mAP@0.5 47.80,
-groupfree3d-l12-o256.scannet.ze-liu,groupfree3d,detection,scannet,true,MIT,27.77,mAP,66.6,66.21,mAP@0.25 66.21 · mAP@0.5 49.38,
+groupfree3d-l12-o256.scannet.ze-liu,groupfree3d,detection,scannet,true,MIT,27.77,mAP,66.6,66.21,mAP@0.25 66.21 · mAP@0.5 49.38,One draw of 50 000 points per scene. The reference averages five.
 groupfree3d-l6-o256.scannet.mmdet3d,groupfree3d,detection,scannet,true,Apache-2.0,14.47,mAP,66.17,65.42,mAP@0.25 65.42 · mAP@0.5 46.99,
-groupfree3d-l6-o256.scannet.ze-liu,groupfree3d,detection,scannet,true,MIT,14.47,mAP,66.2,65.58,mAP@0.25 65.58 · mAP@0.5 47.90,
-groupfree3d-l6-o256.sunrgbd.ze-liu,groupfree3d,detection,sunrgbd,true,MIT,14.36,mAP,62.6,63.86,mAP@0.25 63.86 · mAP@0.5 46.38,"One draw of 20 000 points per scene, four draws give 63.7 to 64.2. The reference averages five, the gap is not explained."
+groupfree3d-l6-o256.scannet.ze-liu,groupfree3d,detection,scannet,true,MIT,14.47,mAP,66.2,65.58,mAP@0.25 65.58 · mAP@0.5 47.90,One draw of 50 000 points per scene. The reference averages five.
+groupfree3d-l6-o256.sunrgbd.ze-liu,groupfree3d,detection,sunrgbd,true,MIT,14.36,mAP,62.6,63.86,mAP@0.25 63.86 · mAP@0.5 46.38,"One draw of 20 000 points per scene. The reference averages five, the gap is not explained."
 groupfree3d-w2x-l12-o256.scannet.mmdet3d,groupfree3d,detection,scannet,true,Apache-2.0,29.56,mAP,68.20,67.37,mAP@0.25 67.37 · mAP@0.5 50.08,
-groupfree3d-w2x-l12-o256.scannet.ze-liu,groupfree3d,detection,scannet,true,MIT,29.56,mAP,68.3,68.48,mAP@0.25 68.48 · mAP@0.5 51.29,
+groupfree3d-w2x-l12-o256.scannet.ze-liu,groupfree3d,detection,scannet,true,MIT,29.56,mAP,68.3,68.48,mAP@0.25 68.48 · mAP@0.5 51.29,One draw of 50 000 points per scene. The reference averages five.
 groupfree3d-w2x-l12-o512.scannet.mmdet3d,groupfree3d,detection,scannet,true,Apache-2.0,29.56,mAP,68.22,68.10,mAP@0.25 68.10 · mAP@0.5 50.48,
-groupfree3d-w2x-l12-o512.scannet.ze-liu,groupfree3d,detection,scannet,true,MIT,29.56,mAP,68.8,69.04,mAP@0.25 69.04 · mAP@0.5 52.27,
+groupfree3d-w2x-l12-o512.scannet.ze-liu,groupfree3d,detection,scannet,true,MIT,29.56,mAP,68.8,69.04,mAP@0.25 69.04 · mAP@0.5 52.27,One draw of 50 000 points per scene. The reference averages five.
 lion-mamba.nuscenes.zhe-liu,lion,detection,nuscenes,true,Apache-2.0,16.12,mAP,68.0,67.94,mAP 67.94 · NDS 72.00,
 part-a2.kitti-car.mmdet3d,parta2,detection,kitti,true,Apache-2.0,54.86,mAP,79.08,79.08,mAP 79.08 · AP/Car 79.08,
 part-a2.kitti.mmdet3d,parta2,detection,kitti,true,Apache-2.0,54.89,mAP,68.33,68.34,mAP 68.34 · AP/Car 79.03 · AP/Pedestrian 55.28 · AP/Cyclist 70.70,
@@ -282,7 +282,7 @@ tr3d.sunrgbd.mmdet3d,tr3d,detection,sunrgbd,true,Apache-2.0,14.66,mAP,66.90,66.7
 transfusion-lidar.nuscenes.openpcdet,transfusion,detection,nuscenes,true,Apache-2.0,8.31,mAP,64.58,64.49,mAP 64.49 · NDS 69.39,
 votenet.scannet.fair,votenet,detection,scannet,true,MIT,0.95,mAP,58.6,57.65,mAP@0.25 57.65 · mAP@0.5 34.10,
 votenet.scannet.mmdet3d,votenet,detection,scannet,true,Apache-2.0,0.95,mAP,62.34,61.17,mAP@0.25 61.17 · mAP@0.5 39.67,"One draw of 40 000 points per scene, six draws give 61.2 to 62.4."
-votenet.sunrgbd.fair,votenet,detection,sunrgbd,true,MIT,0.95,mAP,57.7,58.81,mAP@0.25 58.81 · mAP@0.5 34.15,The reference is the paper's. The authors' code gives the released file 58.7 on the same data.
+votenet.sunrgbd.fair,votenet,detection,sunrgbd,true,MIT,0.95,mAP,57.7,58.81,mAP@0.25 58.81 · mAP@0.5 34.15,The reference is the paper's. The authors' code gives this file 58.7 on the same data.
 votenet.sunrgbd.mmdet3d,votenet,detection,sunrgbd,true,Apache-2.0,0.95,mAP,59.78,59.77,mAP@0.25 59.77 · mAP@0.5 36.39,
 voxel-mamba.waymo,voxel_mamba,detection,waymo,false,,20.99,mAP,,,,
 voxel-rcnn.kitti-car.openpcdet,voxel_rcnn,detection,kitti,true,Apache-2.0,7.59,mAP,84.54,84.53,mAP 84.53 · AP/Car 84.53,
