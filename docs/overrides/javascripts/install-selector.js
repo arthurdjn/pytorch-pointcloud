@@ -43,7 +43,7 @@ function initInstallSelector() {
     lines.push(pipish + " torch==" + v + " \\", "  --index-url https://download.pytorch.org/whl/" + tag);
     lines.push(pipish + " torch-pointcloud");
     if (state.extras.pyg) {
-      lines.push("", pipish + " pyg-lib \\");
+      lines.push("", pipish + " pyg-lib --no-index \\");
       lines.push("  -f https://data.pyg.org/whl/torch-" + v + "+" + tag + ".html");
     }
     var astral = [];
@@ -83,7 +83,7 @@ function initInstallSelector() {
       lines.push("  -f https://nvidia-kaolin.s3.us-east-2.amazonaws.com/torch-" + v + "_" + tag + ".html");
     }
     if (state.extras.lightning) {
-      lines.push("", pipish + " lightning torchmetrics");
+      lines.push("", pipish + ' "torch-pointcloud[lightning]"');
     }
     return lines.join("\n");
   }

@@ -55,7 +55,7 @@ site_dir = "site"
 extra_css = [
     "overrides/stylesheets/extra.css",
     "overrides/stylesheets/install-selector.css",
-    "https://unpkg.com/katex@0/dist/katex.min.css",
+    "https://unpkg.com/katex@0.19.1/dist/katex.min.css",
 ]
 
 # With the `extra_javascript` option you can add your own JavaScript to your
@@ -72,8 +72,8 @@ extra_javascript = [
     "overrides/javascripts/table-wordbreak.js",
     "overrides/javascripts/catalog.js",
     "overrides/javascripts/katex.js",
-    "https://unpkg.com/katex@0/dist/katex.min.js",
-    "https://unpkg.com/katex@0/dist/contrib/auto-render.min.js",
+    "https://unpkg.com/katex@0.19.1/dist/katex.min.js",
+    "https://unpkg.com/katex@0.19.1/dist/contrib/auto-render.min.js",
 ]
 
 # Zensical supports both implicit navigation and explicitly defined navigation.

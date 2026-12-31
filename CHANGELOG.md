@@ -37,6 +37,8 @@ All notable changes to this project are documented in this file. The format is b
 - Changed the z-order curves of `ops.serialization` to accept a depth up to 21, as the Hilbert curves do.
 - Added the PTv3 PPT and LabelMaker checkpoints for ScanNet, ScanNet200 and S3DIS.
 - Added `--simple`, a single-pass mode, to the PTv3 ScanNet, ScanNet200 and S3DIS benchmarks.
+- Changed the install commands of the docs to take `pyg-lib` from the PyG index only (`--no-index`).
+- Changed the `lightning` extra to require `lightning>=2.6.6,<3.0`.
 - Added the `registration` task, its data keys and the registration metrics.
 - Added GeoTransformer with the authors' 3DMatch, KITTI and ModelNet40 weights, its loss, and its benchmark and training scripts; the ModelNet40 scores of the registration models are measured on random pairs.
 - Added the `ThreeDMatch` and `KITTIOdometry` datasets.

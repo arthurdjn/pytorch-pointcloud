@@ -69,7 +69,7 @@ Documentation = "https://pytorch-pointcloud.org/"
 Changelog = "https://github.com/arthurdjn/pytorch-pointcloud/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
-lightning = ["lightning>=2.0.0,<2.6.0", "torchmetrics>=1.0.0"]
+lightning = ["lightning>=2.6.6,<3.0", "torchmetrics>=1.0.0"]
 
 [dependency-groups]
 dev = [
