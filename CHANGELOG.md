@@ -31,8 +31,8 @@ All notable changes to this project are documented in this file. The format is b
 - Fixed the reference scores of `centerpoint-voxel0075.nuscenes.mmdet3d` (56.54 mAP) and `centerpoint-pillar02.nuscenes.mmdet3d` (48.70 mAP) in the model tables.
 - Fixed the detection and instance segmentation metrics of `torch_pointcloud.lightning` failing as a module attribute or over several processes, and `NuScenesDetection` merging the scenes of different processes or of successive `metric(preds, target)` calls.
 - Fixed `PointCloudDataModule` evaluating a second model with the transform of the first one.
-- Added `cloud_keys` to every inferer that splits a scene: a tensor with one row per cloud left out of it raises an error instead of giving every fragment the row of the first cloud. `KNNWindowSegmentationInferer` packs its windows with `collate`.
-- Changed `MetricCallback` to raise when two callbacks log the same entry (its new `prefix` tells them apart), `LitDetectionModel` when `calib` or `image_shape` is not stacked per scene, and `TTASegmentationInferer` when a view changes the number of points.
+- Added `cloud_keys` to every inferer that splits a scene, so a fragment reads the row of its own cloud. A tensor left out of it that looks like one row per cloud gives a warning. `KNNWindowSegmentationInferer` packs its windows with `collate`.
+- Changed `MetricCallback` to raise when two callbacks log the same entry (its new `prefix` tells them apart), and `LitDetectionModel` when `calib` or `image_shape` is not stacked per scene.
 - Added ForAINet with the `forainet.for-instance.prs-eth` and `segment-any-tree.for-instance.nibio` checkpoints, the `FORinstance` dataset and their benchmark.
 - Added `CylinderInstanceSegmentationInferer`, `ops.cluster.region_grow`, `ops.cluster.mean_shift` and `ops.mask`.
 - Added the instance precision, recall, F1 and coverage metrics.

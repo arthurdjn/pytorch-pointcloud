@@ -345,8 +345,9 @@ def sliding_window_segmentation_inference(
     Args:
         data: Dict of per-point tensors. Must contain `pos` (shape $(N, D)$)
             and `batch` (shape $(N,)$). Extra per-point tensors are sliced to
-            the active block automatically. Non-tensor entries and tensors with
-            a different leading dim flow through unchanged, except `cloud_keys`.
+            the active block automatically and `cloud_keys` to its cloud. The
+            other entries reach every block whole, with a warning for a tensor
+            that has as many rows as there are clouds.
         predictor: Callable taking a per-block data dict and returning logits
             of shape $(M, C_\text{out})$, where $M$ is the number of points in
             the block. The output channel count $C_\text{out}$ is inferred from

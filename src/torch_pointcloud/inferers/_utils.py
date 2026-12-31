@@ -1,5 +1,6 @@
 """Shared inferer helpers: dict indexing, per-fragment transforms, chunk splitting, and Gaussian distance weighting."""
 
+import warnings
 from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple, Union
 
 import torch
@@ -34,31 +35,35 @@ def split_clouds(
     r"""Yield the batch id, the point indices and the data dict of every cloud of a packed batch.
 
     The dict of a cloud holds its rows of the per-point tensors, a `batch_key` index of zeros, and its row of the
-    `cloud_keys` tensors, of shape $(1, \ldots)$. The other entries are passed through untouched.
+    `cloud_keys` entries, of length 1. The other entries are passed through untouched, with a warning for a tensor
+    that has as many rows as there are clouds.
 
     Args:
         data: Packed-batch dict.
-        cloud_keys: Keys of the per-cloud tensors, one row per cloud in the order of the batch ids.
+        cloud_keys: Keys of the per-cloud tensors and lists, one row per cloud in the order of the batch ids.
         pos_key: Dict key for the position tensor, whose row count defines the per-point tensors.
         batch_key: Dict key for the per-point batch index.
 
     Raises:
-        ValueError: If a `cloud_keys` tensor does not have one row per cloud, or if a tensor that does is not in
-            `cloud_keys`: every fragment would read the row of the first cloud.
+        ValueError: If a `cloud_keys` entry does not have one row per cloud.
     """
     cloud_keys = ensure_tuple(cloud_keys)
     n_points = data[pos_key].size(0)
     batch = data[batch_key]
     clouds = torch.unique(batch).tolist()
+    for key in cloud_keys:
+        if clouds and len(data[key]) != len(clouds):
+            raise ValueError(
+                f"`cloud_keys` needs one row per cloud: `data[{key!r}]` has {len(data[key])} for {len(clouds)}."
+            )
+
     for key, value in data.items():
         rows = value.size(0) if torch.is_tensor(value) and value.dim() > 0 else None
-        if clouds and key in cloud_keys and rows != len(clouds):
-            raise ValueError(f"`cloud_keys` needs one row per cloud: `data[{key!r}]` has {rows} for {len(clouds)}.")
-
         if len(clouds) > 1 and key not in cloud_keys and rows == len(clouds) != n_points:
-            raise ValueError(
-                f"`data[{key!r}]` has one row per cloud ({rows}). Add {key!r} to `cloud_keys` to give every fragment "
-                "the row of its cloud, or drop it from `data` if the predictor does not read it."
+            warnings.warn(
+                f"`data[{key!r}]` looks like one row per cloud ({rows}) and reaches every fragment whole. Add {key!r} "
+                "to `cloud_keys` to give each fragment the row of its cloud.",
+                stacklevel=2,
             )
 
     for rank, b in enumerate(clouds):

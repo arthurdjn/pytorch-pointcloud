@@ -174,7 +174,7 @@ def test_tiling_inferer_gives_every_fragment_the_row_of_its_cloud(
 
 
 @pytest.mark.parametrize("inferer_fn, kwargs", _TILING_INFERERS)
-def test_tiling_inferer_rejects_a_per_cloud_tensor_left_out_of_cloud_keys(
+def test_tiling_inferer_warns_about_a_per_cloud_tensor_left_out_of_cloud_keys(
     inferer_fn: Callable[..., Inferer], kwargs: Dict[str, Any]
 ) -> None:
     data: Dict[str, Any] = {
@@ -182,5 +182,5 @@ def test_tiling_inferer_rejects_a_per_cloud_tensor_left_out_of_cloud_keys(
         DataKeys.BATCH: torch.arange(2).repeat_interleave(200),
         DataKeys.CATEGORY: torch.eye(4)[[1, 3]],
     }
-    with pytest.raises(ValueError, match="Add 'category' to `cloud_keys`"):
+    with pytest.warns(UserWarning, match="Add 'category' to `cloud_keys`"):
         _category_scores(data, inferer_fn, **kwargs)
