@@ -165,7 +165,7 @@ pointnext-xl.s3dis-area5.openpoints,pointnext,semantic-segmentation,s3dis-area5,
 ptv2-base.scannet20,point_transformer_v2,semantic-segmentation,scannet20,false,,11.32,mIoU,,,
 ptv2-base.scannet200,point_transformer_v2,semantic-segmentation,scannet200,false,,11.33,mIoU,,,
 ptv3-base.nuscenes.pointcept,point_transformer_v3,semantic-segmentation,nuscenes,true,MIT,46.16,mIoU,80.3,80.21,mIoU 80.21 · OA 94.62 · simple/mIoU 78.32 · simple/OA 94.25
-ptv3-base.s3dis-area5.pointcept,point_transformer_v3,semantic-segmentation,s3dis-area5,true,MIT,46.19,mIoU,73.6,72.03,mIoU 72.03 · OA 91.15
+ptv3-base.s3dis-area5.pointcept,point_transformer_v3,semantic-segmentation,s3dis-area5,true,MIT,46.19,mIoU,73.6,72.02,mIoU 72.02 · OA 91.15
 ptv3-base.scannet20.pointcept,point_transformer_v3,semantic-segmentation,scannet20,true,MIT,46.17,mIoU,77.6,77.42,mIoU 77.42 · OA 92.00
 ptv3-base.scannet200.pointcept,point_transformer_v3,semantic-segmentation,scannet200,true,MIT,46.18,mIoU,35.3,35.12,mIoU 35.12 · OA 83.31
 ptv3-ppt.s3dis-area5.pointcept,point_transformer_v3,semantic-segmentation,s3dis-area5,true,MIT,36.94,mIoU,75.4,74.04,mIoU 74.04 · OA 92.29 · simple/mIoU 72.71 · simple/OA 91.74
