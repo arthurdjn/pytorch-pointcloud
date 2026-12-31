@@ -43,45 +43,44 @@ def safe_divide(a: Tensor, b: Tensor, /, default: Union[float, Tensor] = float("
 
 
 def stable_scatter(
-    x: Tensor,
+    src: Tensor,
     index: Tensor,
     dim: int = 0,
     dim_size: Optional[int] = None,
     reduce: str = "sum",
 ) -> Tensor:
-    r"""`torch_geometric.utils.scatter` that reduces half-precision values in single precision.
+    r"""`torch_geometric.utils.scatter`, with the same arguments, that reduces half-precision values in float32.
 
-    A scatter adds the rows of a group one by one in the dtype of `x`. In half precision the running sum and the count
-    of a mean stop growing, at $256$ rows in `bfloat16` and $2048$ in `float16`. Use this function for a `"sum"` or a
-    `"mean"` over groups of any size, such as whole clouds, in code that can run under autocast. Other dtypes are
-    reduced as they are.
+    A scatter adds the values of a group one by one in their own dtype. In half precision the running sum and the count
+    of a mean stop growing, after $256$ ones in `bfloat16` and $2048$ in `float16`, so use this function for a `"sum"`
+    or a `"mean"` over large groups, such as whole clouds, in code that can run under autocast.
 
     Args:
-        x: Values to reduce, shape $(N, *)$.
-        index: Group of every row, shape $(N,)$.
+        src: Values to reduce.
+        index: Group of every slice of `src` along `dim`, shape $(N,)$.
         dim: Dimension along which to reduce.
         dim_size: Number of groups $G$. `None` infers it from `index`.
-        reduce: Reduction, one of those of `torch_geometric.utils.scatter` (`"sum"`, `"mean"`, `"max"`, ...).
+        reduce: Reduction: `"sum"`, `"mean"`, `"mul"`, `"min"` or `"max"`.
 
     Returns:
-        The reduced values, in the dtype of `x`.
+        The reduced values, in the dtype of `src`.
 
     Shape:
-        - x: $(N, *)$
+        - src: $(N, *)$ for `dim=0`
         - index: $(N,)$
         - output: $(G, *)$
 
     Example:
         ```pycon
-        >>> x = torch.ones(1000, 2, dtype=torch.bfloat16)
-        >>> stable_scatter(x, torch.zeros(1000, dtype=torch.long), reduce="mean")
+        >>> src = torch.ones(1000, 2, dtype=torch.bfloat16)
+        >>> stable_scatter(src, torch.zeros(1000, dtype=torch.long), reduce="mean")
         tensor([[1., 1.]], dtype=torch.bfloat16)
 
         ```
     """
-    if x.dtype in (torch.float16, torch.bfloat16):
-        return scatter(x.float(), index, dim=dim, dim_size=dim_size, reduce=reduce).to(x.dtype)
-    return scatter(x, index, dim=dim, dim_size=dim_size, reduce=reduce)
+    if src.dtype in (torch.float16, torch.bfloat16):
+        return scatter(src.float(), index, dim=dim, dim_size=dim_size, reduce=reduce).to(src.dtype)
+    return scatter(src, index, dim=dim, dim_size=dim_size, reduce=reduce)
 
 
 def hard_softmax(logits: Tensor, dim: int = -1) -> Tensor:
