@@ -391,6 +391,9 @@ def hard_voxelize(
     `max_num_voxels` voxels per scene), then the per-scene voxels are concatenated with a leading
     batch index. Points outside `point_cloud_range` are dropped by the generator.
 
+    On CUDA the order of the voxels and the points kept in a voxel of more than `max_num_points` points change from one
+    call to the next. `dynamic_voxelize` depends on the points alone.
+
     Args:
         points: Packed point features $(N, C)$ with the first three columns the $xyz$ coordinates.
         batch: Per-point batch index $(N,)$.
@@ -548,7 +551,7 @@ def voxel_grid_fnv(
     return_inverse: bool = False,
     return_counts: bool = False,
 ) -> Union[Tensor, Tuple[Tensor, ...]]:
-    r"""FNV-1a 64-bit hash of integer voxel-grid coordinates. $(N, D) \to (N,)$.
+    r"""FNV-1 64-bit hash of integer voxel-grid coordinates. $(N, D) \to (N,)$.
 
     Args:
         pos: Point positions of shape $(N, D)$.
@@ -572,7 +575,7 @@ def voxel_grid_fnv(
         pos_grid = torch.floor(pos / step).int()
     pos_grid -= pos_grid.min(0).values
 
-    # FNV-1a 64-bit hash (numpy uint64 for correct overflow semantics)
+    # FNV-1 64-bit hash (numpy uint64 for correct overflow semantics)
     arr = pos_grid.cpu().numpy().astype(np.uint64)
     hashed = np.full(arr.shape[0], 14695981039346656037, dtype=np.uint64)
     for j in range(arr.shape[1]):

@@ -515,7 +515,7 @@ def _voxel_cluster(pos: Tensor, size: float, origin: VoxelOrigin, method: VoxelM
     cells -= cells.min(dim=0).values
 
     if method == "fnv":
-        # FNV-1a hashing reproduces the voxel order of hash-based reference pipelines.
+        # FNV-1 hashing reproduces the voxel order of hash-based reference pipelines.
         cluster = voxel_grid_fnv(cells, size=1.0)
     else:
         cluster = voxel_grid(cells, size=1.0, start=0.0)
@@ -580,7 +580,7 @@ def voxelize(
             input order) or `grid` (the integer voxel coordinates, starting at zero).
         origin: Where the grid starts, `grid` or `min`.
         method: How voxel ids are computed, which fixes the output voxel order: `grid` (the default) uses the
-            linear grid index, `fnv` an FNV-1a hash of the grid coordinates.
+            linear grid index, `fnv` an FNV-1 hash of the grid coordinates.
         return_inverse: Whether to also return the voxel of every point.
 
     Returns:
@@ -657,7 +657,7 @@ class Voxelize(DictTransform, Randomizable):
         pos_reduce: How to reduce positions per voxel (`mean`/`min`/`max`/`sum`/`first`/`grid`).
         size: Voxel edge length in the same units as the positions. Must be positive.
         method: How voxel ids are computed, which fixes the output voxel order: `grid` (the default) uses the
-            linear grid index, `fnv` an FNV-1a hash of the grid coordinates, as hash-based reference pipelines do.
+            linear grid index, `fnv` an FNV-1 hash of the grid coordinates, as hash-based reference pipelines do.
         origin: Where the grid starts: at the minimum of the points rounded down to a multiple of `size` (`grid`,
             the default) or at the minimum itself (`min`).
         reduce: Per-key reduction for `keys`. `None` (the default) resolves per key to `mean` for
