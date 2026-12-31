@@ -6,8 +6,59 @@ All notable changes to this project are documented in this file. The format is b
 
 ## Unreleased
 
+- Added the `open-vocabulary-segmentation` task, its `OpenVocabularySegmentationModel` base class (prompts by default, fixed classes with `num_classes`) and the `text_model`, `text_revision` and `prompt_template` fields of `WeightsDict`.
+- Added `OpenSceneOpenVocabularySegmentation` (Apache-2.0) with the `openscene-openseg.scannet20.songyou-peng`, `openscene-lseg.scannet20.songyou-peng` and `openscene-openseg.nuscenes.songyou-peng` pretrained weights, and their ScanNet and nuScenes benchmarks.
+- Added the `down_channels` option of `SparseUNetEncoder`.
+- Added `Find3DOpenVocabularySegmentation` (MIT) with the `find3d.objaverse.ziqi-ma` pretrained weights, and its Objaverse part segmentation benchmark.
+- Added `RegionPLCOpenVocabularySegmentation` (Apache-2.0) with four annotation-free ScanNet checkpoints, `regionplc-sparseunet{16,32}[-openscene].scannet20.cvmi-lab`, and their benchmark.
+- Added the `ObjaverseGeneral` dataset and `utils.io.load_pcd`.
+- Renamed the segmentation inferers to `*SegmentationInferer` (`SlidingWindowInferer` to `SlidingWindowSegmentationInferer`, ...) and their functions to `*_segmentation_inference`; the former names still work with a `FutureWarning` and will be removed in a future release.
+- Added `TTADetectionInferer` and `utils.data.decollate`; `LitDetectionModel` runs its `inferer` on test batches.
+- Added the `instance-segmentation` task with SPFormer (`spformer.scannet.jiahao-sun`), its loss and its ScanNet benchmark and train scripts.
+- Added `ops.superpoint`, the dice and mask score losses, `mask_matching_cost`, the `MaskedQueryDecoderLayer` layer and the `RandomLinearJitter` transform.
+- Changed `instance_matches` to take a model's `decode` output (sparse masks, optional `ignore_mask`) and a `batch` to score a packed batch, and to count the points without an instance as void; the dense-mask call, by position, is deprecated and will be removed in a future release.
+- Added a `sigma` option to `RandomColorShift` for normal per-channel offsets.
+- Changed the `select_inputs` error for a missing `batch_<key>` input to name the `cat_keys` to collate with.
+- Fixed the docs on the detector inputs, the models that need `spconv` or a CUDA device, the ignore index of the checkpoints and the keys and terms of use of the datasets.
+- Fixed the registered transforms of `centerpoint-pillar02.nuscenes.mmdet3d`, `pointpillars-multihead.nuscenes.openpcdet` and `second-multihead.nuscenes.openpcdet`: they shuffle the points before voxelizing instead of feeding the sweeps in time order (NDS 58.85 to 59.82, 57.07 to 58.26 and 61.90 to 62.32).
+- Fixed the reference scores of `centerpoint-voxel0075.nuscenes.mmdet3d` (56.54 mAP) and `centerpoint-pillar02.nuscenes.mmdet3d` (48.70 mAP) in the model tables.
+- Added ForAINet with the `forainet.for-instance.prs-eth` and `segment-any-tree.for-instance.nibio` checkpoints, the `FORinstance` dataset and their benchmark.
+- Added `CylinderInstanceSegmentationInferer`, `ops.cluster.region_grow`, `ops.cluster.mean_shift` and `ops.mask`.
+- Added the instance precision, recall, F1 and coverage metrics.
+- Added SGIFormer (`SGIFormerInstanceSegmentation`) with the authors' ScanNet and ScanNet200 checkpoints `sgiformer-small.scannet.lei-yao`, `sgiformer-large.scannet.lei-yao` and `sgiformer-small.scannet200.lei-yao`, loaded from their Hugging Face repository, and its ScanNet / ScanNet200 benchmark script.
+- Added SoftGroup (`SoftGroupInstanceSegmentation`) with the authors' ScanNet checkpoint `softgroup.scannet.thang-vu` and its ScanNet benchmark script.
+- Added `ops.mask.matrix_nms` and the `Rotate` transform, and a stemless `SPFormerUNetEncoder(stem_kernel_size=None)`.
+- Moved `PositionEmbeddingFourier` from `models.threedetr` to `layers`; the former class still works with a `FutureWarning` and will be removed in a future release.
+- Fixed the registered Point Transformer V3, Sonata, Concerto, Utonia and LitePT models failing without `ocnn` installed.
+- Fixed `pointmlp-base.modelnet40.xu-ma` and `pointmlp-elite.modelnet40.xu-ma` running the per-sample standard deviation: they use one over the whole batch, as trained (OA 93.88 to 94.17 and 92.79 to 93.31). The PointMLP ModelNet40 training script keeps the per-sample one.
+- Fixed the PointMLP ScanObjectNN training script using one standard deviation over the whole batch: it uses one per shape, as the authors' later code does.
+- Fixed the PointNet++ ModelNet40 benchmark scoring `pointnet2.modelnet40.openpoints` on the resampled shapes instead of the HDF5 ones it was trained on (OA 91.90 to 92.87).
+- Fixed the registered transforms of the PointMLP ModelNet40 checkpoints, `pointnext-sm-c64.modelnet40.openpoints` and `pointnet2.modelnet40.openpoints` to the protocol of their scores: the first 1024 points, not rescaled. Shuffle a cloud stored in scan order first.
+- Changed the z-order curves of `ops.serialization` to accept a depth up to 21, as the Hilbert curves do.
+- Added the PTv3 PPT and LabelMaker checkpoints for ScanNet, ScanNet200 and S3DIS.
+- Added `--simple`, a single-pass mode, to the PTv3 ScanNet, ScanNet200 and S3DIS benchmarks.
+- Added the `registration` task, its data keys and the registration metrics.
+- Added GeoTransformer with the authors' 3DMatch, KITTI and ModelNet40 weights, its loss, and its benchmark and training scripts; the ModelNet40 scores of the registration models are measured on random pairs.
+- Added the `ThreeDMatch` and `KITTIOdometry` datasets.
 - Fixed `OctreeConvBlock`, `OctreeDeconvBlock` and OctFormer turning off the `triton` kernel of every `ocnn` convolution built after them.
 - Changed `models.spvcnn.PointTensor` to a plain class instead of a `torchsparse` tensor: it holds `F`, `C` and `s`, without the `feats`, `coords` and `stride` aliases and the tensor methods.
+- Added `ops.registration`, `ops.cluster.radius_knn`, `ops.cluster.grid_cluster`, `rotation_matrix_to_quaternion`, `load_pickle`, the packed `GroupNorm`, `LogOptimalTransport`, `WeightedCircleLoss`, `assignment_negative_log_likelihood` and the `RandomPairRotate` transform.
+- Added broadcasting of batched transforms over batched point sets to `transform_points`.
+- Added `RandomJitter(distribution="uniform")`, which draws the noise uniformly in `[-sigma, sigma]`.
+- Added `normalize_by_positive_neighbors` to `KPConv`, `KPConvBlock` and `KPResidualBlock`, and `max_num_neighbors` to `KPResidualBlock`.
+- Added a `prefix` argument to `extract_zip`, limiting the extracted members.
+- Changed `KPConvBlock` and `KPResidualBlock` to pass the batch index to the normalizations that take one.
+- Renamed the `points` argument of `transform_points`, `minimal_enclosing_ball` and `rescale` to `pos`; the former keyword still works with a `FutureWarning` and will be removed in a future release.
+- Added Predator (`PredatorRegistration`) with the authors' 3DMatch, KITTI and ModelNet40 weights, and RegTR (`RegTRRegistration`) with their 3DMatch and ModelNet40 weights, and their benchmark scripts.
+- Added `ops.registration.ransac_registration`.
+- Added the `RandomPlaneCrop` transform, `dst_transform_key` to `RandomRotate` and `RandomTranslate`, and `classes` to `ModelNet40Hdf5`.
+- Added the `TransformerCrossEncoderLayer` layer.
+- Fixed `create_norm("instance_norm")` losing its statistics over many points in half precision.
+- Fixed `ops.serialization.serialize` returning wrong codes for a `depth` too small for `pos_grid`: it raises a `ValueError`.
+- Fixed `Voxelize`, `voxelize` and `ops.voxelization.sparse_voxelize(origin="min")` giving distinct voxels the same coordinates on CUDA, and putting points on a cell edge in another voxel than on CPU.
+- Fixed the voxels of `Voxelize` and `voxelize` on integer positions with a fractional `size`, and with `origin="grid"` on positions whose minimum lies on a cell boundary.
+- Fixed the type hints of `sparse_voxelize(return_inverse=True)` called without `reduce`.
+- Fixed `rescale(method="bbox")` on batched positions of shape `(..., N, C)`.
 
 ## 0.0.23 (2026-12-22)
 

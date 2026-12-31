@@ -3,7 +3,9 @@
 {{ paper("2312.10035") }}
 """
 
+import re
 import warnings
+from functools import partial
 from typing import Any, Callable, Dict, List, Literal, Optional, Sequence, Tuple, Union, overload
 
 import torch
@@ -1127,7 +1129,6 @@ class PointTransformerV3Classification(ClassificationModel):
         configurations construct with `use_flash_attn=True`, which requires `flash-attn` and a CUDA
         device; pass `use_flash_attn=False` to run without it. The xCPE sparse convolution still
         needs a `spconv` build matching the device; the standard CUDA wheel cannot run on CPU.
-        In addition, it is recommended to install `ocnn` if you want to use more serialization orders.
 
     Args:
         in_channels: Number of input channels (corresponding to the number of features).
@@ -1726,18 +1727,21 @@ def segmentation_checkpoint_filter_fn(state_dict: Dict[str, Any], model: nn.Modu
     The released decoder names its stages after the encoder stage they upsample to, so the deepest runs first;
     `model` numbers them in execution order: `dec{i}` of `n` stages becomes `decoder.blocks.{n - 1 - i}`. The
     `module.` prefix of a distributed training checkpoint is stripped, and a `norm="batch_norm"` model holds the
-    `BatchNorm1d` of its stem, pooling and unpooling norms under `module`.
+    `BatchNorm1d` of its stem, pooling and unpooling norms under `module`. Keys outside the backbone and the
+    `seg_head` are kept as they are.
 
     Args:
         state_dict: State dict keyed as in the released checkpoint file.
-        model: `PointTransformerV3Segmentation` the state dict is loaded into.
+        model: Model the state dict is loaded into: a `PointTransformerV3Segmentation`, or any model holding a
+            `PointTransformerV3Encoder` as `encoder`, a `PointTransformerV3Decoder` as `decoder` and its `norm`.
 
     Returns:
         The state dict keyed as `model` expects.
     """
-    assert isinstance(model, PointTransformerV3Segmentation)
+    decoder = model.decoder
+    assert isinstance(decoder, PointTransformerV3Decoder)
     mapping = {"backbone." + source: "encoder." + target for source, target in _ENCODER_CHECKPOINT_MAPPING.items()}
-    num_stages = len(model.decoder.blocks)
+    num_stages = len(decoder.blocks)
     for i in range(num_stages):
         for source, target in _DECODER_STAGE_CHECKPOINT_MAPPING.items():
             mapping[f"backbone.dec.dec{i}.{source}"] = f"decoder.blocks.{num_stages - 1 - i}.{target}"
@@ -1752,6 +1756,45 @@ def segmentation_checkpoint_filter_fn(state_dict: Dict[str, Any], model: nn.Modu
 
     state_dict = {key.removeprefix("module."): value for key, value in state_dict.items()}
     return transform_state_dict(state_dict, mapping)
+
+
+def joint_checkpoint_filter_fn(
+    state_dict: Dict[str, Any],
+    model: nn.Module,
+    dataset_index: int,
+    class_offset: int = 0,
+) -> Dict[str, Any]:
+    r"""Keep one dataset of a segmentation checkpoint trained jointly on several, as the `pretrained_filter_fn` of a
+    `WeightsDict`.
+
+    The checkpoints of :arxiv: [Point Prompt Training](https://arxiv.org/abs/2308.09718) hold one norm per dataset
+    (`norm.{i}`) and one head per dataset. The heads are linear layers (`head.layers.{i}`), or share a projection
+    $W x + b$ scored by cosine similarity against fixed embeddings $E$ of the class names. The length of the projection
+    is one positive factor per point, so the linear layer of weight $E W$ and bias $E b$ predicts the same class.
+
+    Args:
+        state_dict: State dict of the joint checkpoint.
+        model: `PointTransformerV3Segmentation` the state dict is loaded into, with the classes of the kept dataset.
+        dataset_index: Index of the kept dataset among the norms and the linear heads.
+        class_offset: Row of the first class of the kept dataset in the table of class embeddings.
+
+    Returns:
+        The state dict of a model trained on one dataset.
+    """
+    assert isinstance(model, PointTransformerV3Segmentation)
+    kept: Dict[str, Any] = {}
+    for key, value in state_dict.items():
+        match = re.search(r"\.(?:norm|layers)\.(\d+)\.", key)
+        if match is None:
+            kept[key] = value
+        elif int(match[1]) == dataset_index:
+            kept[key.replace(match[0], ".")] = value
+
+    if "head.class_embedding" in kept:
+        class_embedding = kept.pop("head.class_embedding")[class_offset : class_offset + model.num_classes]
+        kept["head.weight"] = class_embedding @ kept.pop("head.proj.weight")
+        kept["head.bias"] = class_embedding @ kept.pop("head.proj.bias")
+    return kept
 
 
 def pretrained_encoder_hparams(
@@ -2016,7 +2059,7 @@ _PTV3_DALES_TRANSFORMS = T.Compose(
         dataset="dales",
         # NOTE: the model card's 69.29 is scored on one random draw of 24 000 grid-sampled points per 50 m block;
         # this is every voxel, predicted in random groups of at most 24 000, scored on every point.
-        metrics={"mIoU": 68.70, "OA": 96.47},
+        metrics={"mIoU": 68.65, "OA": 96.47},
         classes=DALES_CLASSES,
         author="jayakumar-pujar",
         license="MIT",
@@ -2147,4 +2190,175 @@ _PTV3_GRIDNETHD_TRANSFORMS = T.Compose(
     ),
 )
 def ptv3_gridnethd(**hparams: Any) -> PointTransformerV3Segmentation:
+    return PointTransformerV3Segmentation(**hparams)
+
+
+@register_model(
+    "ptv3-ppt.scannet20.pointcept",
+    task="semantic-segmentation",
+    input_keys=("x", "pos_grid", "batch"),
+    weights=WeightsDict(
+        url="hf://torch-pointcloud/ptv3-ppt.scannet20.pointcept/resolve/ed2ff3dae16a2262c34c660977800115177d2449/model.safetensors",
+        pretrained_filter_fn=partial(joint_checkpoint_filter_fn, dataset_index=0),
+        dataset="scannet20",
+        metrics={"mIoU": 78.43, "OA": 92.43, "simple/mIoU": 77.24, "simple/OA": 91.91},
+        classes=SCANNET20_CLASSES,
+        author="pointcept",
+        license="MIT",
+    ),
+    transform=segmentation_transforms(range(1, 21)),
+    hparams=dict(
+        in_channels=6,
+        num_classes=20,
+        serialization_orders=("z", "z-trans", "hilbert", "hilbert-trans"),
+        shuffle_serialization_orders=True,
+        strides=(2, 2, 2, 2),
+        encoder_depths=(3, 3, 3, 6, 3),
+        encoder_channels=(48, 96, 192, 384, 512),
+        encoder_num_heads=(3, 6, 12, 24, 32),
+        encoder_patch_size=(1024, 1024, 1024, 1024, 1024),
+        decoder_depths=(3, 3, 3, 3),
+        decoder_channels=(384, 192, 96, 64),
+        decoder_num_heads=(24, 12, 6, 4),
+        decoder_patch_size=(1024, 1024, 1024, 1024),
+        mlp_ratio=4,
+        drop_path=0.3,
+        use_flash_attn=True,
+        pooling="serialized",
+        stem_type="sparse_conv",
+        norm="batch_norm",
+        norm_kwargs={"eps": 1e-3, "momentum": 0.01},
+        legacy=True,
+    ),
+)
+def ptv3_ppt_scannet20(**hparams: Any) -> PointTransformerV3Segmentation:
+    return PointTransformerV3Segmentation(**hparams)
+
+
+@register_model(
+    "ptv3-ppt.s3dis-area5.pointcept",
+    task="semantic-segmentation",
+    input_keys=("x", "pos_grid", "batch"),
+    weights=WeightsDict(
+        url="hf://torch-pointcloud/ptv3-ppt.s3dis-area5.pointcept/resolve/3676e453f49e4e11ee727337450fed575ed4dbd3/model.safetensors",
+        pretrained_filter_fn=partial(joint_checkpoint_filter_fn, dataset_index=1, class_offset=20),
+        dataset="s3dis-area5",
+        # NOTE: the authors' test log scores 75.39 on rooms with the mesh normals of 2D-3D-S. `Stanford3dDataset_v1.2`
+        # has none, so the transform estimates them, which costs 0.8 mIoU in a single pass; the rest is unexplained.
+        metrics={"mIoU": 74.04, "OA": 92.29, "simple/mIoU": 72.71, "simple/OA": 91.74},
+        classes=S3DIS_CLASSES,
+        author="pointcept",
+        license="MIT",
+    ),
+    transform=segmentation_transforms(None, estimate_normals=True),
+    hparams=dict(
+        in_channels=6,
+        num_classes=13,
+        serialization_orders=("z", "z-trans", "hilbert", "hilbert-trans"),
+        shuffle_serialization_orders=True,
+        strides=(2, 2, 2, 2),
+        encoder_depths=(2, 2, 2, 6, 2),
+        encoder_channels=(32, 64, 128, 256, 384),
+        encoder_num_heads=(2, 4, 8, 16, 24),
+        encoder_patch_size=(128, 128, 128, 128, 128),
+        decoder_depths=(2, 2, 2, 2),
+        decoder_channels=(256, 128, 64, 64),
+        decoder_num_heads=(16, 8, 4, 4),
+        decoder_patch_size=(128, 128, 128, 128),
+        mlp_ratio=4,
+        drop_path=0.3,
+        attn_kind="rpe",
+        use_flash_attn=False,
+        upcast_attn=True,
+        upcast_softmax=True,
+        pooling="serialized",
+        stem_type="sparse_conv",
+        norm="batch_norm",
+        norm_kwargs={"eps": 1e-3, "momentum": 0.01},
+        legacy=True,
+    ),
+)
+def ptv3_ppt_s3dis_area5(**hparams: Any) -> PointTransformerV3Segmentation:
+    return PointTransformerV3Segmentation(**hparams)
+
+
+@register_model(
+    "ptv3-ppt.scannet20.labelmaker",
+    task="semantic-segmentation",
+    input_keys=("x", "pos_grid", "batch"),
+    weights=WeightsDict(
+        url="hf://torch-pointcloud/ptv3-ppt.scannet20.labelmaker/resolve/493d11ecfe99b978f316bd74f6dc0d8be77e6805/model.safetensors",
+        pretrained_filter_fn=partial(joint_checkpoint_filter_fn, dataset_index=0),
+        dataset="scannet20",
+        metrics={"mIoU": 79.09, "OA": 92.69, "simple/mIoU": 77.35, "simple/OA": 92.03},
+        classes=SCANNET20_CLASSES,
+        author="labelmaker",
+        license="MIT",
+    ),
+    transform=segmentation_transforms(range(1, 21)),
+    hparams=dict(
+        in_channels=6,
+        num_classes=20,
+        serialization_orders=("z", "z-trans", "hilbert", "hilbert-trans"),
+        shuffle_serialization_orders=True,
+        strides=(2, 2, 2, 2),
+        encoder_depths=(3, 3, 3, 6, 3),
+        encoder_channels=(48, 96, 192, 384, 512),
+        encoder_num_heads=(3, 6, 12, 24, 32),
+        encoder_patch_size=(1024, 1024, 1024, 1024, 1024),
+        decoder_depths=(3, 3, 3, 3),
+        decoder_channels=(384, 192, 96, 64),
+        decoder_num_heads=(24, 12, 6, 4),
+        decoder_patch_size=(1024, 1024, 1024, 1024),
+        mlp_ratio=4,
+        drop_path=0.3,
+        use_flash_attn=True,
+        pooling="serialized",
+        stem_type="sparse_conv",
+        norm="batch_norm",
+        norm_kwargs={"eps": 1e-3, "momentum": 0.01},
+    ),
+)
+def ptv3_ppt_scannet20_labelmaker(**hparams: Any) -> PointTransformerV3Segmentation:
+    return PointTransformerV3Segmentation(**hparams)
+
+
+@register_model(
+    "ptv3-ppt.scannet200.labelmaker",
+    task="semantic-segmentation",
+    input_keys=("x", "pos_grid", "batch"),
+    weights=WeightsDict(
+        url="hf://torch-pointcloud/ptv3-ppt.scannet200.labelmaker/resolve/23dfca43a664b0e50e92695783f1eab531dcf80d/model.safetensors",
+        pretrained_filter_fn=partial(joint_checkpoint_filter_fn, dataset_index=1),
+        dataset="scannet200",
+        metrics={"mIoU": 37.44, "OA": 84.71, "simple/mIoU": 35.49, "simple/OA": 83.75},
+        classes=SCANNET200_CLASSES,
+        author="labelmaker",
+        license="MIT",
+    ),
+    transform=segmentation_transforms(range(1, 201)),
+    hparams=dict(
+        in_channels=6,
+        num_classes=200,
+        serialization_orders=("z", "z-trans", "hilbert", "hilbert-trans"),
+        shuffle_serialization_orders=True,
+        strides=(2, 2, 2, 2),
+        encoder_depths=(3, 3, 3, 6, 3),
+        encoder_channels=(48, 96, 192, 384, 512),
+        encoder_num_heads=(3, 6, 12, 24, 32),
+        encoder_patch_size=(1024, 1024, 1024, 1024, 1024),
+        decoder_depths=(3, 3, 3, 3),
+        decoder_channels=(384, 192, 96, 64),
+        decoder_num_heads=(24, 12, 6, 4),
+        decoder_patch_size=(1024, 1024, 1024, 1024),
+        mlp_ratio=4,
+        drop_path=0.3,
+        use_flash_attn=True,
+        pooling="serialized",
+        stem_type="sparse_conv",
+        norm="batch_norm",
+        norm_kwargs={"eps": 1e-3, "momentum": 0.01},
+    ),
+)
+def ptv3_ppt_scannet200_labelmaker(**hparams: Any) -> PointTransformerV3Segmentation:
     return PointTransformerV3Segmentation(**hparams)

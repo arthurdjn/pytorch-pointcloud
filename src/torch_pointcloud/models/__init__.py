@@ -3,8 +3,11 @@
 from ._base import (
     ClassificationModel,
     DetectionModel,
+    InstanceSegmentationModel,
+    OpenVocabularySegmentationModel,
     PartSegmentationModel,
     PretrainingModel,
+    RegistrationModel,
     SemanticSegmentationModel,
 )
 from ._registry import (
@@ -26,12 +29,16 @@ from .curvenet import CurveNetClassification, CurveNetPartSegmentation
 from .cylinder3d import Cylinder3DSegmentation
 from .dgcnn import DGCNNClassification, DGCNNPartSegmentation, DGCNNSegmentation
 from .fcaf3d import FCAF3DDetection
+from .find3d import Find3DOpenVocabularySegmentation
+from .forainet import ForAINetInstanceSegmentation
+from .geotransformer import GeoTransformerRegistration
 from .groupfree3d import GroupFree3DDetection
 from .kpconv import KPFCNNClassification, KPFCNNSegmentation
 from .lion import LIONDetection
 from .litept import LitePTSegmentation
 from .minkunet import MinkUNetSegmentation
 from .octformer import OctFormerClassification, OctFormerSegmentation
+from .openscene import OpenSceneOpenVocabularySegmentation
 from .parta2 import PartA2Detection
 from .pcp_mae import PCPMAEClassification, PCPMAEPretraining
 from .pct import PCTClassification
@@ -52,13 +59,19 @@ from .pointnet2 import PointNet2Classification, PointNet2PartSegmentation, Point
 from .pointnext import PointNeXtClassification, PointNeXtPartSegmentation, PointNeXtSegmentation
 from .pointpillars import PointPillarsDetection, PointPillarsFPNDetection, PointPillarsMultiHeadDetection
 from .pointrcnn import PointRCNNDetection
+from .predator import PredatorRegistration
 from .pv_rcnn import PVRCNNDetection
 from .pvcnn import PVCNNClassification, PVCNNPartSegmentation, PVCNNSegmentation
 from .pvcnn2 import PVCNN2Classification, PVCNN2Segmentation
 from .randlanet import RandLANetClassification, RandLANetSegmentation
 from .recon import ReConClassification, ReConPartSegmentation, ReConPretraining
+from .regionplc import RegionPLCOpenVocabularySegmentation
+from .regtr import RegTRRegistration
 from .second import SECONDDetection, SECONDIoUDetection, SECONDMultiHeadDetection
+from .sgiformer import SGIFormerInstanceSegmentation
+from .softgroup import SoftGroupInstanceSegmentation
 from .sonata import SonataSegmentation
+from .spformer import SPFormerInstanceSegmentation
 from .spformer_unet import SPFormerUNetSegmentation
 from .sphereformer import SphereFormerSegmentation
 from .spunet import SparseUNetSegmentation
@@ -76,9 +89,12 @@ from .voxelnext import VoxelNeXtDetection
 __all__ = [
     "ClassificationModel",
     "DetectionModel",
+    "InstanceSegmentationModel",
     "PartA2Detection",
+    "OpenVocabularySegmentationModel",
     "PartSegmentationModel",
     "PretrainingModel",
+    "RegistrationModel",
     "SemanticSegmentationModel",
     "DeprecatedModelDict",
     "ModelDict",
@@ -100,6 +116,9 @@ __all__ = [
     "DGCNNPartSegmentation",
     "DGCNNSegmentation",
     "FCAF3DDetection",
+    "Find3DOpenVocabularySegmentation",
+    "ForAINetInstanceSegmentation",
+    "GeoTransformerRegistration",
     "GroupFree3DDetection",
     "KPFCNNClassification",
     "KPFCNNSegmentation",
@@ -108,6 +127,7 @@ __all__ = [
     "MinkUNetSegmentation",
     "OctFormerClassification",
     "OctFormerSegmentation",
+    "OpenSceneOpenVocabularySegmentation",
     "PCTClassification",
     "PointBERTClassification",
     "PointBERTDiscreteVAE",
@@ -128,6 +148,7 @@ __all__ = [
     "ReConClassification",
     "ReConPartSegmentation",
     "ReConPretraining",
+    "RegTRRegistration",
     "PointMambaClassification",
     "PointMambaPretraining",
     "PointTransformerClassification",
@@ -156,6 +177,7 @@ __all__ = [
     "PointPillarsFPNDetection",
     "PointPillarsMultiHeadDetection",
     "PointRCNNDetection",
+    "PredatorRegistration",
     "PVRCNNDetection",
     "PVCNNClassification",
     "PVCNNPartSegmentation",
@@ -164,10 +186,14 @@ __all__ = [
     "PVCNN2Segmentation",
     "RandLANetClassification",
     "RandLANetSegmentation",
+    "RegionPLCOpenVocabularySegmentation",
     "SECONDDetection",
     "SECONDIoUDetection",
     "SECONDMultiHeadDetection",
     "SonataSegmentation",
+    "SGIFormerInstanceSegmentation",
+    "SoftGroupInstanceSegmentation",
+    "SPFormerInstanceSegmentation",
     "SPFormerUNetSegmentation",
     "SphereFormerSegmentation",
     "SparseUNetSegmentation",
