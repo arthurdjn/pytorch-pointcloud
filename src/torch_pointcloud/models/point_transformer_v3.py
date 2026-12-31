@@ -37,7 +37,7 @@ from torch_pointcloud.models._base import ClassificationModel, SemanticSegmentat
 from torch_pointcloud.models._registry import WeightsDict, register_model
 from torch_pointcloud.ops import serialization
 from torch_pointcloud.ops.serialization import SerializationOrder
-from torch_pointcloud.utils.conversion import convert_to_spconv_tensor, ensure_tuple, ensure_tuple_size
+from torch_pointcloud.utils.conversion import convert_to_spconv_tensor, ensure_option, ensure_tuple, ensure_tuple_size
 from torch_pointcloud.utils.data import DataKeys
 from torch_pointcloud.utils.state_dict import transform_state_dict
 from torch_pointcloud.utils.types import OptTensor, PooledFeaturesDict, ValueCollection
@@ -727,7 +727,7 @@ class PointTransformerV3Encoder(nn.Module):
         stem_type: str = "sparse_conv",
     ) -> nn.Module:
         """Build the embedding stem, either a `LinearBlock` or a `SubMConv3dBlock`."""
-        if stem_type == "linear":
+        if ensure_option(stem_type, ("sparse_conv", "linear"), name="stem_type") == "linear":
             return LinearBlock(
                 in_channels,
                 out_channels,
@@ -785,7 +785,7 @@ class PointTransformerV3Encoder(nn.Module):
         patch_sizes = ensure_tuple_size(patch_sizes, size=n)
         strides = ensure_tuple_size(strides, size=n - 1)
         drop_paths = torch.split(torch.linspace(0, drop_path, sum(depths)), list(depths))
-        use_grid_pool = pooling == "grid"
+        use_grid_pool = ensure_option(pooling, ("serialized", "grid"), name="pooling") == "grid"
 
         blocks = nn.ModuleList()
         for i in range(n):
@@ -1053,7 +1053,7 @@ class PointTransformerV3Decoder(nn.Module):
         num_heads = ensure_tuple_size(num_heads, size=n)
         patch_sizes = ensure_tuple_size(patch_sizes, size=n)
         drop_paths = torch.split(torch.linspace(0, drop_path, sum(depths)), list(depths[::-1]))[::-1]
-        cpe_from_skip = pooling != "grid"
+        cpe_from_skip = ensure_option(pooling, ("serialized", "grid"), name="pooling") == "serialized"
 
         blocks = nn.ModuleList()
         for i in range(n):

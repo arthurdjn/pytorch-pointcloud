@@ -4,7 +4,7 @@ import pytest
 import torch
 
 from torch_pointcloud.ops.octree import build_octree, octree_interpolate, octree_upsample
-from torch_pointcloud.utils.imports import _OCNN_AVAILABLE
+from torch_pointcloud.utils.imports import _CUDA_AVAILABLE, _OCNN_AVAILABLE
 
 pytestmark = pytest.mark.skipif(not _OCNN_AVAILABLE, reason="ocnn is not installed")
 
@@ -84,3 +84,11 @@ def test_octree_upsample_one_level(pos: torch.Tensor, method: Literal["linear", 
     x = torch.rand(int(octree.nnum[_DEPTH - 1]), 3)
     out = octree_upsample(x, octree, _DEPTH - 1, _DEPTH, method=method)
     assert out.shape == (int(octree.nnum[_DEPTH]), 3)
+
+
+@pytest.mark.skipif(not _CUDA_AVAILABLE, reason="CUDA not available")
+def test_build_octree_on_cuda_constructs_its_neighborhoods(pos: torch.Tensor) -> None:
+    octree, expected = build_octree(pos.cuda(), depth=_DEPTH), build_octree(pos, depth=_DEPTH)
+    octree.construct_all_neigh()
+    expected.construct_all_neigh()
+    assert torch.equal(octree.neighs[_DEPTH].cpu(), expected.neighs[_DEPTH])

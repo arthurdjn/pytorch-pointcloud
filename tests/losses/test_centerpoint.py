@@ -507,3 +507,17 @@ def test_iou_prediction_loss_trains_the_prediction_only() -> None:
     masked = iou_prediction_loss(torch.tensor([[0.0, 0.0]]), pred_boxes, boxes, mask=torch.tensor([[1, 0]]))
     assert torch.allclose(masked, torch.tensor(1.0), atol=1e-6)
     assert iou_prediction_loss(torch.tensor([[0.0, 0.0]]), pred_boxes, boxes, mask=torch.tensor([[0, 0]])) == 0
+
+
+def test_sparse_center_loss_half_precision_outputs_match_single_precision() -> None:
+    groups = [[0], [1, 2], [3, 4], [5], [6, 7], [8, 9]]
+    loss_fn = VoxelNeXtHeadLoss(
+        groups,
+        point_cloud_range=(-54.0, -54.0, -5.0, 54.0, 54.0, 3.0),
+        voxel_size=(0.075, 0.075, 0.2),
+        feature_map_stride=8,
+        code_weights=[1.0] * 8 + [0.2, 0.2],
+    )
+    output, data = _sparse_data(groups)
+    half = {key: [v.half() for v in value] if isinstance(value, list) else value for key, value in output.items()}
+    torch.testing.assert_close(loss_fn(half, data), loss_fn(output, data), rtol=1e-3, atol=0.0)

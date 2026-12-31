@@ -9,6 +9,7 @@ from torch_geometric.nn.pool import voxel_grid
 from torch_geometric.nn.pool.consecutive import consecutive_cluster
 from torch_geometric.utils import scatter
 
+from torch_pointcloud.ops.math import stable_scatter
 from torch_pointcloud.ops.voxelization import _divide_by_size
 
 
@@ -90,7 +91,7 @@ class VoxelGridPool(nn.Module):
         # the features and cost several times the peak memory for no numerical gain.
         cluster, perm = consecutive_cluster(cluster)
         pos = scatter(pos, cluster, dim=0, reduce="mean")
-        x = scatter(x, cluster, dim=0, reduce=self.reduce)
+        x = stable_scatter(x, cluster, dim=0, reduce=self.reduce)
         batch = batch[perm]
 
         if return_inverse:

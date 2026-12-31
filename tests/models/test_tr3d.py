@@ -106,6 +106,16 @@ def test_tr3d_decode_boxes_oriented_heading_code() -> None:
 
 
 @SPCONV
+@pytest.mark.parametrize("code", [pytest.param(1e-3, id="1e-3"), pytest.param(1e-4, id="1e-4")])
+def test_tr3d_decode_boxes_oriented_gradient_is_finite_in_half_precision(code: float) -> None:
+    model = create_model("tr3d.sunrgbd.mmdet3d", task="detection")
+    assert isinstance(model, TR3DDetection)
+    box = torch.full((2, 8), code, dtype=torch.float16, requires_grad=True)
+    model.decode_boxes(box, torch.zeros(2, 3))[0].sum().backward()  # the second box is not matched
+    assert box.grad is not None and torch.isfinite(box.grad).all()
+
+
+@SPCONV
 def test_tr3d_decode_scores_by_class() -> None:
     model = create_model("tr3d.scannet.mmdet3d", task="detection")
     assert isinstance(model, TR3DDetection)

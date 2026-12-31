@@ -21,8 +21,16 @@ All notable changes to this project are documented in this file. The format is b
 - Changed the strided `TorchSparseConvBlock` and `TorchSparseResidualBlock` to center their kernel and return one voxel per occupied cell of the coarser grid; `TorchSparseResidualBlock(stride=2)` no longer fails.
 - Renamed the segmentation inferers to `*SegmentationInferer` (`SlidingWindowInferer` to `SlidingWindowSegmentationInferer`, ...) and their functions to `*_segmentation_inference`; the former names still work with a `FutureWarning` and will be removed in a future release.
 - Added `TTADetectionInferer` and `utils.data.decollate`; `LitDetectionModel` runs its `inferer` on test batches.
+- Fixed the gradients of `SerializedAttention` and `PackedAttention` with flash attention and no loss scale: they attend in bfloat16 for bfloat16 features, and for float32 features when gradients are recorded.
+- Fixed `SerializedAttention`, `SerializedAttentionRoPE` and `SerializedAttentionRPE` without flash attention counting some points several times in a cloud smaller than the patch.
+- Fixed `ops.serialization.serialize` and `serialize_pos` mixing the samples of an `int32` batch index.
+- Changed `PointTransformerV3Encoder` and `PointTransformerV3Decoder` to raise a `ValueError` for an unknown `pooling` or `stem_type`.
 - Added the `instance-segmentation` task with SPFormer (`spformer.scannet.jiahao-sun`), its loss and its ScanNet benchmark and train scripts.
 - Added `ops.superpoint`, the dice and mask score losses, `mask_matching_cost`, the `MaskedQueryDecoderLayer` layer and the `RandomLinearJitter` transform.
+- Added `ops.math.stable_scatter`, a `scatter` that reduces half-precision values in float32; the pooling and voxelization of large groups use it and are no longer wrong under autocast.
+- Fixed `KNNWindowSegmentationInferer` never finishing or missing the nearest points at large coordinates and failing on float64 positions, and `gaussian_kernel_density` far from the origin or under autocast; the RandLA-Net scores are measured again.
+- Fixed SpUNet, SphereFormer, OpenScene, Part-A2, FCAF3D, TR3D, LION, Voxel Mamba, DGCNN, `PointRCNNLoss` and `VoxelNeXtHeadLoss` failing under autocast, and `TransFusionHead`, `TTASegmentationInferer` and `PotentialSphereSegmentationInferer` rounding in half precision.
+- Fixed the gradients of `safe_divide` at a zero denominator, `sigmoid_focal_loss` at a zero logit and `TR3DDetection` in half precision, the voxel key overflow of `DynamicMeanVFE`, and `build_octree` on a CUDA input.
 - Changed `instance_matches` to take a model's `decode` output (sparse masks, optional `ignore_mask`) and a `batch` to score a packed batch, and to count the points without an instance as void; the dense-mask call, by position, is deprecated and will be removed in a future release.
 - Added a `sigma` option to `RandomColorShift` for normal per-channel offsets.
 - Changed the `select_inputs` error for a missing `batch_<key>` input to name the `cat_keys` to collate with.
@@ -53,6 +61,9 @@ All notable changes to this project are documented in this file. The format is b
 - Added the `registration` task, its data keys and the registration metrics.
 - Added GeoTransformer with the authors' 3DMatch, KITTI and ModelNet40 weights, its loss, and its benchmark and training scripts; the ModelNet40 scores of the registration models are measured on random pairs.
 - Added the `ThreeDMatch` and `KITTIOdometry` datasets.
+- Fixed `OctreeConvBlock`, `OctreeDeconvBlock` and OctFormer turning off the `triton` kernel of every `ocnn` convolution built after them; `OctreeConvBlock(method="triton")` now runs that kernel, which does not accept CPU tensors, instead of `block_gemm`.
+- Changed the SPVCNN helpers of `models.spvcnn` to the `PointTensor` of `torchsparse` instead of a class of their own, which had a `stride` argument and the methods of `SparseTensor`.
+- Removed the unused `down_scales` attribute of `LIONBlock` and `num_stage` attribute of `VoxelMambaBackbone`.
 - Added `ops.registration`, `ops.cluster.radius_knn`, `ops.cluster.grid_cluster`, `rotation_matrix_to_quaternion`, `load_pickle`, the packed `GroupNorm`, `LogOptimalTransport`, `WeightedCircleLoss`, `assignment_negative_log_likelihood` and the `RandomPairRotate` transform.
 - Added broadcasting of batched transforms over batched point sets to `transform_points`.
 - Added `RandomJitter(distribution="uniform")`, which draws the noise uniformly in `[-sigma, sigma]`.

@@ -596,3 +596,12 @@ def test_dynamic_voxelize_assigns_half_precision_points_like_float32() -> None:
     _, half_indices, half_counts = dynamic_voxelize(points, batch, voxel_size, point_cloud_range)
     _, indices, counts = dynamic_voxelize(points.float(), batch, voxel_size, point_cloud_range)
     assert torch.equal(half_indices, indices) and torch.equal(half_counts, counts)
+
+
+def test_dynamic_voxelize_means_a_crowded_voxel_in_half_precision() -> None:
+    points = torch.full((2000, 4), 70.0, dtype=torch.float16)
+    batch = torch.zeros(2000, dtype=torch.long)
+    voxels, _, num_points = dynamic_voxelize(points, batch, (1.0, 1.0, 1.0), (0.0, 0.0, 0.0, 100.0, 100.0, 100.0))
+    assert voxels.dtype == torch.float16
+    assert voxels.tolist() == [[70.0] * 4]
+    assert num_points.tolist() == [2000]

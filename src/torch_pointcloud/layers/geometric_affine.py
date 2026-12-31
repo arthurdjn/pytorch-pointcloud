@@ -11,6 +11,7 @@ from torch_geometric.typing import Adj, SparseTensor, torch_sparse
 from torch_geometric.utils import add_self_loops, remove_self_loops, scatter
 from typing_extensions import Unpack
 
+from torch_pointcloud.ops.math import stable_scatter
 from torch_pointcloud.utils.conversion import ensure_option
 from torch_pointcloud.utils.types import MessagePassingParams, OptTensor, PairTensor
 
@@ -137,7 +138,7 @@ class GeometricAffineConv(MessagePassing):
         else:
             edge_batch = batch[index]
             sq_msg_mean_c = msg.pow(2).mean(dim=-1)
-            sigma_sq = scatter(sq_msg_mean_c, edge_batch, dim=0, reduce="mean")
+            sigma_sq = stable_scatter(sq_msg_mean_c, edge_batch, dim=0, reduce="mean")
             sigma = torch.sqrt(sigma_sq + self.eps)
             msg = msg / sigma[edge_batch].view(-1, 1)
 

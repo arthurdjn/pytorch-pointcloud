@@ -285,7 +285,7 @@ class DSB(nn.Module):
         for i in range(batch_size):
             mask = x_low.indices[:, 0] == i
             seq = feats_low[mask][forward_low[i]][None]
-            out_low[mask] = self.mamba_forward(seq, None)[0].squeeze(0)[inverse_low[i]]
+            out_low[mask] = self.mamba_forward(seq, None)[0].squeeze(0)[inverse_low[i]].to(out_low.dtype)
         x_low_mamba = x_low.replace_feature(self.norm(out_low))
 
         feats_high = x_high.features + pos_embed(_pos_embed_input(x_high.indices, x_high.spatial_shape))
@@ -293,7 +293,7 @@ class DSB(nn.Module):
         for i in range(batch_size):
             mask = x_high.indices[:, 0] == i
             seq = feats_high[mask][forward_high[i]][None].flip(1)
-            out_high[mask] = self.mamba_backward(seq, None)[0].squeeze(0).flip(0)[inverse_high[i]]
+            out_high[mask] = self.mamba_backward(seq, None)[0].squeeze(0).flip(0)[inverse_high[i]].to(out_high.dtype)
         x_high_mamba = x_high.replace_feature(self.norm_back(out_high))
 
         x = self.decoder(x_low_mamba)
@@ -380,7 +380,6 @@ class VoxelMambaBackbone(nn.Module):
     ) -> None:
         super().__init__()
         self.d_model = d_model
-        self.num_stage = list(num_stage)
         self.extra_down = extra_down
         self.sparse_shape = [int(grid_size[2]) + 1, int(grid_size[1]), int(grid_size[0])]
         conv_kwargs: Dict[str, Any] = dict(norm="batch_norm", norm_kwargs=dict(eps=1e-3, momentum=0.01))

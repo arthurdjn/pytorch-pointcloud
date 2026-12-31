@@ -22,6 +22,7 @@ from torch_pointcloud.layers.point_transformer_conv import PointTransformerConv
 from torch_pointcloud.models._base import ClassificationModel, SemanticSegmentationModel
 from torch_pointcloud.models._registry import WeightsDict, register_model
 from torch_pointcloud.ops.cluster import fps, knn, knn_graph, knn_interpolate
+from torch_pointcloud.ops.math import stable_scatter
 from torch_pointcloud.utils.conversion import ensure_tuple, ensure_tuple_size
 from torch_pointcloud.utils.data import DataKeys
 from torch_pointcloud.utils.types import FeaturesDict
@@ -212,7 +213,7 @@ class PointTransformerGlobalTransition(torch.nn.Module):
         self.mlp_global = MLP([channels, channels], norm=None, **kwargs)
 
     def forward(self, x: Tensor, batch: Tensor) -> Tensor:
-        global_feat = scatter(x, batch, dim=0, reduce="mean")
+        global_feat = stable_scatter(x, batch, dim=0, reduce="mean")
         return self.mlp(torch.cat([x, self.mlp_global(global_feat)[batch]], dim=1))
 
 

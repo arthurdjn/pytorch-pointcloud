@@ -6,9 +6,9 @@ import torch
 import torch.nn as nn
 from torch import Tensor
 from torch_geometric.nn import MLP, EdgeConv
-from torch_geometric.utils import scatter
 
 from torch_pointcloud.ops.cluster import knn
+from torch_pointcloud.ops.math import stable_scatter
 from torch_pointcloud.utils.conversion import ensure_list
 from torch_pointcloud.utils.types import AggrType, OptTensor
 
@@ -129,7 +129,7 @@ class TNet(nn.Module):
 
         xt = x if features is None else torch.cat([x, features], dim=1)
         xt = self.local_nn(xt)
-        xt = scatter(xt, batch, dim=0, reduce=self.aggr)
+        xt = stable_scatter(xt, batch, dim=0, reduce=self.aggr)
         xt = self.global_nn(xt)
 
         xt = self.transform(xt)
@@ -242,7 +242,7 @@ class DynamicTNet(nn.Module):
         edge_index = knn(x, x, self.num_neighbors, batch_x=batch, batch_y=batch).flip([0])
         xt = self.edge_conv(x, edge_index)
         xt = self.local_nn(xt)
-        xt = scatter(xt, batch, dim=0, reduce=self.aggr)
+        xt = stable_scatter(xt, batch, dim=0, reduce=self.aggr)
         xt = self.global_nn(xt)
 
         xt = self.transform(xt)

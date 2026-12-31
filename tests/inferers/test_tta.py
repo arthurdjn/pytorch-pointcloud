@@ -64,6 +64,15 @@ def test_tta_mean_of_identical_passes_equals_one_pass() -> None:
     assert torch.allclose(out_tta, out_base, atol=1e-5)
 
 
+@pytest.mark.parametrize(
+    "dtype", [pytest.param(torch.float16, id="float16"), pytest.param(torch.bfloat16, id="bfloat16")]
+)
+def test_tta_averages_a_half_precision_predictor_in_float32(dtype: torch.dtype) -> None:
+    logits = torch.rand(64, 4, generator=torch.Generator().manual_seed(0)).to(dtype)
+    out = TTASegmentationInferer(base=SimpleInferer(), num_passes=100)(_toy_data(), predictor=lambda _: logits)
+    assert torch.allclose(out, logits.float(), rtol=1e-5)
+
+
 def test_tta_include_identity_adds_a_clean_pass() -> None:
     """`include_identity=True` prepends one un-augmented pass: with a deterministic flip view the mean is
     the average of the clean and the flipped predictions, i.e. two passes."""

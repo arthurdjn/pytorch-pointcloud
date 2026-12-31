@@ -102,7 +102,7 @@ def serialize_pos(
         serialized_code = _hilbert_encode(pos_grid[:, [1, 0, 2]], depth=depth)
 
     if batch is not None:
-        serialized_code = batch << depth * 3 | serialized_code
+        serialized_code = batch.long() << depth * 3 | serialized_code
 
     return serialized_code
 

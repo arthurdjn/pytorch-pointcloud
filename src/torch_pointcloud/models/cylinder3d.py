@@ -18,6 +18,7 @@ from torch_pointcloud.layers import (
     DimensionDecompositionBlock,
     DynamicMaxVFE,
 )
+from torch_pointcloud.layers.spconv_blocks import SparseConv3d, SubMConv3d
 from torch_pointcloud.models._base import SemanticSegmentationModel
 from torch_pointcloud.models._registry import WeightsDict, register_model
 from torch_pointcloud.ops.geometry import cartesian_to_cylindrical
@@ -152,7 +153,7 @@ class Cylinder3DSegmentation(SemanticSegmentationModel):
             for i in range(len(strides))
         )
         self.downsamples = nn.ModuleList(
-            spconv.SparseConv3d(
+            SparseConv3d(
                 channels[i + 1],
                 channels[i + 1],
                 3,
@@ -193,7 +194,7 @@ class Cylinder3DSegmentation(SemanticSegmentationModel):
     def configure_head(self) -> nn.Module:
         if self.num_classes == 0:
             return nn.Identity()
-        return spconv.SubMConv3d(self.num_features, self.num_classes, 3, padding=1, bias=True, indice_key="head")
+        return SubMConv3d(self.num_features, self.num_classes, 3, padding=1, bias=True, indice_key="head")
 
     def reset_classifier(self, num_classes: int) -> None:
         self.num_classes = num_classes
@@ -234,8 +235,6 @@ class Cylinder3DSegmentation(SemanticSegmentationModel):
         point_x = torch.cat([pos[:, :2], x], dim=1)
         voxel_x, voxel_indices, inverse = self.vfe(point_x, cartesian_to_cylindrical(pos), batch)
         batch_size = int(batch.max().item()) + 1
-        # spconv's inference path skips autocast, so the features must already have the weight dtype.
-        voxel_x = voxel_x.to(self.stem.conv1.weight.dtype)
         sparse_x = spconv.SparseConvTensor(voxel_x, voxel_indices, list(self.grid_size), batch_size)
 
         sparse_x = self.stem(sparse_x)

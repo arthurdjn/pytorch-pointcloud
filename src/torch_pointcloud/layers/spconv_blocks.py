@@ -16,12 +16,16 @@ from .norms import create_norm
 
 if TYPE_CHECKING:
     import spconv.pytorch as spconv
-    from spconv.pytorch import SparseConv3d, SparseConvTranspose3d, SparseSequential
+    from spconv.pytorch import SparseConv3d as SpconvSparseConv3d
+    from spconv.pytorch import SparseConvTranspose3d as SpconvSparseConvTranspose3d
+    from spconv.pytorch import SparseInverseConv3d as SpconvSparseInverseConv3d
+    from spconv.pytorch import SparseSequential
     from spconv.pytorch import SubMConv3d as SpconvSubMConv3d
 else:
-    SparseConv3d, _ = optional_import("spconv.pytorch", "SparseConv3d", url=_SPCONV_GITHUB_URL)
-    SparseConvTranspose3d, _ = optional_import("spconv.pytorch", "SparseConvTranspose3d", url=_SPCONV_GITHUB_URL)
     SparseSequential, _ = optional_import("spconv.pytorch", "SparseSequential", url=_SPCONV_GITHUB_URL)
+    SpconvSparseConv3d, _ = optional_import("spconv.pytorch", "SparseConv3d", url=_SPCONV_GITHUB_URL)
+    SpconvSparseConvTranspose3d, _ = optional_import("spconv.pytorch", "SparseConvTranspose3d", url=_SPCONV_GITHUB_URL)
+    SpconvSparseInverseConv3d, _ = optional_import("spconv.pytorch", "SparseInverseConv3d", url=_SPCONV_GITHUB_URL)
     SpconvSubMConv3d, _ = optional_import("spconv.pytorch", "SubMConv3d", url=_SPCONV_GITHUB_URL)
 
 
@@ -55,6 +59,30 @@ class SubMConv3d(SpconvSubMConv3d):
 
         ```
     """
+
+    def forward(self, input: Any, add_input: Any = None) -> Any:
+        input = input.replace_feature(input.features.to(self.weight.dtype))
+        return super().forward(input, add_input)
+
+
+class SparseConv3d(SpconvSparseConv3d):
+    r"""`spconv.SparseConv3d` that casts its input features to the weight dtype, as `SubMConv3d` does."""
+
+    def forward(self, input: Any, add_input: Any = None) -> Any:
+        input = input.replace_feature(input.features.to(self.weight.dtype))
+        return super().forward(input, add_input)
+
+
+class SparseConvTranspose3d(SpconvSparseConvTranspose3d):
+    r"""`spconv.SparseConvTranspose3d` that casts its input features to the weight dtype, as `SubMConv3d` does."""
+
+    def forward(self, input: Any, add_input: Any = None) -> Any:
+        input = input.replace_feature(input.features.to(self.weight.dtype))
+        return super().forward(input, add_input)
+
+
+class SparseInverseConv3d(SpconvSparseInverseConv3d):
+    r"""`spconv.SparseInverseConv3d` that casts its input features to the weight dtype, as `SubMConv3d` does."""
 
     def forward(self, input: Any, add_input: Any = None) -> Any:
         input = input.replace_feature(input.features.to(self.weight.dtype))
@@ -174,7 +202,7 @@ class StridedSparseConv3d(SparseConv3d):
             bias=bias,
         )
 
-    def forward(self, input: "spconv.SparseConvTensor") -> "spconv.SparseConvTensor":
+    def forward(self, input: "spconv.SparseConvTensor") -> "spconv.SparseConvTensor":  # type: ignore[override]
         indices = input.indices
         stride = self.stride[0]
         parents = torch.cat([indices[:, :1], torch.div(indices[:, 1:], stride, rounding_mode="floor")], dim=1)
@@ -251,7 +279,7 @@ class StridedSparseConvTranspose3d(SparseConvTranspose3d):
             bias=bias,
         )
 
-    def forward(
+    def forward(  # type: ignore[override]
         self,
         input: "spconv.SparseConvTensor",
         target: "spconv.SparseConvTensor",
@@ -310,9 +338,9 @@ class SparseConvBlock(SparseSequential):
         act_kwargs: Optional[Dict[str, Any]] = None,
     ) -> None:
         if conv_type == "subm":
-            conv = spconv.SubMConv3d(in_channels, out_channels, kernel_size, bias=False, indice_key=indice_key)
+            conv = SubMConv3d(in_channels, out_channels, kernel_size, bias=False, indice_key=indice_key)
         elif conv_type == "spconv":
-            conv = spconv.SparseConv3d(
+            conv = SparseConv3d(
                 in_channels,
                 out_channels,
                 kernel_size,
@@ -322,9 +350,9 @@ class SparseConvBlock(SparseSequential):
                 indice_key=indice_key,
             )
         elif conv_type == "inverseconv":
-            conv = spconv.SparseInverseConv3d(in_channels, out_channels, kernel_size, bias=False, indice_key=indice_key)
+            conv = SparseInverseConv3d(in_channels, out_channels, kernel_size, bias=False, indice_key=indice_key)
         elif conv_type == "transposeconv":
-            conv = spconv.SparseConvTranspose3d(
+            conv = SparseConvTranspose3d(
                 in_channels,
                 out_channels,
                 kernel_size,
@@ -380,15 +408,15 @@ class SparseResidualBlock(SparseModule):
         if in_channels == out_channels:
             self.i_branch: nn.Module = nn.Identity()
         else:
-            self.i_branch = spconv.SubMConv3d(in_channels, out_channels, kernel_size=1, bias=False)
+            self.i_branch = SubMConv3d(in_channels, out_channels, kernel_size=1, bias=False)
 
         self.conv_branch = spconv.SparseSequential(
             create_norm(norm, in_channels, **norm_kwargs) or nn.Identity(),
             create_act(act, **act_kwargs) or nn.Identity(),
-            spconv.SubMConv3d(in_channels, out_channels, kernel_size=3, padding=1, bias=False, indice_key=indice_key),
+            SubMConv3d(in_channels, out_channels, kernel_size=3, padding=1, bias=False, indice_key=indice_key),
             create_norm(norm, out_channels, **norm_kwargs) or nn.Identity(),
             create_act(act, **act_kwargs) or nn.Identity(),
-            spconv.SubMConv3d(out_channels, out_channels, kernel_size=3, padding=1, bias=False, indice_key=indice_key),
+            SubMConv3d(out_channels, out_channels, kernel_size=3, padding=1, bias=False, indice_key=indice_key),
         )
 
     def forward(self, x: "spconv.SparseConvTensor") -> "spconv.SparseConvTensor":
@@ -439,7 +467,7 @@ class SparseBasicBlock(SparseModule):
             self.proj: nn.Module = spconv.SparseSequential(nn.Identity())
         elif stride == 1:
             self.proj = spconv.SparseSequential(
-                spconv.SubMConv3d(in_channels, out_channels, kernel_size=1, bias=False),
+                SubMConv3d(in_channels, out_channels, kernel_size=1, bias=False),
                 create_norm(norm, out_channels, **norm_kwargs) or nn.Identity(),
             )
         else:
@@ -449,7 +477,7 @@ class SparseBasicBlock(SparseModule):
             )
 
         if stride == 1:
-            self.conv1: nn.Module = spconv.SubMConv3d(
+            self.conv1: nn.Module = SubMConv3d(
                 in_channels,
                 out_channels,
                 kernel_size=kernel_size,
@@ -466,7 +494,7 @@ class SparseBasicBlock(SparseModule):
                 bias=bias,
             )
         self.norm1 = create_norm(norm, out_channels, **norm_kwargs) or nn.Identity()
-        self.conv2 = spconv.SubMConv3d(
+        self.conv2 = SubMConv3d(
             out_channels,
             out_channels,
             kernel_size=kernel_size,
@@ -563,7 +591,7 @@ class SubMConv3dResidualBlock(SparseModule):
         norm_kwargs: Optional[Dict[str, Any]] = None,
     ) -> None:
         super().__init__()
-        self.conv1 = spconv.SubMConv3d(channels, channels, 3, padding=1, bias=True, indice_key=indice_key)
+        self.conv1 = SubMConv3d(channels, channels, 3, padding=1, bias=True, indice_key=indice_key)
         self.norm1 = create_norm(norm, channels, dim=1, **(norm_kwargs or {}))
         self.act = create_act(act, **(act_kwargs or {}))
 

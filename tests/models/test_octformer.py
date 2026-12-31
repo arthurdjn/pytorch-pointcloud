@@ -1,3 +1,4 @@
+import os
 from typing import Any, Dict, Optional
 from unittest.mock import patch
 
@@ -214,6 +215,15 @@ def test_cpe_depthwise_conv_keeps_the_checkpoint_keys(bias: bool) -> None:
     expected = {"conv.weights", "conv.bias"} if bias else {"conv.weights"}
     assert {key for key in cpe.state_dict() if key.startswith("conv.")} == expected
     assert cpe.conv.weights.shape == (27, 1, 8)
+
+
+def test_octformer_keeps_the_kernel_switch_of_ocnn(
+    model_clf: OctFormerClassification, model_seg: OctFormerSegmentation
+) -> None:
+    """The switch turns the `triton` kernel off for every `ocnn` convolution of the process"""
+    import ocnn
+
+    assert ocnn.nn.octree_conv.DISABLE_TRITON == (os.getenv("OCNN_DISABLE_TRITON") == "1")
 
 
 @pytest.mark.skipif(not _CUDA_AVAILABLE, reason="the accelerated depthwise kernel requires CUDA")

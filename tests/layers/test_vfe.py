@@ -143,3 +143,22 @@ def test_dynamic_max_vfe_rejects_a_grid_that_is_not_3d(
 ) -> None:
     with pytest.raises(ValueError, match=match):
         DynamicMaxVFE(1, (8,), 4, voxel_size=voxel_size, point_cloud_range=point_cloud_range, grid_size=grid_size)
+
+
+def test_dynamic_mean_vfe_large_grid_and_batch() -> None:
+    """The batch holds more than $2^{31}$ voxels."""
+    vfe = DynamicMeanVFE(
+        in_channels=3,
+        num_filters=[4],
+        voxel_size=[1.0, 1.0, 1.0],
+        point_cloud_range=[0.0, 0.0, 0.0, 1500.0, 1500.0, 40.0],
+        grid_size=[1500, 1500, 40],
+    ).eval()
+    torch.manual_seed(0)
+    pos_grid = torch.stack([torch.randint(0, size, (320,)) for size in (1500, 1500, 40)], dim=1)
+    batch = torch.arange(32).repeat_interleave(10)
+    _, voxel_indices = vfe(None, pos_grid + 0.5, batch)
+
+    rows = torch.unique(torch.cat([batch.view(-1, 1), pos_grid], dim=1), dim=0)
+    assert voxel_indices.dtype == torch.int32
+    assert torch.equal(voxel_indices.long(), rows[:, [0, 3, 2, 1]])
