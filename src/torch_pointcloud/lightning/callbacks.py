@@ -1,7 +1,7 @@
 """Lightning callbacks for batch norm momentum scheduling and metric logging."""
 
 import inspect
-from typing import TYPE_CHECKING, Any, Dict, Optional, Sequence
+from typing import TYPE_CHECKING, Any, Dict, Optional, Sequence, Set
 
 from torch import nn
 
@@ -83,7 +83,8 @@ class MetricCallback(Callback):
     are forwarded as keyword arguments and the rest are ignored, so each metric declares the inputs it consumes.
 
     A metric whose `compute` returns a dict (e.g. `BoxMeanAveragePrecision` returning `mAP@0.25` / `mAP@0.5`)
-    is logged one entry per key as `{stage}/{key}`; a scalar metric is logged as `{stage}/{name}`.
+    is logged one entry per key as `{stage}/{key}`; a scalar metric is logged as `{stage}/{name}`. Two callbacks that
+    log the same entry raise, since Lightning would average their values: give one a `prefix`.
 
     Args:
         metric: A torchmetrics `Metric`, e.g. `JaccardIndex(task="multiclass", num_classes=..., ignore_index=...)`.
@@ -95,6 +96,7 @@ class MetricCallback(Callback):
             positional argument to `metric.update` (packed multi-shape metrics like `InstancePartMeanIntersectionOverUnion`
             need it). Leave `None` for two-argument metrics.
         prog_bar: Whether to show the metric on the progress bar.
+        prefix: Prefix of the logged names after the stage, e.g. `"strict_"` for `val/strict_mAP@0.5`.
     """
 
     def __init__(
@@ -107,6 +109,7 @@ class MetricCallback(Callback):
         target_key: str = "target",
         batch_key: Optional[str] = None,
         prog_bar: bool = True,
+        prefix: str = "",
     ) -> None:
         super().__init__()
         self.name = name
@@ -115,6 +118,8 @@ class MetricCallback(Callback):
         self.target_key = target_key
         self.batch_key = batch_key
         self.prog_bar = prog_bar
+        self.prefix = prefix
+        self._logged: Set[str] = set()
         self.metric = metric
         self._update_keys = frozenset(
             param.name
@@ -144,13 +149,22 @@ class MetricCallback(Callback):
         else:
             self.metric.update(outputs[self.preds_key], outputs[self.target_key], **extras)
 
-    def _compute(self, pl_module: "L.LightningModule", stage: str) -> None:
+    def _compute(self, trainer: "L.Trainer", pl_module: "L.LightningModule", stage: str) -> None:
         value = self.metric.compute()
-        if isinstance(value, dict):
-            for i, (key, sub) in enumerate(value.items()):
-                pl_module.log(f"{stage}/{key}", sub, prog_bar=self.prog_bar and i == 0)
-        else:
-            pl_module.log(f"{stage}/{self.name}", value, prog_bar=self.prog_bar)
+        values = value if isinstance(value, dict) else {self.name: value}
+        entries = {f"{stage}/{self.prefix}{key}": sub for key, sub in values.items()}
+        for callback in trainer.callbacks:  # type: ignore[attr-defined]
+            if isinstance(callback, MetricCallback) and callback is not self:
+                shared = sorted(callback._logged.intersection(entries))
+                if shared:
+                    raise ValueError(
+                        f"The `MetricCallback`s {callback.name!r} and {self.name!r} both log {shared}, which Lightning "
+                        "would average into one value. Give one of them a `prefix`."
+                    )
+
+        self._logged.update(entries)
+        for i, (key, sub) in enumerate(entries.items()):
+            pl_module.log(key, sub, prog_bar=self.prog_bar and i == 0)
 
     def on_validation_epoch_start(self, trainer: "L.Trainer", pl_module: "L.LightningModule") -> None:
         """Reset the metric when `val` is scored."""
@@ -173,7 +187,7 @@ class MetricCallback(Callback):
     def on_validation_epoch_end(self, trainer: "L.Trainer", pl_module: "L.LightningModule") -> None:
         """Compute and log the metric when `val` is scored."""
         if "val" in self.stages:
-            self._compute(pl_module, "val")
+            self._compute(trainer, pl_module, "val")
 
     def on_test_epoch_start(self, trainer: "L.Trainer", pl_module: "L.LightningModule") -> None:
         """Reset the metric when `test` is scored."""
@@ -196,4 +210,4 @@ class MetricCallback(Callback):
     def on_test_epoch_end(self, trainer: "L.Trainer", pl_module: "L.LightningModule") -> None:
         """Compute and log the metric when `test` is scored."""
         if "test" in self.stages:
-            self._compute(pl_module, "test")
+            self._compute(trainer, pl_module, "test")

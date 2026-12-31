@@ -502,10 +502,18 @@ class LitDetectionModel(LitModel):
             }
 
         if DataKeys.CALIB in batch and DataKeys.IMAGE_SHAPE in batch:
+            calib, image_shape = batch[DataKeys.CALIB], batch[DataKeys.IMAGE_SHAPE]
+            if calib.dim() != 3 or image_shape.dim() != 2:
+                raise ValueError(
+                    "`calib` and `image_shape` need one entry per scene, (B, 3, 4) and (B, 2), got "
+                    f"{tuple(calib.shape)} and {tuple(image_shape.shape)}: add both keys to the `stack_keys` of the "
+                    "data loader."
+                )
+
             preds["ignore_mask"] = projected_ignore_mask(
                 preds["boxes"],
-                batch[DataKeys.CALIB][preds["batch"]],
-                batch[DataKeys.IMAGE_SHAPE][preds["batch"]],
+                calib[preds["batch"]],
+                image_shape[preds["batch"]],
             )
 
         target: Boxes3D = {

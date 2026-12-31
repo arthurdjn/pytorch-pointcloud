@@ -1,5 +1,5 @@
 from functools import partial
-from typing import Any, Dict, Iterator, Tuple
+from typing import Any, Dict, Iterator, Optional, Tuple
 from unittest.mock import Mock, create_autospec
 
 import pytest
@@ -437,3 +437,36 @@ def test_bn_momentum_scheduler_decays_sync_and_lazy_batchnorm_momentum() -> None
 
     assert model[1].momentum == pytest.approx(0.25)
     assert model[2].momentum == pytest.approx(0.25)
+
+
+@pytest.mark.parametrize(
+    "prefix, expected",
+    [
+        pytest.param("", None, id="clash"),
+        pytest.param("loose_", {"val/mAP@0.5": 0.0, "val/loose_mAP@0.5": 1.0}, id="prefix"),
+    ],
+)
+def test_metric_callbacks_do_not_share_a_logged_entry(
+    prefix: str, expected: Optional[Dict[str, float]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Lightning averages two values logged under one name, so the second callback raises unless it has a prefix."""
+    module = _det_module()
+    log = Mock()
+    monkeypatch.setattr(module, "log", log)
+    first = MetricCallback(BoxMeanAveragePrecision(iou_thresholds=(0.5,)), name="strict")
+    second = MetricCallback(BoxMeanAveragePrecision(iou_thresholds=(0.5,)), name="loose", prefix=prefix)
+    trainer = L.Trainer(logger=False, enable_checkpointing=False, accelerator="cpu", callbacks=[first, second])
+    box = torch.tensor([[0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0]])
+    index = torch.tensor([0])
+    preds: Detection3D = {"boxes": box, "scores": torch.tensor([0.9]), "labels": index, "batch": index}
+    first.metric.update({**preds, "boxes": box + 10.0}, {"boxes": box, "labels": index, "batch": index})
+    second.metric.update(preds, {"boxes": box, "labels": index, "batch": index})
+
+    first.on_validation_epoch_end(trainer, module)
+    if expected is None:
+        with pytest.raises(ValueError, match="'strict' and 'loose' both log \\['val/mAP@0.5'\\]"):
+            second.on_validation_epoch_end(trainer, module)
+        return
+
+    second.on_validation_epoch_end(trainer, module)
+    assert {call.args[0]: call.args[1] for call in log.call_args_list} == expected
