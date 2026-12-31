@@ -119,7 +119,7 @@ def test_lion_block_shifts_every_second_layer() -> None:
 
 @pytest.mark.skipif(not _SPCONV_AVAILABLE, reason="spconv is not installed")
 def test_lion_decodes_any_number_of_classes() -> None:
-    model = create_model("lion-mamba.nuscenes.zhe-liu", task="detection", num_classes=5, local_max_classes=())
+    model = create_model("lion-mamba.nuscenes.zhe-liu", task="detection", num_classes=5)
     assert isinstance(model, LIONDetection)
     num_proposals = model.head.num_proposals
     assert model.decode(_make_head_output(5, num_proposals))["scores"].shape == (num_proposals,)

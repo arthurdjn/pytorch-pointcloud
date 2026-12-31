@@ -270,7 +270,8 @@ class CenterHead(nn.Module):
         """
         if isinstance(iou_rectifier, Sequence) and len(iou_rectifier) != self.num_classes:
             raise ValueError(
-                f"`iou_rectifier` must have one entry per class ({self.num_classes}), got {len(iou_rectifier)}."
+                f"`iou_rectifier` has {len(iou_rectifier)} exponents for {self.num_classes} classes: "
+                "pass one exponent or one per class."
             )
         if iou_rectifier is not None and "iou" not in out:
             raise ValueError("`iou_rectifier` needs the `iou` maps of a head built with `use_iou`.")

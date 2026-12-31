@@ -251,7 +251,7 @@ class TransFusionHead(nn.Module):
         num_heatmap_layers: Layers in the heatmap branch of the prediction head.
         nms_kernel_size: Odd kernel of the heatmap local-max suppression.
         local_max_classes: Class indices whose heatmap peaks skip the local-max suppression (crowded small objects
-            whose centers fall in neighboring cells).
+            whose centers fall in neighboring cells). Indices from `num_classes` on are ignored.
         query_radius: Half-width, in cells, of the local cross-attention window around each query, which then skips
             the attention between queries; `None` attends to the whole BEV map.
         use_iou: Add the IoU-rectification branch to the prediction head.
@@ -306,10 +306,8 @@ class TransFusionHead(nn.Module):
     ) -> None:
         if nms_kernel_size % 2 == 0:
             raise ValueError(f"`nms_kernel_size` must be odd, got {nms_kernel_size}.")
-        if any(not 0 <= c < num_classes for c in local_max_classes):
-            raise ValueError(
-                f"`local_max_classes` must be class indices in [0, {num_classes}), got {tuple(local_max_classes)}."
-            )
+        if any(c < 0 for c in local_max_classes):
+            raise ValueError(f"`local_max_classes` must be class indices from 0, got {tuple(local_max_classes)}.")
         if height_code not in ("center", "top"):
             raise ValueError(f"`height_code` must be 'center' or 'top', got {height_code!r}.")
 
@@ -321,7 +319,7 @@ class TransFusionHead(nn.Module):
         self.height_code = height_code
         self.num_proposals = num_proposals
         self.nms_kernel_size = nms_kernel_size
-        self.local_max_classes = tuple(int(c) for c in local_max_classes)
+        self.local_max_classes = tuple(int(c) for c in local_max_classes if c < num_classes)
         self.query_radius = query_radius
         self.use_iou = use_iou
 
@@ -508,7 +506,8 @@ class TransFusionHead(nn.Module):
         """
         if isinstance(iou_rectifier, Sequence) and len(iou_rectifier) != self.num_classes:
             raise ValueError(
-                f"`iou_rectifier` must have one entry per class ({self.num_classes}), got {len(iou_rectifier)}."
+                f"`iou_rectifier` has {len(iou_rectifier)} exponents for {self.num_classes} classes: "
+                "pass one exponent or one per class."
             )
         if iou_rectifier is not None and "iou" not in out:
             raise ValueError("`iou_rectifier` needs the `iou` branch of a head built with `use_iou`.")

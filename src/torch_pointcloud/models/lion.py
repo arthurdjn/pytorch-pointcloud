@@ -763,12 +763,6 @@ class LIONDetection(DetectionModel):
         d_conv: int = 4,
         expand: int = 2,
     ) -> None:
-        if isinstance(iou_rectifier, Sequence) and len(iou_rectifier) != num_classes:
-            raise ValueError(
-                f"`iou_rectifier` must be one exponent or one per class ({num_classes}), got {len(iou_rectifier)}: "
-                "pass the `iou_rectifier` of these classes."
-            )
-
         super().__init__(in_channels=in_channels, num_classes=num_classes)
         self.voxel_size = tuple(voxel_size)
         self.point_cloud_range = tuple(point_cloud_range)
