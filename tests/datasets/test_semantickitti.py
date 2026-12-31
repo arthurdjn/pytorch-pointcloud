@@ -62,7 +62,7 @@ def test_load_semantickitti_labels_gives_one_instance_id_per_object(tmp_path: Pa
     assert instance[0] == -1 and (instance[1:] > 0).all()
     assert instance[1] == instance[3]
     assert instance.unique().numel() == 4
-    assert (instance[1:] >> 16).tolist() == [1, 1, 1, 2]
+    assert (instance >> 16).clamp(min=0).tolist() == [0, 1, 1, 1, 2]
 
 
 @pytest.mark.parametrize("split", ALL_SPLITS)

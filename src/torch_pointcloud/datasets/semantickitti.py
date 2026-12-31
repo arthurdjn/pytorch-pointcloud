@@ -210,7 +210,8 @@ def load_semantickitti_labels(file_path: PathLike) -> tuple[Tensor, Tensor]:
         `segment` contains the raw semantic label ids (see
         `SEMANTIC_KITTI_LABEL_NAMES`) and `instance` one id per object, or $-1$
         for the points without an object. The upper 16 bits repeat across classes,
-        so the id is the whole 32-bit value; `instance >> 16` gives them back.
+        so the id is the whole 32-bit value; `(instance >> 16).clamp(min=0)` gives
+        them back.
 
     Example:
         ```python
