@@ -35,16 +35,15 @@ All notable changes to this project are documented in this file. The format is b
 - Added SGIFormer (`SGIFormerInstanceSegmentation`) with the authors' ScanNet and ScanNet200 checkpoints `sgiformer-small.scannet.lei-yao`, `sgiformer-large.scannet.lei-yao` and `sgiformer-small.scannet200.lei-yao`, loaded from their Hugging Face repository, and its ScanNet / ScanNet200 benchmark script.
 - Added SoftGroup (`SoftGroupInstanceSegmentation`) with the authors' ScanNet checkpoint `softgroup.scannet.thang-vu` and its ScanNet benchmark script.
 - Added `ops.mask.matrix_nms` and the `Rotate` transform, and a stemless `SPFormerUNetEncoder(stem_kernel_size=None)`.
-- Fixed the training settings of PointNeXt and RandLA-Net: a head dropout of 0.5 in the PointNeXt S3DIS and ShapeNetPart entries, one dropout after the last hidden layer in `RandLANetSegmentation`, and a random rotation in the S3DIS script for PointNeXt B, L and XL.
-- Fixed `PointTransformerV2Segmentation` failing on decoder depths that differ between stages, such as `(2, 1, 1, 1)`.
-- Fixed the registered transforms of the PCT, CurveNet and DGCNN ModelNet40 checkpoints to the protocol of their scores: the first 1024 points (2048 for `dgcnn.modelnet40-2048.an-tao`) instead of farthest point sampling. Shuffle a cloud stored in scan order first.
-- Fixed `add_self_loops=True` linking sampled centers to unrelated points: the convolutions add self-loops only when the source and target points are the same tensor. The argument is deprecated in `PointNeXtSetAbstraction`, where it has no effect, and will be removed in a future release.
+- Fixed the training settings of PointNeXt and RandLA-Net: a head dropout of 0.5 in every PointNeXt entry, one dropout after the last hidden layer in `RandLANetSegmentation`, and a random rotation in the S3DIS script for PointNeXt B, L and XL.
+- Fixed `PointTransformerV2Segmentation` failing on decoder depths that differ between stages, such as `(2, 1, 1, 1)`, and the order of its drop path rates inside a decoder stage.
+- Fixed `add_self_loops=True` linking sampled centers to unrelated points: the convolutions add self-loops only when the source and target points are the same tensor. The argument is deprecated in `PointNeXtSetAbstraction` and PointMLP, where it has no effect, and will be removed in a future release.
 - Moved `PositionEmbeddingFourier` from `models.threedetr` to `layers`; the former class still works with a `FutureWarning` and will be removed in a future release.
 - Fixed the registered Point Transformer V3, Sonata, Concerto, Utonia and LitePT models failing without `ocnn` installed.
 - Fixed `pointmlp-base.modelnet40.xu-ma` and `pointmlp-elite.modelnet40.xu-ma` running the per-sample standard deviation: they use one over the whole batch, as trained (OA 93.88 to 94.17 and 92.79 to 93.31). The PointMLP ModelNet40 training script keeps the per-sample one.
 - Fixed the PointMLP ScanObjectNN training script using one standard deviation over the whole batch: it uses one per shape, as the authors' later code does.
 - Fixed the PointNet++ ModelNet40 benchmark scoring `pointnet2.modelnet40.openpoints` on the resampled shapes instead of the HDF5 ones it was trained on (OA 91.90 to 92.87).
-- Fixed the registered transforms of the PointMLP ModelNet40 checkpoints, `pointnext-sm-c64.modelnet40.openpoints` and `pointnet2.modelnet40.openpoints` to the protocol of their scores: the first 1024 points, not rescaled. Shuffle a cloud stored in scan order first.
+- Fixed the registered transforms of the PointMLP, PCT and CurveNet ModelNet40 checkpoints, `dgcnn.modelnet40-1024.an-tao`, `pointnext-sm-c64.modelnet40.openpoints` and `pointnet2.modelnet40.openpoints` to the protocol of their scores: the first 1024 points, not rescaled. Shuffle a cloud stored in scan order first. A smaller cloud is no longer repeated up to that size.
 - Changed the z-order curves of `ops.serialization` to accept a depth up to 21, as the Hilbert curves do.
 - Added the PTv3 PPT and LabelMaker checkpoints for ScanNet, ScanNet200 and S3DIS.
 - Added `--simple`, a single-pass mode, to the PTv3 ScanNet, ScanNet200 and S3DIS benchmarks.
