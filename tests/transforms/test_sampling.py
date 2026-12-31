@@ -1,4 +1,4 @@
-from typing import Any, Callable, Dict, Tuple
+from typing import Callable, Tuple
 from unittest.mock import Mock, patch, sentinel
 
 import pytest
@@ -180,17 +180,6 @@ def test_slice_step() -> None:
     data = {"x": torch.arange(10)}
     out = T.Slice(keys="x", step=2)(data)
     assert out["x"].tolist() == [0, 2, 4, 6, 8]
-
-
-def mesh_scene(index: int) -> Dict[str, Any]:
-    g = torch.Generator().manual_seed(index)
-    return {
-        "pos": torch.randn(16, 3, generator=g),
-        "normal": torch.randn(16, 3, generator=g),
-        "face": torch.tensor([[0, 1, 2], [2, 3, 4]]),
-        "label": torch.tensor(index, dtype=torch.long),
-        "name": f"mesh_{index:04d}",
-    }
 
 
 SELECTION_POS = torch.arange(10, dtype=torch.float32)[:, None].repeat(1, 3) * 0.3
