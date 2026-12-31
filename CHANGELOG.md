@@ -24,8 +24,8 @@ All notable changes to this project are documented in this file. The format is b
 - Added the `instance-segmentation` task with SPFormer (`spformer.scannet.jiahao-sun`), its loss and its ScanNet benchmark and train scripts.
 - Added `ops.superpoint`, the dice and mask score losses, `mask_matching_cost`, the `MaskedQueryDecoderLayer` layer and the `RandomLinearJitter` transform.
 - Added `ops.math.stable_scatter`, a `scatter` that reduces half-precision values in float32; the pooling and voxelization of large groups use it and are no longer wrong under autocast.
-- Fixed `KNNWindowSegmentationInferer` never finishing or missing the nearest points at large coordinates, and `gaussian_kernel_density` far from the origin; the RandLA-Net scores are measured again.
-- Fixed SpUNet, SphereFormer, OpenScene, Part-A2, FCAF3D, TR3D, LION, Voxel Mamba, `PointRCNNLoss` and `VoxelNeXtHeadLoss` failing under autocast, and `TransFusionHead`, `TTASegmentationInferer` and `PotentialSphereSegmentationInferer` rounding in half precision.
+- Fixed `KNNWindowSegmentationInferer` never finishing or missing the nearest points at large coordinates and failing on float64 positions, and `gaussian_kernel_density` far from the origin or under autocast; the RandLA-Net scores are measured again.
+- Fixed SpUNet, SphereFormer, OpenScene, Part-A2, FCAF3D, TR3D, LION, Voxel Mamba, DGCNN, `PointRCNNLoss` and `VoxelNeXtHeadLoss` failing under autocast, and `TransFusionHead`, `TTASegmentationInferer` and `PotentialSphereSegmentationInferer` rounding in half precision.
 - Fixed the gradients of `safe_divide` at a zero denominator, `sigmoid_focal_loss` at a zero logit and `TR3DDetection` in half precision, the voxel key overflow of `DynamicMeanVFE`, and `build_octree` on a CUDA input.
 - Changed `instance_matches` to take a model's `decode` output (sparse masks, optional `ignore_mask`) and a `batch` to score a packed batch, and to count the points without an instance as void; the dense-mask call, by position, is deprecated and will be removed in a future release.
 - Added a `sigma` option to `RandomColorShift` for normal per-channel offsets.

@@ -51,9 +51,12 @@ def stable_scatter(
 ) -> Tensor:
     r"""`torch_geometric.utils.scatter`, with the same arguments, that reduces half-precision values in float32.
 
-    A scatter adds the values of a group one by one in their own dtype. In half precision the running sum and the count
-    of a mean stop growing, after $256$ ones in `bfloat16` and $2048$ in `float16`, so use this function for a `"sum"`
-    or a `"mean"` over large groups, such as whole clouds, in code that can run under autocast.
+    A scatter adds the values of a group in their own dtype. In half precision a sum can leave the range of `float16`,
+    and on CUDA, which adds the values one by one, the running sum and the count of a mean stop growing, at $256$ ones
+    in `bfloat16` and $2048$ in `float16`. Use this function for a `"sum"` or a `"mean"` over large groups, such as
+    whole clouds, in code that can run under autocast.
+
+    The result is cast back to the dtype of `src`: a `float16` sum above $65504$ is still infinite.
 
     Args:
         src: Values to reduce.
@@ -72,9 +75,15 @@ def stable_scatter(
 
     Example:
         ```pycon
-        >>> src = torch.ones(1000, 2, dtype=torch.bfloat16)
-        >>> stable_scatter(src, torch.zeros(1000, dtype=torch.long), reduce="mean")
-        tensor([[1., 1.]], dtype=torch.bfloat16)
+        >>> import torch
+        >>> from torch_geometric.utils import scatter
+        >>> from torch_pointcloud.ops.math import stable_scatter
+        >>> src = torch.full((1000, 1), 100.0, dtype=torch.float16)
+        >>> index = torch.zeros(1000, dtype=torch.long)
+        >>> scatter(src, index, reduce="mean")
+        tensor([[inf]], dtype=torch.float16)
+        >>> stable_scatter(src, index, reduce="mean")
+        tensor([[100.]], dtype=torch.float16)
 
         ```
     """
