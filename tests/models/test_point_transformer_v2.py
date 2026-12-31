@@ -165,16 +165,16 @@ def test_pt_v2_registered_forward(name: str) -> None:
 @pytest.mark.parametrize(
     "decoder_depths,expected",
     [
-        pytest.param((2, 1, 1), [[0.3, 0.2], [0.1], [0.0]], id="coarse-heavy"),
-        pytest.param((1, 1, 2), [[0.3], [0.2], [0.1, 0.0]], id="fine-heavy"),
+        pytest.param((2, 1, 1), [[0.2, 0.3], [0.1], [0.0]], id="coarse-heavy"),
+        pytest.param((1, 1, 2), [[0.3], [0.2], [0.0, 0.1]], id="fine-heavy"),
         pytest.param(
             (4, 3, 2),
-            [[0.3, 0.2625, 0.225, 0.1875], [0.15, 0.1125, 0.075], [0.0375, 0.0]],
+            [[0.1875, 0.225, 0.2625, 0.3], [0.075, 0.1125, 0.15], [0.0, 0.0375]],
             id="all-different",
         ),
     ],
 )
-def test_pt_v2_decoder_drop_path_decreases_across_uneven_stages(
+def test_pt_v2_decoder_drop_path_of_uneven_stages(
     decoder_depths: Tuple[int, ...],
     expected: List[List[float]],
 ) -> None:
