@@ -15,7 +15,7 @@ else:
     LightningDataModule, _ = optional_import("lightning.pytorch", "LightningDataModule", url=_LIGHTNING_GITHUB_URL)
 
 
-def _set_dataset_transform(dataset: Dataset, transform: Callable[..., Any]) -> None:
+def _set_dataset_transform(dataset: Dataset, transform: Optional[Callable[..., Any]]) -> None:
     children = getattr(dataset, "datasets", None)
     if children is not None:
         for child in children:
@@ -26,7 +26,8 @@ def _set_dataset_transform(dataset: Dataset, transform: Callable[..., Any]) -> N
         if wrapped is not None:
             _set_dataset_transform(wrapped, transform)
         return
-    if getattr(dataset, "transform", None) is not None:
+    # The transform of an earlier model is replaced, one set by the user is kept.
+    if dataset.transform is not None and dataset.transform is not getattr(dataset, "_model_transform", None):
         return
 
     wrapped = getattr(dataset, "dataset", None)
@@ -34,6 +35,7 @@ def _set_dataset_transform(dataset: Dataset, transform: Callable[..., Any]) -> N
         return
 
     dataset.transform = transform
+    setattr(dataset, "_model_transform", transform)
 
 
 class PointCloudDataModule(LightningDataModule):
@@ -119,7 +121,8 @@ class PointCloudDataModule(LightningDataModule):
         unaffected.
 
         The LightningModule (built from the registry) carries its `transform`; an experiment leaves
-        a dataset's `transform` as `None` to use it, or sets one explicitly for custom augmentation. A
+        a dataset's `transform` as `None` to use it, or sets one explicitly for custom augmentation. The
+        transform of an earlier model is replaced, so the same datasets can evaluate several models. A
         wrapper dataset (e.g. `MixDataset`) whose wrapped `dataset` already carries a transform is left
         alone: the recipe lives on the wrapped dataset and must not be applied a second time on its output.
         Wrappers that apply no transform of their own (`RepeatDataset`, `ConcatDataset`) are traversed so
@@ -131,10 +134,10 @@ class PointCloudDataModule(LightningDataModule):
         cat_keys = ensure_tuple(self.cat_keys, none_as_empty=True)
         if isinstance(inverse_key, str) and inverse_key not in cat_keys:
             self.cat_keys = (*cat_keys, inverse_key)
-        transform = getattr(lit_model, "transform", None)
-        if transform is None:
+        if lit_model is None:
             return
 
+        transform = getattr(lit_model, "transform", None)
         for dataset in (self.train_dataset, self.val_dataset, self.test_dataset):
             if dataset is not None:
                 _set_dataset_transform(dataset, transform)
