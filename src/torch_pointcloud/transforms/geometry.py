@@ -707,7 +707,7 @@ class Translate(DictTransform):
         data = dict(data)
         for key, dst_key in self.iter_keys(data, self.dst_keys):
             x = data[key]
-            # Read in the dtype of `x`: the default float32 rounds a geographic offset by up to half a meter.
+            # Read in the dtype of `x`: the default float32 rounds a geographic offset by up to 25 cm.
             dtype = x.dtype if x.is_floating_point() else None
             data[dst_key] = x + _cast_like(torch.as_tensor(self.offset, dtype=dtype), x)
         return data
