@@ -98,6 +98,17 @@ $RUN examples/pvcnn/part_segmentation_shapenetpart_benchmark.py --root "$ROOT" -
 $RUN examples/pointnet2/part_segmentation_shapenetpart_benchmark.py --root "$ROOT" --model pointnet2-ssg.shapenetpart.mit-han-lab
 $RUN examples/pointnet2/part_segmentation_shapenetpart_benchmark.py --root "$ROOT" --model pointnet2-msg.shapenetpart.mit-han-lab
 
+# Indoor instance segmentation (ScanNet, ScanNet200)
+$RUN examples/spformer/instance_segmentation_scannet_benchmark.py --root "$ROOT" --model spformer.scannet.jiahao-sun
+$RUN examples/sgiformer/instance_segmentation_scannet_benchmark.py --root "$ROOT" --model sgiformer-small.scannet.lei-yao
+$RUN examples/sgiformer/instance_segmentation_scannet_benchmark.py --root "$ROOT" --model sgiformer-large.scannet.lei-yao
+$RUN examples/sgiformer/instance_segmentation_scannet_benchmark.py --root "$ROOT" --dataset scannet200 --model sgiformer-small.scannet200.lei-yao
+$RUN examples/softgroup/instance_segmentation_scannet_benchmark.py --root "$ROOT" --model softgroup.scannet.thang-vu
+
+# Forest instance segmentation (FOR-instance)
+$RUN examples/forainet/instance_segmentation_forinstance_benchmark.py --root "$ROOT" --model segment-any-tree.for-instance.nibio
+$RUN examples/forainet/instance_segmentation_forinstance_benchmark.py --root "$ROOT" --model forainet.for-instance.prs-eth
+
 # Indoor detection (SUN RGB-D, ScanNet, S3DIS)
 $RUN examples/votenet/detection_sunrgbd_benchmark.py --root "$ROOT" --model votenet.sunrgbd.fair
 $RUN examples/votenet/detection_scannet_benchmark.py --root "$ROOT" --model votenet.scannet.fair
@@ -236,8 +247,12 @@ $RUN examples/volt/segmentation_semantickitti_benchmark.py --root "$ROOT" --mode
 # Segmentation with TTA (ScanNet, S3DIS)
 $RUN examples/spunet/segmentation_scannet_benchmark.py --root "$ROOT" --model spunet-v1m1.scannet20.pointcept --sw-batch-size 8
 $RUN examples/point_transformer_v3/segmentation_scannet_benchmark.py --root "$ROOT" --model ptv3-base.scannet20.pointcept --sw-batch-size 8
+$RUN examples/point_transformer_v3/segmentation_scannet_benchmark.py --root "$ROOT" --model ptv3-ppt.scannet20.pointcept --sw-batch-size 4
+$RUN examples/point_transformer_v3/segmentation_scannet_benchmark.py --root "$ROOT" --model ptv3-ppt.scannet20.labelmaker --sw-batch-size 4
 $RUN examples/point_transformer_v3/segmentation_scannet200_benchmark.py --root "$ROOT" --model ptv3-base.scannet200.pointcept --sw-batch-size 8
+$RUN examples/point_transformer_v3/segmentation_scannet200_benchmark.py --root "$ROOT" --model ptv3-ppt.scannet200.labelmaker --sw-batch-size 4
 $RUN examples/point_transformer_v3/segmentation_s3dis_benchmark.py --root "$ROOT" --model ptv3-base.s3dis-area5.pointcept --sw-batch-size 1
+$RUN examples/point_transformer_v3/segmentation_s3dis_benchmark.py --root "$ROOT" --model ptv3-ppt.s3dis-area5.pointcept --sw-batch-size 1
 $RUN examples/point_transformer_v3/segmentation_nuscenes_benchmark.py --root "$ROOT" --model ptv3-base.nuscenes.pointcept --sw-batch-size 8
 $RUN examples/cylinder3d/segmentation_nuscenes_benchmark.py --root "$ROOT" --model cylinder3d-0p5x.nuscenes.yuenan-hou
 $RUN examples/litept/segmentation_scannet_benchmark.py --root "$ROOT" --model litept-small.scannet20.prs-eth --sw-batch-size 8
@@ -254,3 +269,33 @@ $RUN examples/volt/segmentation_scannet_benchmark.py --root "$ROOT" --model volt
 $RUN examples/volt/segmentation_scannet_benchmark.py --root "$ROOT" --model volt-s-joint.scannet200.kadir-yilmaz --sw-batch-size 4
 $RUN examples/volt/segmentation_scannet_benchmark.py --root "$ROOT" --model volt-b-joint.scannet20.kadir-yilmaz --sw-batch-size 2
 $RUN examples/volt/segmentation_scannet_benchmark.py --root "$ROOT" --model volt-b-joint.scannet200.kadir-yilmaz --sw-batch-size 2
+
+# Open-vocabulary segmentation (ScanNet, nuScenes, zero-shot)
+$RUN examples/openscene/open_vocabulary_segmentation_scannet_benchmark.py --root "$ROOT" --model openscene-openseg.scannet20.songyou-peng
+$RUN examples/openscene/open_vocabulary_segmentation_scannet_benchmark.py --root "$ROOT" --model openscene-lseg.scannet20.songyou-peng
+$RUN examples/openscene/open_vocabulary_segmentation_nuscenes_benchmark.py --root "$ROOT" --model openscene-openseg.nuscenes.songyou-peng
+$RUN examples/regionplc/open_vocabulary_segmentation_scannet_benchmark.py --root "$ROOT" --model regionplc-sparseunet16.scannet20.cvmi-lab
+$RUN examples/regionplc/open_vocabulary_segmentation_scannet_benchmark.py --root "$ROOT" --model regionplc-sparseunet32.scannet20.cvmi-lab
+$RUN examples/regionplc/open_vocabulary_segmentation_scannet_benchmark.py --root "$ROOT" --model regionplc-sparseunet16-openscene.scannet20.cvmi-lab
+$RUN examples/regionplc/open_vocabulary_segmentation_scannet_benchmark.py --root "$ROOT" --model regionplc-sparseunet32-openscene.scannet20.cvmi-lab
+$RUN examples/find3d/open_vocabulary_segmentation_objaverse_benchmark.py --root "$ROOT" --model find3d.objaverse.ziqi-ma
+$RUN examples/find3d/open_vocabulary_segmentation_objaverse_benchmark.py --root "$ROOT" --model find3d.objaverse.ziqi-ma --subset shapenetpart
+
+# Registration (3DMatch, 3DLoMatch)
+$RUN examples/geotransformer/registration_3dmatch_benchmark.py --root "$ROOT" --model geotransformer.3dmatch.zheng-qin --benchmark 3DMatch
+$RUN examples/geotransformer/registration_3dmatch_benchmark.py --root "$ROOT" --model geotransformer.3dmatch.zheng-qin --benchmark 3DLoMatch
+$RUN examples/predator/registration_3dmatch_benchmark.py --root "$ROOT" --model predator.3dmatch.prs-eth --benchmark 3DMatch
+$RUN examples/predator/registration_3dmatch_benchmark.py --root "$ROOT" --model predator.3dmatch.prs-eth --benchmark 3DLoMatch
+$RUN examples/regtr/registration_3dmatch_benchmark.py --root "$ROOT" --model regtr.3dmatch.zi-jian-yew --benchmark 3DMatch
+$RUN examples/regtr/registration_3dmatch_benchmark.py --root "$ROOT" --model regtr.3dmatch.zi-jian-yew --benchmark 3DLoMatch
+
+# Registration (KITTI odometry)
+$RUN examples/geotransformer/registration_kitti_benchmark.py --root "$ROOT" --model geotransformer.kitti.zheng-qin
+$RUN examples/predator/registration_kitti_benchmark.py --root "$ROOT" --model predator.kitti.prs-eth
+
+# Registration (ModelNet40 pairs)
+$RUN examples/geotransformer/registration_modelnet40_benchmark.py --root "$ROOT" --model geotransformer.modelnet40.zheng-qin
+$RUN examples/predator/registration_modelnet40_benchmark.py --root "$ROOT" --model predator.modelnet40.prs-eth --benchmark ModelNet
+$RUN examples/predator/registration_modelnet40_benchmark.py --root "$ROOT" --model predator.modelnet40.prs-eth --benchmark ModelLoNet
+$RUN examples/regtr/registration_modelnet40_benchmark.py --root "$ROOT" --model regtr.modelnet40.zi-jian-yew --benchmark ModelNet
+$RUN examples/regtr/registration_modelnet40_benchmark.py --root "$ROOT" --model regtr.modelnet40.zi-jian-yew --benchmark ModelLoNet

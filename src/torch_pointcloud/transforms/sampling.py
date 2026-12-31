@@ -3,6 +3,7 @@
 from typing import Any, Dict, Literal, Optional, Sequence, Tuple, Union, overload
 
 import torch
+import torch.nn.functional as F
 from torch import Tensor
 
 from torch_pointcloud.ops.cluster import fps
@@ -21,6 +22,7 @@ __all__ = [
     "ShufflePoint",
     "Slice",
     "RandomBlockCrop",
+    "RandomPlaneCrop",
     "SphereCrop",
 ]
 
@@ -655,6 +657,86 @@ class SphereCrop(DictTransform, Randomizable):
             data[key] = data[key][mask]
         if self.dst_index_key is not None:
             index = torch.where(mask)[0]
+            prior = data.get(self.dst_index_key)
+            data[self.dst_index_key] = index if prior is None else prior[index]
+        return data
+
+
+class RandomPlaneCrop(DictTransform, Randomizable):
+    r"""Cut a cloud by a randomly oriented plane and keep the points on one side: a partial view.
+
+    The plane normal is uniform on the sphere, and the `ratio` of the points furthest along it are kept, in their
+    order.
+
+    Args:
+        pos_key: Key holding the positions, $(N, D)$.
+        ratio: Fraction of the points kept, in $(0, 1]$, rounded to the nearest count and at least one point.
+        keys: Extra per-point keys to crop with the same indices.
+        p: Probability of applying the transform.
+        seed: Seed of the transform's own random stream; `None` draws from the global generator (see `Randomizable`).
+        dst_index_key: Key for the output-to-input row map (see the module docs on sampling keys); `None` (the
+            default) disables it.
+        allow_missing_keys: If `True`, silently skip absent keys.
+
+    Example:
+        ```pycon
+        >>> import torch
+        >>> import torch_pointcloud.transforms as T
+        >>> crop = T.RandomPlaneCrop(pos_key="pos", ratio=0.5, keys="normal")
+        >>> crop({"pos": torch.rand(10, 3), "normal": torch.rand(10, 3)})["normal"].shape
+        torch.Size([5, 3])
+
+        ```
+    """
+
+    def __init__(
+        self,
+        pos_key: str,
+        ratio: float,
+        keys: Optional[KeyCollection] = None,
+        p: float = 1.0,
+        seed: Optional[int] = None,
+        dst_index_key: Optional[str] = None,
+        allow_missing_keys: bool = False,
+    ) -> None:
+        if not 0.0 < ratio <= 1.0:
+            raise ValueError(f"ratio must be in (0, 1]; got {ratio}.")
+        if not 0.0 <= p <= 1.0:
+            raise ValueError(f"p must be in [0, 1]; got {p}.")
+
+        all_keys = ensure_tuple(keys, none_as_empty=True)
+        if pos_key not in all_keys:
+            all_keys = (pos_key,) + all_keys
+        super().__init__(all_keys, allow_missing_keys)
+        self.pos_key = pos_key
+        self.ratio = ratio
+        self.p = p
+        self.dst_index_key = dst_index_key
+        self.set_random_state(seed)
+
+    def transform(self, data: Dict[str, Any]) -> Dict[str, Any]:
+        data = dict(data)
+        if self.pos_key not in data:
+            if self.allow_missing_keys:
+                return data
+
+            raise KeyError(f"`RandomPlaneCrop` requires {self.pos_key!r} in data.")
+
+        pos = data[self.pos_key]
+        num_nodes = pos.shape[0]
+        if torch.rand(1, generator=self.R).item() >= self.p:
+            if self.dst_index_key is not None and self.dst_index_key not in data:
+                data[self.dst_index_key] = torch.arange(num_nodes, device=pos.device)
+            return data
+
+        # pos may be integer grid coords (post-Voxelize); the projection needs float.
+        pos = pos if pos.is_floating_point() else pos.float()
+        normal = F.normalize(torch.randn(pos.shape[-1], generator=self.R), dim=0).to(pos)
+        num_kept = min(num_nodes, max(1, round(self.ratio * num_nodes)))
+        index = torch.topk(pos @ normal, num_kept).indices.sort().values
+        for key in self.iter_keys(data):
+            data[key] = data[key][index]
+        if self.dst_index_key is not None:
             prior = data.get(self.dst_index_key)
             data[self.dst_index_key] = index if prior is None else prior[index]
         return data

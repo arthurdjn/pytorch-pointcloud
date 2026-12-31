@@ -4,6 +4,11 @@
     "date": "June 2014",
     "title": "3D ShapeNets: A Deep Representation for Volumetric Shapes"
   },
+  "1603.08182": {
+    "crop": 0.47,
+    "date": "March 2016",
+    "title": "3DMatch: Learning Local Geometric Descriptors from RGB-D Reconstructions"
+  },
   "1612.00593": {
     "crop": 0.47,
     "date": "December 2016",
@@ -129,6 +134,11 @@
     "date": "November 2020",
     "title": "Cylindrical and Asymmetrical 3D Convolution Networks for LiDAR Segmentation"
   },
+  "2011.13005": {
+    "crop": 0.47,
+    "date": "November 2020",
+    "title": "PREDATOR: Registration of 3D Point Clouds with Low Overlap"
+  },
   "2012.09164": {
     "crop": 0.47,
     "date": "December 2020",
@@ -169,10 +179,20 @@
     "date": "December 2021",
     "title": "FCAF3D: Fully Convolutional Anchor-Free 3D Object Detection"
   },
+  "2202.06688": {
+    "crop": 0.47,
+    "date": "February 2022",
+    "title": "Geometric Transformer for Fast and Robust Point Cloud Registration"
+  },
   "2202.07123": {
     "crop": 0.47,
     "date": "February 2022",
     "title": "Rethinking Network Design and Local Geometry in Point Cloud: A Simple Residual MLP Framework"
+  },
+  "2203.01509": {
+    "crop": 0.47,
+    "date": "March 2022",
+    "title": "SoftGroup for 3D Instance Segmentation on Point Clouds"
   },
   "2203.06604": {
     "crop": 0.47,
@@ -183,6 +203,11 @@
     "crop": 0.47,
     "date": "March 2022",
     "title": "TransFusion: Robust LiDAR-Camera Fusion for 3D Object Detection with Transformers"
+  },
+  "2203.14517": {
+    "crop": 0.47,
+    "date": "March 2022",
+    "title": "REGTR: End-to-end Point Cloud Correspondences with Transformers"
   },
   "2205.14401": {
     "crop": 0.47,
@@ -198,6 +223,11 @@
     "crop": 0.47,
     "date": "October 2022",
     "title": "Point Transformer V2: Grouped Vector Attention and Partition-based Pooling"
+  },
+  "2211.15654": {
+    "crop": 0.47,
+    "date": "November 2022",
+    "title": "OpenScene: 3D Scene Understanding with Open Vocabularies"
   },
   "2211.15766": {
     "crop": 0.47,
@@ -234,6 +264,11 @@
     "date": "March 2023",
     "title": "Point2Vec for Self-Supervised Representation Learning on Point Clouds"
   },
+  "2304.00962": {
+    "crop": 0.47,
+    "date": "April 2023",
+    "title": "RegionPLC: Regional Point-Language Contrastive Learning for Open-World 3D Scene Understanding"
+  },
   "2305.03045": {
     "crop": 0.47,
     "date": "May 2023",
@@ -244,10 +279,25 @@
     "date": "May 2023",
     "title": "PointGPT: Auto-regressively Generative Pre-training from Point Clouds"
   },
+  "2309.01279": {
+    "crop": 0.47,
+    "date": "September 2023",
+    "title": "FOR-instance: a UAV laser scanning benchmark dataset for semantic and instance segmentation of individual trees"
+  },
   "2312.10035": {
     "crop": 0.47,
     "date": "December 2023",
     "title": "Point Transformer V3: Simpler, Faster, Stronger"
+  },
+  "2312.15084": {
+    "crop": 0.47,
+    "date": "December 2023",
+    "title": "Automated forest inventory: analysis of high-density airborne LiDAR point clouds with 3D deep learning"
+  },
+  "2401.15739": {
+    "crop": 0.47,
+    "date": "January 2024",
+    "title": "SegmentAnyTree: A sensor and platform agnostic deep learning model for tree segmentation using laser scanning data"
   },
   "2402.10739": {
     "crop": 0.47,
@@ -264,6 +314,11 @@
     "date": "June 2024",
     "title": "Voxel Mamba: Group-Free State Space Models for Point Cloud based 3D Object Detection"
   },
+  "2407.11564": {
+    "crop": 0.47,
+    "date": "July 2024",
+    "title": "SGIFormer: Semantic-guided and Geometric-enhanced Interleaving Transformer for 3D Instance Segmentation"
+  },
   "2407.18232": {
     "crop": 0.47,
     "date": "July 2024",
@@ -273,6 +328,11 @@
     "crop": 0.47,
     "date": "August 2024",
     "title": "PCP-MAE: Learning to Predict Centers for Point Masked Autoencoders"
+  },
+  "2411.13550": {
+    "crop": 0.47,
+    "date": "November 2024",
+    "title": "Find Any Part in 3D"
   },
   "2503.16429": {
     "crop": 0.47,

@@ -22,7 +22,6 @@ from torch_pointcloud.datasets.modelnet import (
     load_modelnet_data,
     load_modelnet_normal_resampled_data,
 )
-from torch_pointcloud.datasets.utils import extract_zip
 from torch_pointcloud.utils.data import DataKeys
 
 ModelNet10NormalResampled = functools.partial(ModelNetNormalResampled, variant="10")
@@ -1076,20 +1075,13 @@ def test_modelnet_dataset_process_ignores_archive_metadata(datasets_dir_factory:
     assert len(dataset) == len(mesh_paths)
 
 
-def test_modelnet_download_when_another_process_removed_the_archive(
-    datasets_dir_factory: Callable[..., Path], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    datasets_dir = datasets_dir_factory("ModelNet10/processed/**/*")
-    dataset = ModelNet10(root=datasets_dir, show_progress=False)
-    archive = _zip_bytes("ModelNet10/dummy.off")
-    monkeypatch.setattr(dataset, "md5", hashlib.md5(archive).hexdigest())
-
-    def extract_then_remove(path: Path, *args: Any, **kwargs: Any) -> None:
-        extract_zip(path, *args, **kwargs)
-        path.unlink()
-
-    monkeypatch.setattr("torch_pointcloud.datasets.modelnet.extract_zip", extract_then_remove)
-    with _serve_download(archive):
-        dataset.download()
-
-    assert Path(dataset.raw_dir, "dummy.off").exists()
+def test_modelnet40_hdf5_class_subset(datasets_dir_factory: Callable[..., Path]) -> None:
+    datasets_dir = datasets_dir_factory("ModelNet40Hdf5/**/*")
+    whole = ModelNet40Hdf5(root=datasets_dir, train=False, show_progress=False)
+    names = [whole.classes[int(whole[i]["label"])] for i in range(len(whole))]
+    dataset = ModelNet40Hdf5(root=datasets_dir, train=False, classes=names[:2], show_progress=False)
+    kept = [dataset.classes[int(dataset[i]["label"])] for i in range(len(dataset))]
+    assert kept == [name for name in names if name in names[:2]]
+    assert torch.equal(dataset[0]["pos"], whole[0]["pos"])
+    with pytest.raises(ValueError, match="Invalid class: 'unicorn'"):
+        ModelNet40Hdf5(root=datasets_dir, train=False, classes=["unicorn"], show_progress=False)

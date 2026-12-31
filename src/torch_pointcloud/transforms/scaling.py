@@ -5,6 +5,7 @@ from typing import Any, Dict, List, Literal, Optional, Sequence, Tuple, Union, g
 import torch
 from torch import Tensor
 
+from torch_pointcloud.utils.misc import _renamed_argument
 from torch_pointcloud.utils.types import KeyCollection
 
 from .base import DictTransform
@@ -48,7 +49,8 @@ def _welzl(points: List[Tensor], support: List[Tensor], dim: int) -> Tuple[Tenso
     return center, radius
 
 
-def minimal_enclosing_ball(points: Tensor) -> Tuple[Tensor, Tensor]:
+@_renamed_argument("points", "pos")
+def minimal_enclosing_ball(pos: Tensor) -> Tuple[Tensor, Tensor]:
     r"""Compute the smallest ball enclosing a point set (Welzl's move-to-front algorithm).
 
     The recursion only descends on the support set (at most $C + 1$ points), so the depth is bounded by the
@@ -56,10 +58,10 @@ def minimal_enclosing_ball(points: Tensor) -> Tuple[Tensor, Tensor]:
     that later checks succeed early.
 
     Args:
-        points: Tensor of shape $(N, C)$ with $N \geq 1$.
+        pos: Tensor of shape $(N, C)$ with $N \geq 1$.
 
     Returns:
-        The ball center $(C,)$ and its radius (a scalar), in the dtype and on the device of `points`.
+        The ball center $(C,)$ and its radius (a scalar), in the dtype and on the device of `pos`.
 
     Shape:
         - Input: $(N, C)$
@@ -70,22 +72,23 @@ def minimal_enclosing_ball(points: Tensor) -> Tuple[Tensor, Tensor]:
         import torch
         from torch_pointcloud.transforms import functional as F
 
-        points = torch.tensor([[1.0, 0.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 0.5, 0.0]])
-        center, radius = F.minimal_enclosing_ball(points)  # tensor([0., 0., 0.]), tensor(1.)
+        pos = torch.tensor([[1.0, 0.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 0.5, 0.0]])
+        center, radius = F.minimal_enclosing_ball(pos)  # tensor([0., 0., 0.]), tensor(1.)
         ```
     """
-    if points.dim() != 2 or points.shape[0] == 0:
-        raise ValueError(f"Expected a non-empty (N, C) tensor, got shape {tuple(points.shape)}.")
+    if pos.dim() != 2 or pos.shape[0] == 0:
+        raise ValueError(f"Expected a non-empty (N, C) tensor, got shape {tuple(pos.shape)}.")
 
-    rows = points.detach().to("cpu", torch.float64)
+    rows = pos.detach().to("cpu", torch.float64)
     # Welzl's expected linear time holds for a random order: sorted points make it quadratic or worse.
     order = torch.randperm(rows.shape[0], generator=torch.Generator().manual_seed(0))
-    center, radius = _welzl(list(rows[order]), [], points.shape[1])
-    return center.to(points.device, points.dtype), radius.to(points.device, points.dtype)
+    center, radius = _welzl(list(rows[order]), [], pos.shape[1])
+    return center.to(pos.device, pos.dtype), radius.to(pos.device, pos.dtype)
 
 
+@_renamed_argument("points", "pos")
 def rescale(
-    points: Tensor,
+    pos: Tensor,
     eps: float = 1e-6,
     method: RescaleMethod = "centroid",
 ) -> Tensor:
@@ -98,7 +101,7 @@ def rescale(
     concatenated clouds.
 
     Args:
-        points: Tensor of shape $(N, C)$ with $C \geq 1$; min/max and means are over $N$.
+        pos: Tensor of shape $(\ldots, N, C)$ with $C \geq 1$; min/max and means are over $N$.
         eps: Small constant added to the scale denominator for numerical stability.
         method:
 
@@ -131,35 +134,35 @@ def rescale(
               its radius plus $\epsilon$ (see `minimal_enclosing_ball`; the OctFormer ModelNet40 normalization).
 
     Returns:
-        Normalized tensor, same shape as `points`.
+        Normalized tensor, same shape as `pos`.
 
     Raises:
         ValueError: If `method` is not `"centroid"`, `"bbox"`, `"centroid_extent"`, or `"min_sphere"`.
     """
     if method not in get_args(RescaleMethod):
         raise ValueError(f"Invalid method: {method!r}. Expected one of {get_args(RescaleMethod)}.")
-    if points.shape[-2] == 0:
-        return points
+    if pos.shape[-2] == 0:
+        return pos
     if method == "bbox":
-        bbmin = points.min(dim=-2).values
-        bbmax = points.max(dim=-2).values
+        bbmin = pos.min(dim=-2, keepdim=True).values
+        bbmax = pos.max(dim=-2, keepdim=True).values
         center = (bbmin + bbmax) / 2
         radius = (bbmax - bbmin).max() / 2
-        return (points - center) / (radius + eps)
+        return (pos - center) / (radius + eps)
     if method == "centroid_extent":
-        bbmin = points.min(dim=-2).values
-        bbmax = points.max(dim=-2).values
+        bbmin = pos.min(dim=-2).values
+        bbmax = pos.max(dim=-2).values
         scale = (bbmax - bbmin).max()
-        centroid = points.mean(dim=-2, keepdim=True)
-        return (points - centroid) / (scale + eps)
+        centroid = pos.mean(dim=-2, keepdim=True)
+        return (pos - centroid) / (scale + eps)
     if method == "min_sphere":
-        center, radius = minimal_enclosing_ball(points.reshape(-1, points.shape[-1]))
-        return (points - center) / (radius + eps)
+        center, radius = minimal_enclosing_ball(pos.reshape(-1, pos.shape[-1]))
+        return (pos - center) / (radius + eps)
 
-    centroid = points.mean(dim=-2, keepdim=True)
-    points = points - centroid
-    scale = torch.norm(points, dim=-1, keepdim=True).max()
-    return points / (scale + eps)
+    centroid = pos.mean(dim=-2, keepdim=True)
+    pos = pos - centroid
+    scale = torch.norm(pos, dim=-1, keepdim=True).max()
+    return pos / (scale + eps)
 
 
 class Rescale(DictTransform):

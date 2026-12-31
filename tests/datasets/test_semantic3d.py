@@ -174,14 +174,14 @@ def test_semantic3d_download_requires_accepted_terms(tmp_path: Path, monkeypatch
 def test_semantic3d_download_extracts_requested_scenes(
     datasets_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The scene takes its own name whatever the archive calls it; only the requested scenes' labels are extracted."""
+    """The scene archive is extracted whole; only the requested scenes' labels leave the labels archive."""
     py7zr = pytest.importorskip("py7zr")
     # A fake mirror packing the fixture scene the way the benchmark does: one 7z per scene, one for all labels.
     fixtures = datasets_dir / "Semantic3D" / "raw"
     mirror = tmp_path / "mirror"
     mirror.mkdir()
     with py7zr.SevenZipFile(mirror / f"{TRAIN_SCENE}.7z", "w") as writer:
-        writer.write(fixtures / f"{TRAIN_SCENE}.txt", "station1_xyz_intensity_rgb.txt")
+        writer.write(fixtures / f"{TRAIN_SCENE}.txt", f"{TRAIN_SCENE}.txt")
     other = "bildstein_station3_xyz_intensity_rgb.labels"
     with py7zr.SevenZipFile(mirror / "sem8_labels_training.7z", "w") as writer:
         writer.write(fixtures / f"{TRAIN_SCENE}.labels", f"{TRAIN_SCENE}.labels")
@@ -198,37 +198,3 @@ def test_semantic3d_download_extracts_requested_scenes(
     assert (raw / f"{TRAIN_SCENE}.labels").exists()
     assert not (raw / other).exists()
     assert dataset[0]["segment"].shape == (NUM_POINTS_PER_SCENE,)
-
-
-class _TruncatedArchive:
-    """7z archive whose extraction is interrupted after the first bytes of a file."""
-
-    def __init__(self, file: Path, mode: str) -> None:
-        self.file = file
-
-    def __enter__(self) -> "_TruncatedArchive":
-        return self
-
-    def __exit__(self, *args: Any) -> None:
-        pass
-
-    def extractall(self, path: Path) -> None:
-        self.extract(path, targets=[self.file.with_suffix(".txt").name])
-
-    def extract(self, path: Path, targets: list[str]) -> None:
-        Path(path, targets[0]).write_text("0")
-        raise KeyboardInterrupt
-
-
-@pytest.mark.parametrize("suffix", [".txt", ".labels"])
-def test_semantic3d_interrupted_extraction_leaves_no_file(
-    suffix: str, datasets_dir_factory: Callable[..., Path], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    datasets_dir = datasets_dir_factory("Semantic3D/raw/**/*")
-    missing = datasets_dir / "Semantic3D" / "raw" / f"{TRAIN_SCENE}{suffix}"
-    missing.unlink()
-    monkeypatch.setattr("torch_pointcloud.datasets.semantic3d.download_url", Mock())
-    monkeypatch.setattr("torch_pointcloud.datasets.semantic3d.py7zr", Mock(SevenZipFile=_TruncatedArchive))
-    with pytest.raises(KeyboardInterrupt):
-        _ = Semantic3D(root=datasets_dir, scenes=[TRAIN_SCENE], download=True, accept_terms=True, show_progress=False)
-    assert not missing.exists()

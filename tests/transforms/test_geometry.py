@@ -331,6 +331,31 @@ def test_rotation_matrix_invalid_axis_raises() -> None:
         F.rotation_matrix(0.0, axis=-1)
 
 
+def test_rotate_turns_counterclockwise_about_the_axis() -> None:
+    data = {"pos": torch.tensor([[1.0, 0.0, 2.0]]), "normal": torch.tensor([[0.0, 1.0, 0.0]])}
+
+    out = T.Rotate(keys=["pos", "normal"], angle=90.0)(data)
+
+    torch.testing.assert_close(out["pos"], torch.tensor([[0.0, 1.0, 2.0]]))
+    torch.testing.assert_close(out["normal"], torch.tensor([[-1.0, 0.0, 0.0]]))
+    assert "angle=90.0" in repr(T.Rotate(keys="pos", angle=90.0))
+
+
+def test_rotate_equals_a_random_rotation_of_one_angle() -> None:
+    pos = torch.randn(20, 3)
+
+    out = T.Rotate(keys="pos", angle=63.0, axis=1, dst_keys="rotated")({"pos": pos})
+
+    expected = T.RandomRotate(keys="pos", angle_range=(63.0, 63.0), axis=1)({"pos": pos})["pos"]
+    torch.testing.assert_close(out["rotated"], expected)
+    assert torch.equal(out["pos"], pos)
+
+
+def test_rotate_rejects_an_unknown_axis() -> None:
+    with pytest.raises(ValueError, match="axis"):
+        T.Rotate(keys="pos", angle=10.0, axis=3)
+
+
 def test_translate_adds_a_constant_offset() -> None:
     data = {"pos": torch.zeros(4, 3), "color": torch.ones(4, 3)}
     out = T.Translate(keys="pos", offset=(-0.75, -0.75, 0.0), dst_keys="moved")(data)

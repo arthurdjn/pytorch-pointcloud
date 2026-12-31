@@ -612,6 +612,73 @@ def test_random_sample_face_vertices_draws_on_the_generator_device() -> None:
     assert points.device == vertices.device
 
 
+@pytest.mark.parametrize(
+    "ratio, num_kept",
+    [
+        pytest.param(0.7, 70, id="70%"),
+        pytest.param(0.5, 50, id="half"),
+        pytest.param(1.0, 100, id="whole"),
+    ],
+)
+def test_random_plane_crop_keeps_one_side_of_a_plane(ratio: float, num_kept: int) -> None:
+    torch.manual_seed(0)
+    pos = torch.rand(100, 3)
+    data = {"pos": pos, "segment": torch.arange(100), "scalar": torch.tensor(1.0)}
+    out = T.RandomPlaneCrop("pos", ratio, keys="segment", dst_index_key="index", seed=0)(data)
+    assert out["pos"].shape == (num_kept, 3)
+    assert torch.equal(out["segment"], out["index"]) and torch.equal(pos[out["index"]], out["pos"])
+    assert torch.equal(out["scalar"], data["scalar"])  # only the point keys are cropped
+    # a plane separates the kept points from the others: no dropped point lies further along the drawn normal
+    generator = torch.Generator().manual_seed(0)
+    torch.rand(1, generator=generator)  # the draw of `p`
+    distances = pos @ torch.randn(3, generator=generator)
+    dropped = torch.ones(100, dtype=torch.bool).index_fill_(0, out["index"], False)
+    assert not dropped.any() or distances[out["index"]].min() >= distances[dropped].max()
+
+
+def test_random_plane_crop_normals_are_uniform_on_the_sphere() -> None:
+    """The kept half of a symmetric ball points along the normal: each axis has mean 0 and mean square 1 / 3."""
+    torch.manual_seed(0)
+    half = torch.nn.functional.normalize(torch.randn(500, 3), dim=1)
+    pos = torch.cat([half, -half])
+    crop = T.RandomPlaneCrop("pos", ratio=0.5, seed=0)
+    normals = torch.stack([crop({"pos": pos})["pos"].mean(dim=0) for _ in range(2000)])
+    normals = torch.nn.functional.normalize(normals, dim=1)
+    assert normals.mean(dim=0).abs().max() < 0.06
+    assert torch.allclose(normals.square().mean(dim=0), torch.full((3,), 1 / 3), atol=0.04)
+
+
+def test_random_plane_crop_p_zero_is_noop() -> None:
+    pos = torch.rand(10, 3)
+    out = T.RandomPlaneCrop("pos", ratio=0.5, p=0.0, dst_index_key="index")({"pos": pos})
+    assert torch.equal(out["pos"], pos) and torch.equal(out["index"], torch.arange(10))
+
+
+def test_random_plane_crop_accepts_integer_and_empty_positions() -> None:
+    crop = T.RandomPlaneCrop("pos", ratio=0.5)
+    out = crop({"pos": torch.arange(30).reshape(10, 3)})
+    assert out["pos"].shape == (5, 3) and out["pos"].dtype == torch.long
+    assert crop({"pos": torch.empty(0, 3)})["pos"].shape == (0, 3)
+
+
+@pytest.mark.parametrize("num_nodes", [pytest.param(1, id="one-point"), pytest.param(3, id="three-points")])
+def test_random_plane_crop_keeps_at_least_one_point(num_nodes: int) -> None:
+    out = T.RandomPlaneCrop("pos", ratio=0.1)({"pos": torch.rand(num_nodes, 3)})
+    assert out["pos"].shape == (1, 3)
+
+
+def test_random_plane_crop_missing_keys() -> None:
+    with pytest.raises(KeyError, match="pos"):
+        T.RandomPlaneCrop("pos", ratio=0.5)({"x": torch.rand(5, 3)})
+    assert set(T.RandomPlaneCrop("pos", ratio=0.5, allow_missing_keys=True)({"x": torch.rand(5, 3)})) == {"x"}
+
+
+@pytest.mark.parametrize("ratio", [pytest.param(0.0, id="zero"), pytest.param(1.5, id="above-one")])
+def test_random_plane_crop_rejects_invalid_ratios(ratio: float) -> None:
+    with pytest.raises(ValueError, match="ratio"):
+        T.RandomPlaneCrop("pos", ratio=ratio)
+
+
 def test_sphere_crop_stores_its_center_when_skipped() -> None:
     pos = torch.tensor([[0, 0, 0], [2, 4, 6]])
     out = T.SphereCrop(pos_key="pos", radius=1.0, p=0.0, dst_center_key="center")({"pos": pos})

@@ -13,6 +13,7 @@ from torch_pointcloud.models.point_transformer_v3 import (
     PointTransformerV3Encoder,
     PointTransformerV3Segmentation,
     encoder_checkpoint_filter_fn,
+    joint_checkpoint_filter_fn,
     segmentation_checkpoint_filter_fn,
     serialize,
 )
@@ -422,6 +423,46 @@ def test_segmentation_checkpoint_filter_fn_wraps_the_norms_of_a_batch_norm_train
     assert all(key in model_seg.state_dict() for key in filtered)
 
 
+def test_joint_checkpoint_filter_fn_keeps_the_norms_and_the_linear_head_of_one_dataset(
+    model_seg: PointTransformerV3Segmentation,
+) -> None:
+    state_dict = {
+        "encoder.stem.stem.weight": torch.zeros(1),
+        "encoder.stem.norm.norm.0.module.weight": torch.zeros(1),
+        "encoder.stem.norm.norm.1.module.weight": torch.ones(1),
+        "decoder.blocks.0.blocks.0.norm1.norm.0.bias": torch.zeros(1),
+        "decoder.blocks.0.blocks.0.norm1.norm.1.bias": torch.ones(1),
+        "head.layers.0.weight": torch.zeros(1),
+        "head.layers.1.weight": torch.ones(1),
+    }
+    filtered = joint_checkpoint_filter_fn(state_dict, model_seg, dataset_index=1)
+    assert filtered == {
+        "encoder.stem.stem.weight": torch.zeros(1),
+        "encoder.stem.norm.module.weight": torch.ones(1),
+        "decoder.blocks.0.blocks.0.norm1.bias": torch.ones(1),
+        "head.weight": torch.ones(1),
+    }
+    assert all(key in model_seg.state_dict() for key in filtered)
+
+
+def test_joint_checkpoint_filter_fn_head_predicts_the_classes_of_the_cosine_similarity(
+    model_seg: PointTransformerV3Segmentation,
+) -> None:
+    generator = torch.Generator().manual_seed(0)
+    weight = torch.randn(32, model_seg.num_features, generator=generator)
+    bias = torch.randn(32, generator=generator)
+    class_embedding = nn.functional.normalize(torch.randn(4 + model_seg.num_classes, 32, generator=generator), dim=1)
+    state_dict = {"head.proj.weight": weight, "head.proj.bias": bias, "head.class_embedding": class_embedding}
+    head = joint_checkpoint_filter_fn(state_dict, model_seg, dataset_index=1, class_offset=4)
+    assert sorted(head) == ["head.bias", "head.weight"]
+
+    x = torch.randn(1000, model_seg.num_features, generator=generator)
+    projection = nn.functional.normalize(nn.functional.linear(x, weight, bias), dim=1)
+    expected = (projection @ class_embedding[4:].T).argmax(dim=1)
+    logits = nn.functional.linear(x, head["head.weight"], head["head.bias"])
+    assert torch.equal(logits.argmax(dim=1), expected)
+
+
 @pytest.mark.parametrize(
     "name",
     [
@@ -431,6 +472,10 @@ def test_segmentation_checkpoint_filter_fn_wraps_the_norms_of_a_batch_norm_train
         pytest.param("ptv3-base.scannet200.pointcept", id="scannet200"),
         pytest.param("ptv3.dales.jayakumar-pujar", id="dales"),
         pytest.param("ptv3.gridnet-hd.heig-vd-geo", id="gridnet-hd"),
+        pytest.param("ptv3-ppt.scannet20.pointcept", id="ppt-scannet20"),
+        pytest.param("ptv3-ppt.s3dis-area5.pointcept", id="ppt-s3dis-area5"),
+        pytest.param("ptv3-ppt.scannet20.labelmaker", id="labelmaker-scannet20"),
+        pytest.param("ptv3-ppt.scannet200.labelmaker", id="labelmaker-scannet200"),
     ],
 )
 def test_segmentation_registered_transform_runs_without_labels(name: str) -> None:
