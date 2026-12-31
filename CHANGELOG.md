@@ -42,6 +42,10 @@ All notable changes to this project are documented in this file. The format is b
 - Fixed the PointNet++ ModelNet40 benchmark scoring `pointnet2.modelnet40.openpoints` on the resampled shapes instead of the HDF5 ones it was trained on (OA 91.90 to 92.87).
 - Fixed the registered transforms of the PointMLP ModelNet40 checkpoints, `pointnext-sm-c64.modelnet40.openpoints` and `pointnet2.modelnet40.openpoints` to the protocol of their scores: the first 1024 points, not rescaled. Shuffle a cloud stored in scan order first.
 - Changed the z-order curves of `ops.serialization` to accept a depth up to 21, as the Hilbert curves do.
+- Changed the processed caches: one without a stamp counts as format version 1, so ScanNet and nuScenes refuse it, and the ModelNet and nuScenes ones hold every class, so a `classes` subset needs no rebuild (a cache built for a subset does, with `force_process=True`).
+- Changed `instance` of `SemanticKITTI` and `load_semantickitti_labels` to -1 for points without an object and one id per object across classes, without a deprecation period; `instance >> 16` gives the former ids.
+- Deprecated the `trainval` split of `Toronto3D`, which holds the test file: it will be removed in a future release.
+- Fixed S3DIS tiling dropping rooms narrower than a block, interrupted or renamed Semantic3D downloads, corrupt SunRGBD archives never downloaded again, the ScanNet200 class name `object`, and `load_off` on polygons, face colors and header variants.
 - Added the PTv3 PPT and LabelMaker checkpoints for ScanNet, ScanNet200 and S3DIS.
 - Added `--simple`, a single-pass mode, to the PTv3 ScanNet, ScanNet200 and S3DIS benchmarks.
 - Changed the install commands of the docs to take `pyg-lib` from the PyG index only (`--no-index`).

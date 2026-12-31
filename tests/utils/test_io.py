@@ -2,7 +2,7 @@ import io
 import os
 import pickle
 from pathlib import Path
-from typing import Any, Callable, Tuple
+from typing import Any, Callable, List, Tuple
 
 import numpy as np
 import pytest
@@ -55,6 +55,26 @@ def test_load_off_single_line_header(tmp_path: Path) -> None:
     nodes, faces = load_off(file_path)
     assert nodes.shape == (4, 3)
     assert faces.shape == (3, 3)
+
+
+@pytest.mark.parametrize(
+    "header, faces, expected",
+    [
+        pytest.param("OFF", ["5 0 1 2 3 4"], [[0, 1, 2], [0, 2, 3], [0, 3, 4]], id="pentagon"),
+        pytest.param("OFF", ["3 0 1 2 255 0 0"], [[0, 1, 2]], id="integer-color"),
+        pytest.param("OFF", ["3 0 1 2 0.5 0.0 0.0"], [[0, 1, 2]], id="float-color"),
+        pytest.param("OFF", [], [], id="no-face"),
+        pytest.param("OFF ", ["3 0 1 2"], [[0, 1, 2]], id="space-after-header"),
+        pytest.param("# a comment\nOFF", ["3 0 1 2"], [[0, 1, 2]], id="comment-before-header"),
+    ],
+)
+def test_load_off_faces(tmp_path: Path, header: str, faces: List[str], expected: List[List[int]]) -> None:
+    vertices = ["0 0 0", "1 0 0", "2 1 0", "1 2 0", "0 1 0"]
+    file_path = tmp_path / "mesh.off"
+    file_path.write_text("\n".join([header, f"5 {len(faces)} 0", *vertices, *faces]))
+    nodes, triangles = load_off(file_path)
+    assert nodes.shape == (5, 3)
+    assert triangles.shape == (len(expected), 3) and triangles.tolist() == expected
 
 
 def test_load_off_empty_file_raises(tmp_path: Path) -> None:

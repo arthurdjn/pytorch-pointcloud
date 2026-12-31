@@ -96,7 +96,7 @@ def load_pickle(file_path: PathLike) -> Any:
 
 
 def load_off(file_path: PathLike) -> Tuple[np.ndarray, np.ndarray]:
-    r"""Read an OFF mesh, triangulating its quadrilateral faces.
+    r"""Read an OFF mesh, splitting its polygons into triangles.
 
     Args:
         file_path: Path to the OFF file.
@@ -109,7 +109,7 @@ def load_off(file_path: PathLike) -> Tuple[np.ndarray, np.ndarray]:
 
     file_content = re.sub(r"#.*", "", file_content)  # Remove everything after '#'
     file_content = re.sub(r"\s*\n\s*\n+", "\n", file_content)  # Remove extra newlines
-    lines = file_content.splitlines()
+    lines = file_content.strip().splitlines()
 
     # OFF header file can be in two formats:
     #
@@ -122,7 +122,7 @@ def load_off(file_path: PathLike) -> Tuple[np.ndarray, np.ndarray]:
     # OFF8 6 12     <- Same as above but in one line
     # ...
 
-    if len(lines) > 0 and lines[0] == "OFF":
+    if len(lines) > 0 and lines[0].strip() == "OFF":
         lines = lines[1:]
     elif len(lines) > 0 and lines[0].startswith("OFF") and len(lines[0]) > 3:
         lines[0] = lines[0][3:]
@@ -136,17 +136,11 @@ def load_off(file_path: PathLike) -> Tuple[np.ndarray, np.ndarray]:
 
     faces = []
     for line in lines[1 + num_nodes : 1 + num_nodes + num_faces]:
-        face_data = list(map(int, line.split()))
-        face_type = face_data[0]
-        face_vertices = face_data[1:]
+        num_corners, *values = line.split()
+        corners = list(map(int, values[: int(num_corners)]))  # the values after the corners are a color
+        faces.extend([corners[0], corners[i], corners[i + 1]] for i in range(1, len(corners) - 1))
 
-        if face_type == 3:
-            faces.append(face_vertices)
-        elif face_type == 4:
-            faces.append([face_vertices[0], face_vertices[1], face_vertices[2]])
-            faces.append([face_vertices[0], face_vertices[2], face_vertices[3]])
-
-    return nodes, np.stack(faces)
+    return nodes, np.array(faces, dtype=np.int64).reshape(-1, 3)
 
 
 _PLY_DTYPES = {
