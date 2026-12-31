@@ -58,8 +58,10 @@ and a few are restricted to non-commercial use: see
 
 ## Scores
 
-Every pretrained checkpoint is evaluated with the protocol of its reference implementation. The plot compares the
-measured score with the published one, and each task page lists the numbers.
+The plot compares the measured score of each pretrained checkpoint with the published one, and each task page lists the
+numbers. Checkpoints are evaluated with the protocol of their reference implementation; a note under the row says what we
+ran when the protocol differs or the two scores are more than one point apart. A dash is a score that was not measured or
+not published.
 
 {{ parity_plot() }}
 

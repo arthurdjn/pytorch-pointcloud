@@ -2,8 +2,8 @@
 
 The registry says which checkpoints exist, whether they ship weights, their dataset, license and measured metrics,
 and those columns are refreshed on every run. The measured columns (`reference`, what the reference implementation
-publishes, and `score`, what this package measures with the reference protocol) live in the CSV and are
-preserved per checkpoint. `params` (millions of parameters) is computed once per new checkpoint by
+publishes, `score`, what this package measures, and `note`, what was run when the two do not compare) live in the CSV
+and are preserved per checkpoint. `params` (millions of parameters) is computed once per new checkpoint by
 instantiating the architecture and then kept, so a run without new checkpoints is fast.
 
 The CSV backs the model catalog in the docs and the tables of the paper.
@@ -34,8 +34,9 @@ COLUMNS = [
     "reference",
     "score",
     "metrics",
+    "note",
 ]
-KEPT_COLUMNS = ["params", "reference", "score"]
+KEPT_COLUMNS = ["params", "reference", "score", "note"]
 TASK_ORDER: Dict[Task, int] = {
     "classification": 0,
     "semantic-segmentation": 1,
@@ -114,6 +115,7 @@ def registry_rows(kept: Dict[Tuple[str, str], Dict[str, str]]) -> List[Dict[str,
                     "reference": previous.get("reference", ""),
                     "score": previous.get("score", ""),
                     "metrics": " · ".join(f"{k} {v:.2f}" for k, v in ((weights or {}).get("metrics") or {}).items()),
+                    "note": previous.get("note", ""),
                 }
             )
     return rows
