@@ -5,7 +5,6 @@ from argparse import ArgumentParser, Namespace
 from typing import Any
 
 import torch
-import torchsparse
 from torch.utils.data import DataLoader, Dataset, Subset
 from tqdm import tqdm
 
@@ -24,14 +23,6 @@ DEVICE = "cuda" if CUDA_AVAILABLE else "cpu"
 NUM_WORKERS = CPU_COUNT // 2 if CPU_COUNT is not None else 0
 SEED = 42
 IGNORE_INDEX = 255
-
-# torchsparse's default conv mode / kernel-map mode do not run this network; see
-# https://github.com/mit-han-lab/torchsparse/issues/347#issuecomment-2920272471
-torchsparse.nn.functional.set_conv_mode(2)
-torchsparse.nn.functional.set_kmap_mode("hashmap")
-ts_config = torchsparse.nn.functional.conv_config.get_default_conv_config()
-ts_config.kmap_mode = "hashmap"
-torchsparse.nn.functional.conv_config.set_global_conv_config(ts_config)
 
 
 def main() -> None:

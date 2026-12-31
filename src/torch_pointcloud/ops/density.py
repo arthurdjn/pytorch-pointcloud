@@ -4,7 +4,7 @@ import torch
 from torch import Tensor
 from torch_geometric.utils import to_dense_batch
 
-from torch_pointcloud.ops.cluster import _check_sorted_batch
+from torch_pointcloud.ops.cluster import _ensure_sorted_batch
 from torch_pointcloud.ops.math import stable_scatter
 
 
@@ -41,8 +41,7 @@ def gaussian_kernel_density(x: Tensor, batch: Tensor, bandwidth: float) -> Tenso
         # torch.Size([100])
         ```
     """
-    _check_sorted_batch(batch, "batch")
-
+    batch = _ensure_sorted_batch(batch, "batch", x.size(0))
     # The distances below cancel out far from the origin.
     x = x - stable_scatter(x, batch, reduce="mean")[batch]
     x_dense, mask = to_dense_batch(x, batch)

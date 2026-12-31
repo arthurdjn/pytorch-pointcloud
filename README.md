@@ -51,7 +51,7 @@
 ```bash
 pip install torch==2.10.0 --index-url https://download.pytorch.org/whl/cpu
 pip install torch-pointcloud
-pip install pyg-lib -f https://data.pyg.org/whl/torch-2.10.0+cpu.html
+pip install pyg-lib --no-index -f https://data.pyg.org/whl/torch-2.10.0+cpu.html
 ```
 
 Most models also need `pyg-lib`, and some a CUDA extension (`spconv`, `flash-attn`, ...), built for your torch and

@@ -58,10 +58,9 @@ else
     $PIP . pytest
 fi
 
-# `--only-binary` fails on a missing wheel instead of falling back to a source build from PyPI.
 if has_extra pyg-lib; then
     echo ">>> Installing the PyG kernels (FPS, kNN, radius search)"
-    $PIP --only-binary :all: pyg-lib -f "https://data.pyg.org/whl/torch-${TORCH_VERSION}+${CUDA_TAG}.html"
+    $PIP pyg-lib --no-index -f "https://data.pyg.org/whl/torch-${TORCH_VERSION}+${CUDA_TAG}.html"
     MODULES+=(pyg_lib)
 fi
 

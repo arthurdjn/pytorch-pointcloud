@@ -60,7 +60,7 @@ selector writes the commands.
   --index-url https://download.pytorch.org/whl/cu128
 uv pip install torch-pointcloud
 
-uv pip install pyg-lib \
+uv pip install pyg-lib --no-index \
   -f https://data.pyg.org/whl/torch-2.10.0+cu128.html</code></pre>
   </div>
 </div>
@@ -71,6 +71,9 @@ uv pip install pyg-lib \
   with CUDA 12.8.
 - The point-based families run on CPU, most sparse-voxel and flash-attention families need a CUDA device. The
   [FAQ](faq.md#installation) lists them.
+- The CPU-only `spconv` wheel of the selector can return wrong outputs on several threads
+  ([spconv#781](https://github.com/traveller59/spconv/issues/781)). Call `torch.set_num_threads(1)` before using its
+  layers.
 
 To work on the library itself, see
 [`CONTRIBUTING.md`](https://github.com/arthurdjn/pytorch-pointcloud/blob/main/CONTRIBUTING.md).
