@@ -766,10 +766,9 @@ class CurveNetPartSegmentation(PartSegmentationModel):
     transform=T.Compose(
         [
             T.CopyItems(keys=DataKeys.POS, dst_keys=DataKeys.ORIGIN_POS),
-            T.FarthestPointSample(
-                pos_key=DataKeys.POS,
-                keys=[DataKeys.NORMAL],
-                num_samples=1024,
+            T.Slice(
+                keys=[DataKeys.POS, DataKeys.NORMAL],
+                stop=1024,
                 dst_index_key=DataKeys.INDEX,
                 allow_missing_keys=True,
             ),
