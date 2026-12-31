@@ -256,7 +256,7 @@ def knn_window_segmentation_inference(
                     if aggregate == "mean":
                         weights_b = torch.zeros(n_b, device=device, dtype=torch.float32)
 
-                distances = torch.linalg.norm(pos_b[local_idxs] - center_pos.unsqueeze(1), dim=-1)
+                distances = torch.linalg.norm(pos_b[local_idxs] - center_pos.unsqueeze(1), dim=-1).float()
                 if mode == "gaussian":
                     # exp underflows to exactly 0 in float32 beyond ~13 sigma; the floor keeps every
                     # windowed point at a nonzero blend weight so its predictions survive the division.

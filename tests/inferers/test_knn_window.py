@@ -365,6 +365,10 @@ def test_knn_window_smallest_overlap_predicts_every_point() -> None:
             torch.rand(2000, 3, generator=torch.Generator().manual_seed(0)) * 100 + 5e5, id="large_coordinates"
         ),
         pytest.param(torch.ones(2000, 3), id="identical_points"),
+        pytest.param(
+            torch.rand(2000, 3, dtype=torch.float64, generator=torch.Generator().manual_seed(0)) * 100 + 6.5e6,
+            id="projected_coordinates",
+        ),
     ],
 )
 def test_knn_window_covers_its_center_and_finishes(pos: Tensor) -> None:
