@@ -377,7 +377,7 @@ def test_knn_window_covers_its_center_and_finishes(pos: Tensor) -> None:
         return torch.ones(window[DataKeys.POS].size(0), 2)
 
     data: Dict[str, Any] = {DataKeys.POS: pos, DataKeys.BATCH: torch.zeros(2000, dtype=torch.long)}
-    out = knn_window_inference(data, predictor=predictor, roi_num_points=128, seed=0)
+    out = knn_window_segmentation_inference(data, predictor=predictor, roi_num_points=128, seed=0)
     assert torch.equal(out, torch.ones(2000, 2))
 
 
@@ -391,4 +391,4 @@ def test_knn_window_takes_the_nearest_points_at_large_coordinates() -> None:
         return torch.ones(window_pos.size(0), 2)
 
     data: Dict[str, Any] = {DataKeys.POS: pos, DataKeys.BATCH: torch.zeros(2000, dtype=torch.long)}
-    knn_window_inference(data, predictor=predictor, roi_num_points=128, seed=0)
+    knn_window_segmentation_inference(data, predictor=predictor, roi_num_points=128, seed=0)
