@@ -2,10 +2,12 @@ from typing import Dict
 
 import pytest
 import torch
+import torch.nn as nn
 from torch import Tensor
 from torch_geometric.nn import MLP
 
-from torch_pointcloud.models import create_model
+from torch_pointcloud.layers.conv3d_blocks import Conv3dBlock
+from torch_pointcloud.models import create_model, model_info
 from torch_pointcloud.models.pvcnn2 import PVCNN2Classification, PVCNN2Segmentation
 from torch_pointcloud.utils.imports import _PYG_LIB_AVAILABLE
 
@@ -101,6 +103,32 @@ def test_pvcnn2_segmentation_forward(model_seg: PVCNN2Segmentation, data: Dict[s
     logits = model_seg(data["x"], data["pos"], data["batch"])
     assert logits.shape == (data["pos"].shape[0], model_seg.num_classes)
     assert logits.dtype == data["x"].dtype
+
+
+@pytest.mark.filterwarnings("error::FutureWarning")
+@pytest.mark.parametrize("in_channels", [pytest.param(0, id="pos"), 1, 2, 3, 4])
+def test_pvcnn2_segmentation_takes_any_number_of_channels(in_channels: int, data: Dict[str, Tensor]) -> None:
+    model = PVCNN2Segmentation(
+        in_channels=in_channels,
+        num_classes=10,
+        ratios=[0.5, 0.5],
+        radii=[0.2, 0.4],
+        num_neighbors=[16, 16],
+        sa_channels=[[16, 32], [32, 32]],
+        encoder_channels=[in_channels, 16, 32],
+        encoder_depths=[1, 1],
+        encoder_resolutions=[4, 4],
+        encoder_kernel_sizes=[3, 3],
+        fp_channels=[[32, 16]],
+        decoder_channels=[16],
+        decoder_depths=[1],
+        decoder_resolutions=[4],
+        decoder_kernel_sizes=[3],
+    )
+    x = data["x"][:, :in_channels] if in_channels > 0 else None
+    logits = model(x, data["pos"], data["batch"])
+    assert model.in_channels == in_channels
+    assert logits.shape == (data["pos"].shape[0], 10)
 
 
 def test_pvcnn2_classification_forward_features_and_head(
@@ -220,3 +248,15 @@ def test_pvcnn2_segmentation_reference_hparams() -> None:
     with torch.no_grad():
         logits = model(x, pos, batch)
     assert logits.shape == (num_points, 13)
+
+
+@pytest.mark.parametrize("name", ["pvcnn2.s3dis-area5.mit-han-lab", "pvcnn2-c0p5.s3dis-area5.mit-han-lab"])
+def test_pvcnn2_hparams_set_the_reference_voxel_branch(name: str) -> None:
+    model = PVCNN2Segmentation(**model_info(name)["hparams"])
+    blocks = [block for block in model.modules() if isinstance(block, Conv3dBlock)]
+    assert blocks
+    for block in blocks:
+        assert isinstance(block.act, nn.LeakyReLU)
+        assert block.act.negative_slope == 0.1
+        assert isinstance(block.norm, nn.BatchNorm3d)
+        assert block.norm.eps == 1e-4

@@ -26,7 +26,7 @@ from torch_pointcloud.utils.conversion import ensure_tuple, ensure_tuple_size
 from torch_pointcloud.utils.data import DataKeys
 from torch_pointcloud.utils.types import FeaturesDict, OptTensor, PooledFeaturesDict
 
-from ._base import ClassificationModel, SemanticSegmentationModel
+from ._base import ClassificationModel, SemanticSegmentationModel, pos_as_features
 from ._registry import WeightsDict, register_model
 from .pointnet2 import PointNet2Decoder
 
@@ -520,7 +520,7 @@ class KPFCNNClassification(ClassificationModel):
         kp_sigma: List of kernel extent for KPConv blocks, at each level.
         kp_influence: Influence function to use for KPConv blocks. Options are "constant", "linear", "gaussian".
         fixed_position: Whether to fix the position of the kernel points in KPConv blocks. Options are "none", "center", "vertical".
-        aggregation_mode: Aggregation mode to use for the KPConv blocks. Options are "sum", "mean", "max".
+        aggregation_mode: Aggregation mode to use for the KPConv blocks. Options are "sum", "closest".
         deformable: Whether to use a deformable kernel for the KPConv blocks.
         modulated: Whether to use a modulated kernel in KPConv operation.
         norm: Normalization to use for the KPConv blocks.
@@ -699,8 +699,7 @@ class KPFCNNClassification(ClassificationModel):
         r"""Forward pass of the encoder, returning pre-pooling features.
 
         Args:
-            x: Point features of shape $(N, C)$. If `None`, `pos` is used as features, which requires
-                `in_channels` to match the dimension of `pos`.
+            x: Point features of shape $(N, C)$.
             pos: Point coordinates of shape $(N, D)$.
             batch: Batch indices for each point of shape $(N,)$.
             return_intermediates: Whether to also return the per-stage intermediates.
@@ -710,15 +709,7 @@ class KPFCNNClassification(ClassificationModel):
                 $(N', \text{encoder\_channels}[-1])$ and $N'$ is the number of downsampled points.
                 If `return_intermediates=True`, the per-stage intermediates are appended to the tuple.
         """
-        if x is None:
-            if self.in_channels != pos.size(1):
-                raise ValueError(
-                    f"Got `x=None` but the model expects in_channels={self.in_channels} features while `pos` has "
-                    f"{pos.size(1)} channels; pass `x` of shape (N, {self.in_channels})."
-                )
-
-            x = pos
-
+        x = x if x is not None else pos_as_features(pos, self.in_channels)
         if self.stem is not None:
             if self.stem_type == "kpconv":
                 edge_index = radius_graph(
@@ -755,8 +746,7 @@ class KPFCNNClassification(ClassificationModel):
         r"""Forward pass of the classification model.
 
         Args:
-            x: Point features of shape $(N, C)$. If `None`, `pos` is used as features, which requires
-                `in_channels` to match the dimension of `pos`.
+            x: Point features of shape $(N, C)$.
             pos: Point coordinates of shape $(N, D)$.
             batch: Batch indices for each point of shape $(N,)$.
 
@@ -804,7 +794,7 @@ class KPFCNNSegmentation(SemanticSegmentationModel):
         kp_sigma: List of kernel extent for KPConv blocks, at each level.
         kp_influence: Influence function to use for KPConv blocks. Options are "constant", "linear", "gaussian".
         fixed_position: Whether to fix the position of the kernel points in KPConv blocks. Options are "none", "center", "vertical".
-        aggregation_mode: Aggregation mode to use for the KPConv blocks. Options are "sum", "mean", "max".
+        aggregation_mode: Aggregation mode to use for the KPConv blocks. Options are "sum", "closest".
         deformable: Whether to use a deformable kernel for the KPConv blocks.
         modulated: Whether to use a modulated kernel in KPConv operation.
         norm: Normalization to use for the KPConv blocks.
@@ -997,15 +987,7 @@ class KPFCNNSegmentation(SemanticSegmentationModel):
         batch: Tensor,
         return_intermediates: bool = False,
     ) -> Any:
-        if x is None:
-            if self.in_channels != pos.size(1):
-                raise ValueError(
-                    f"Got `x=None` but the model expects in_channels={self.in_channels} features while `pos` has "
-                    f"{pos.size(1)} channels; pass `x` of shape (N, {self.in_channels})."
-                )
-
-            x = pos
-
+        x = x if x is not None else pos_as_features(pos, self.in_channels)
         if self.stem is not None:
             if self.stem_type == "kpconv":
                 edge_index = radius_graph(

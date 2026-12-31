@@ -41,7 +41,7 @@ from torch_pointcloud.utils.data import DataKeys
 from torch_pointcloud.utils.state_dict import transform_state_dict
 from torch_pointcloud.utils.types import FeaturesDict, OptTensor
 
-from ._base import ClassificationModel, SemanticSegmentationModel
+from ._base import ClassificationModel, SemanticSegmentationModel, pos_as_features
 from ._registry import WeightsDict, register_model
 
 
@@ -475,7 +475,7 @@ class RandLANetClassification(ClassificationModel):
         batch: Tensor,
         return_intermediates: bool = False,
     ) -> Any:
-        x = x if x is not None else pos
+        x = x if x is not None else pos_as_features(pos, self.in_channels)
         if self.stem is not None:
             x = self.stem(x)
 
@@ -711,7 +711,7 @@ class RandLANetSegmentation(SemanticSegmentationModel):
         batch: Tensor,
         return_intermediates: bool = False,
     ) -> Any:
-        x = x if x is not None else pos
+        x = x if x is not None else pos_as_features(pos, self.in_channels)
         if self.stem is not None:
             x = self.stem(x)
 
@@ -778,6 +778,7 @@ class RandLANetSegmentation(SemanticSegmentationModel):
                 allow_missing_keys=True,
                 dst_inverse_key=DataKeys.INVERSE,
             ),
+            T.CopyItems(keys=DataKeys.POS, dst_keys=DataKeys.X),
         ]
     ),
     hparams=dict(
@@ -794,21 +795,12 @@ class RandLANetSegmentation(SemanticSegmentationModel):
         act="leaky_relu",
         act_kwargs={"negative_slope": 0.2},
         norm="batch_norm",
+        norm_kwargs={"eps": 1e-6, "momentum": 0.99},
         bias=False,
     ),
 )
 def randlanet_tsunghanwu_semantickitti_seg(**hparams: Any) -> RandLANetSegmentation:
-    model = RandLANetSegmentation(**hparams)
-    # Upstream `tsunghan-wu/RandLA-Net-pytorch` uses BN `eps=1e-6` (vs PyTorch's 1e-5)
-    # and `momentum=0.99` (BNMomentumScheduler default, vs PyTorch's 0.1). The eps
-    # affects per-channel scaling at inference and so must match the training-time value
-    # to reproduce the upstream logits.
-    for m in model.modules():
-        if isinstance(m, (nn.BatchNorm1d, nn.BatchNorm2d, nn.BatchNorm3d)):
-            m.eps = 1e-6
-            m.momentum = 0.99
-
-    return model
+    return RandLANetSegmentation(**hparams)
 
 
 def _open3d_randlanet(**hparams: Any) -> RandLANetSegmentation:

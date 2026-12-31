@@ -16,13 +16,14 @@ from torch_pointcloud.datasets.modelnet import MODELNET40_CLASSES
 from torch_pointcloud.datasets.s3dis import S3DIS_CLASSES, S3DIS_HDF5_CLASSES
 from torch_pointcloud.datasets.scanobjectnn import SCANOBJECTNN_CLASSES
 from torch_pointcloud.layers import PoolLike, create_pool
+from torch_pointcloud.layers.act import create_act
 from torch_pointcloud.layers.pointnet2_blocks import PointNet2FeaturePropagation
 from torch_pointcloud.layers.pointnext_blocks import PointNeXtResidualBlock, PointNeXtSetAbstraction
 from torch_pointcloud.utils.conversion import ensure_list, ensure_tuple, ensure_tuple_size
 from torch_pointcloud.utils.data import DataKeys
 from torch_pointcloud.utils.types import AggrType, FeaturesDict, OptTensor
 
-from ._base import ClassificationModel, PartSegmentationModel, SemanticSegmentationModel
+from ._base import ClassificationModel, PartSegmentationModel, SemanticSegmentationModel, pos_as_features
 from ._registry import WeightsDict, register_model
 
 
@@ -332,7 +333,7 @@ class PointNeXtPartDecoder(nn.Module):
         num_categories: Number of shape categories $K$ of the one-hot conditioning vector.
         spatial_dim: Spatial dimension of the input point cloud.
         dropout: Dropout rate of the FP block MLPs.
-        act: Activation function to use for the FP blocks.
+        act: Activation function to use for the FP blocks and the global feature layers.
         act_kwargs: Keyword arguments for the activation function.
         act_first: Whether to apply the activation function before the normalization.
         norm: Normalization function to use for the FP blocks.
@@ -391,8 +392,13 @@ class PointNeXtPartDecoder(nn.Module):
             )
             self.blocks.append(block)
 
-        self.global_conv1 = nn.Sequential(nn.Linear(global_conv1_in, 64), nn.ReLU(inplace=True))
-        self.global_conv2 = nn.Sequential(nn.Linear(global_conv2_in, 128), nn.ReLU(inplace=True))
+        act_kwargs = act_kwargs or {}
+        self.global_conv1 = nn.Sequential(
+            nn.Linear(global_conv1_in, 64), create_act(act, **act_kwargs) or nn.Identity()
+        )
+        self.global_conv2 = nn.Sequential(
+            nn.Linear(global_conv2_in, 128), create_act(act, **act_kwargs) or nn.Identity()
+        )
 
     def forward(
         self,
@@ -625,7 +631,7 @@ class PointNeXtPartSegmentation(PartSegmentationModel):
         batch: Tensor,
         return_intermediates: bool = False,
     ) -> Any:
-        x = x if x is not None else pos
+        x = x if x is not None else pos_as_features(pos, self.in_channels)
         if self.stem is not None:
             x = self.stem(x)
 
@@ -861,7 +867,7 @@ class PointNeXtClassification(ClassificationModel):
         batch: Tensor,
         return_intermediates: bool = False,
     ) -> Any:
-        x = x if x is not None else pos
+        x = x if x is not None else pos_as_features(pos, self.in_channels)
         if self.stem is not None:
             x = self.stem(x)
         return self.encoder(x, pos, batch, return_intermediates=return_intermediates)
@@ -1086,7 +1092,7 @@ class PointNeXtSegmentation(SemanticSegmentationModel):
         batch: Tensor,
         return_intermediates: bool = False,
     ) -> Any:
-        x = x if x is not None else pos
+        x = x if x is not None else pos_as_features(pos, self.in_channels)
         if self.stem is not None:
             x = self.stem(x)
 
@@ -1292,6 +1298,7 @@ def pointnext_sm_scanobjectnn_clf(**hparams: Any) -> PointNeXtClassification:
         [
             T.CopyItems(keys=DataKeys.POS, dst_keys=DataKeys.ORIGIN_POS),
             T.Slice(keys=[DataKeys.POS, DataKeys.NORMAL], stop=1024, dst_index_key=DataKeys.INDEX),
+            T.CopyItems(keys=DataKeys.POS, dst_keys=DataKeys.X),
         ]
     ),
     hparams=dict(

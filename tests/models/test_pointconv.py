@@ -4,6 +4,7 @@ import pytest
 import torch
 from torch import Tensor
 
+from torch_pointcloud.models import create_model, model_info
 from torch_pointcloud.models.pointconv import (
     PointConvDensityClassification,
     PointConvDensityEncoder,
@@ -143,3 +144,13 @@ def test_pointconv_classification_num_classes_zero_returns_features(data: Dict[s
     assert isinstance(model.head, torch.nn.Identity)
     out = model(data["features"], data["pos"], data["batch"])
     assert out.shape == (int(data["batch"].max()) + 1, model.num_features)
+
+
+def test_pointconv_density_base_hparams_rebuild_the_registered_model() -> None:
+    name = "pointconv-density-base"
+    model = create_model(name, task="classification", in_channels=3, num_classes=10)
+    rebuilt = PointConvDensityClassification(**model_info(name)["hparams"], in_channels=3, num_classes=10)
+    assert isinstance(model, PointConvDensityClassification)
+    assert rebuilt.dropout == model.dropout == 0.7
+    assert rebuilt.ratios == model.ratios == [0.5, 0.25, 0.125]
+    assert rebuilt.num_neighbors == model.num_neighbors == [32, 64, 128]

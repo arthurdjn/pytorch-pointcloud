@@ -214,7 +214,8 @@ def test_kpconv_clf_forward(model_clf: KPFCNNClassification, data: Dict[str, Ten
 
 
 def test_kpconv_clf_forward_x_none_uses_pos(model_clf: KPFCNNClassification, data: Dict[str, Tensor]) -> None:
-    logits = model_clf(None, data["pos"], data["batch"])
+    with pytest.warns(FutureWarning, match="Got `x=None`"):
+        logits = model_clf(None, data["pos"], data["batch"])
     assert logits.shape == (data["batch"].max() + 1, model_clf.num_classes)
 
 

@@ -34,9 +34,10 @@ from torch_pointcloud.models._registry import WeightsDict, register_model
 from torch_pointcloud.ops.cluster import knn, knn_interpolate
 from torch_pointcloud.utils.conversion import ensure_list, ensure_list_size, ensure_tuple, ensure_tuple_size
 from torch_pointcloud.utils.data import DataKeys
+from torch_pointcloud.utils.misc import _unused_argument
 from torch_pointcloud.utils.types import FeaturesDict, OptTensor
 
-from ._base import ClassificationModel, SemanticSegmentationModel
+from ._base import ClassificationModel, SemanticSegmentationModel, pos_as_features
 
 
 class ResidualLinearBlock(nn.Module):
@@ -269,6 +270,7 @@ class PointMLPEncoder(nn.Module):
     are returned in fine-to-coarse order, ready to be consumed as decoder skips.
     """
 
+    @_unused_argument("aggr")
     def __init__(
         self,
         *,
@@ -290,7 +292,6 @@ class PointMLPEncoder(nn.Module):
         add_self_loops: bool = False,
         use_pos: bool = True,
         fps_random_start: Optional[bool] = None,
-        aggr: str = "max",
     ):
         super().__init__()
         self.channels = ensure_tuple(channels)
@@ -395,6 +396,7 @@ class PointMLPEncoder(nn.Module):
 class PointMLPDecoder(nn.Module):
     """Stack of `ResidualFeaturePropagation` blocks that walk the encoder intermediates back to full resolution."""
 
+    @_unused_argument("dropout")
     def __init__(
         self,
         channels: Sequence[int],
@@ -402,7 +404,6 @@ class PointMLPDecoder(nn.Module):
         depths: Sequence[int],
         *,
         spatial_dim: int = 3,
-        dropout: float = 0.0,
         act: Union[str, Callable, None] = "relu",
         act_kwargs: Optional[Dict[str, Any]] = None,
         act_first: bool = False,
@@ -423,7 +424,6 @@ class PointMLPDecoder(nn.Module):
         self.norm = norm
         self.norm_kwargs = norm_kwargs
         self.bias = bias
-        self.dropout = dropout
 
         self.blocks = nn.ModuleList()
         for i in range(depth):
@@ -613,7 +613,7 @@ class PointMLPClassification(ClassificationModel):
         batch: Tensor,
         return_intermediates: bool = False,
     ) -> Any:
-        x = x if x is not None else pos
+        x = x if x is not None else pos_as_features(pos, self.in_channels)
         x = self.stem(x)
         return self.encoder(x, pos, batch, return_intermediates=return_intermediates)
 
@@ -780,7 +780,7 @@ class PointMLPSegmentation(SemanticSegmentationModel):
         batch: Tensor,
         return_intermediates: bool = False,
     ) -> Any:
-        x = x if x is not None else pos
+        x = x if x is not None else pos_as_features(pos, self.in_channels)
         x = self.stem(x)
         return self.encoder(x, pos, batch, return_intermediates=return_intermediates)
 
@@ -934,6 +934,7 @@ def pointmlp_elite_seg(**hparams: Any) -> PointMLPSegmentation:
                 dst_index_key=DataKeys.INDEX,
                 allow_missing_keys=True,
             ),
+            T.CopyItems(keys=DataKeys.POS, dst_keys=DataKeys.X),
         ]
     ),
     hparams=_pointmlp_base_clf_hparams(num_classes=40, std_mode="batch"),
@@ -962,6 +963,7 @@ def pointmlp_base_modelnet40_clf(**hparams: Any) -> PointMLPClassification:
                 dst_index_key=DataKeys.INDEX,
                 allow_missing_keys=True,
             ),
+            T.CopyItems(keys=DataKeys.POS, dst_keys=DataKeys.X),
         ]
     ),
     hparams=_pointmlp_elite_clf_hparams(num_classes=40, std_mode="batch"),
@@ -995,6 +997,7 @@ def pointmlp_elite_modelnet40_clf(**hparams: Any) -> PointMLPClassification:
                 allow_missing_keys=True,
                 dst_index_key=DataKeys.INDEX,
             ),
+            T.CopyItems(keys=DataKeys.POS, dst_keys=DataKeys.X),
         ]
     ),
     hparams=_pointmlp_base_clf_hparams(num_classes=15, std_mode="batch"),
@@ -1024,6 +1027,7 @@ def pointmlp_base_scanobjectnn_clf(**hparams: Any) -> PointMLPClassification:
                 allow_missing_keys=True,
                 dst_index_key=DataKeys.INDEX,
             ),
+            T.CopyItems(keys=DataKeys.POS, dst_keys=DataKeys.X),
         ]
     ),
     hparams=_pointmlp_elite_clf_hparams(num_classes=15, std_mode="batch"),

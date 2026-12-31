@@ -327,7 +327,7 @@ def select_inputs(data: Dict[str, Any], keys: Sequence[str]) -> List[Any]:
     """Gather the positional inputs of a model's `forward` from a batch dict, in `keys` order.
 
     A dotted key reads an attribute of a batch value (e.g. `octree.depth`). A missing `x` or `ref_x` resolves to
-    `None`, since models accept `x=None` and build their features from the positions; any other missing key raises.
+    `None`, what a model that takes no input features expects; any other missing key raises.
 
     Args:
         data: Collated batch dict, e.g. from `collate` or `PointCloudDataLoader`.

@@ -365,3 +365,10 @@ def test_randlanet_semantickitti_transform_merges_raw_labels(raw_label: int, exp
     assert transform is not None
     data = transform(sample)
     assert data[DataKeys.SEGMENT].tolist() == [expected]
+
+
+def test_randlanet_semantickitti_hparams_set_the_reference_batch_norm() -> None:
+    model = RandLANetSegmentation(**model_info("randlanet.semantickitti.tsung-han-wu")["hparams"])
+    norms = [module for module in model.modules() if isinstance(module, nn.modules.batchnorm._BatchNorm)]
+    assert norms
+    assert all(norm.eps == 1e-6 and norm.momentum == 0.99 for norm in norms)

@@ -108,6 +108,13 @@ def test_pointmlp_encoder_decoder_basic(data: Dict[str, Tensor]) -> None:
     assert pos.shape[1] == 3
 
 
+def test_pointmlp_unread_arguments_are_deprecated() -> None:
+    with pytest.warns(FutureWarning, match="`aggr` of `PointMLPEncoder.__init__` has no effect"):
+        PointMLPEncoder(channels=[16, 32], num_neighbors=8, ratios=0.5, aggr="mean")  # type: ignore[call-arg]
+    with pytest.warns(FutureWarning, match="`dropout` of `PointMLPDecoder.__init__` has no effect"):
+        PointMLPDecoder(channels=[32, 16], skip_channels=[16, 3], depths=[1], dropout=0.5)  # type: ignore[call-arg]
+
+
 def test_pointmlp_classification_forward(model_clf: PointMLPClassification, data: Dict[str, Tensor]) -> None:
     """Test PointMLPClassification forward pass."""
     logits = model_clf(data["x"], data["pos"], data["batch"])
