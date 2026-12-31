@@ -17,8 +17,9 @@ You can use it as follows:
 
 ```python
 import torch
-from torch_geometric.nn import MLP, radius_graph
+from torch_geometric.nn import MLP
 from torch_pointcloud.layers import PointNeXtConv
+from torch_pointcloud.ops.cluster import radius_graph
 
 torch.manual_seed(0)
 x = torch.randn(10, 10)
