@@ -71,6 +71,17 @@ def test_torchsparse_conv_block_matches_single_scans_on_a_batch_of_large_scans()
         torch.testing.assert_close(out.F[out.C[:, 0] == i], single.F)
 
 
+@pytest.mark.parametrize("out_channels", [pytest.param(8, id="same_channels"), pytest.param(16, id="more_channels")])
+def test_torchsparse_residual_block_stride_keeps_every_parent_voxel(out_channels: int) -> None:
+    x = _sparse_tensor()
+    parents = torch.cat([x.C[:, :1], x.C[:, 1:] // 2], dim=1).unique(dim=0)
+
+    out = TorchSparseResidualBlock(8, out_channels, kernel_size=3, stride=2).cuda()(x)
+
+    assert out.F.shape == (len(parents), out_channels)
+    assert torch.equal(out.C, parents)
+
+
 def test_torchsparse_residual_block_can_be_copied_and_pickled() -> None:
     x = _sparse_tensor()
     block = TorchSparseResidualBlock(8, 16, kernel_size=3).cuda().eval()

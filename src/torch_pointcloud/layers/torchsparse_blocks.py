@@ -21,11 +21,13 @@ class _ConvConfig(SimpleNamespace):
     """Settings of the `torchsparse` convolutions, in a class that can be copied and pickled with the model.
 
     The `hashmap_on_the_fly` kernel maps, the default of `torchsparse`, lose the voxels of most scans in a large batch.
+    The `minkowski` downsampling keeps the same voxels for every kernel size.
     """
 
     def __init__(self) -> None:
         super().__init__(**spnn.functional.conv_config.get_default_conv_config())
         self.kmap_mode = "hashmap"
+        self.downsample_mode = "minkowski"
 
     def __getitem__(self, key: str) -> Any:
         return getattr(self, key)
