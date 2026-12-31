@@ -45,7 +45,9 @@ def gaussian_kernel_density(x: Tensor, batch: Tensor, bandwidth: float) -> Tenso
     # The distances below cancel out far from the origin.
     x_dense = x_dense - stable_scatter(x, batch.long(), reduce="mean").unsqueeze(1)
 
-    dist = -2 * torch.matmul(x_dense, x_dense.transpose(1, 2))
+    # The matrix product of an autocast region runs in half precision, whatever the dtype of the positions.
+    with torch.autocast(x.device.type, enabled=False):
+        dist = -2 * torch.matmul(x_dense, x_dense.transpose(1, 2))
     sq_norm = torch.sum(x_dense**2, dim=-1)
     dist += sq_norm.unsqueeze(2)
     dist += sq_norm.unsqueeze(1)

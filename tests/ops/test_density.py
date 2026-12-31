@@ -40,3 +40,11 @@ def test_gaussian_kernel_density_does_not_depend_on_the_distance_to_the_origin()
     squared_distance = torch.cdist(pos.double(), pos.double()).pow(2)
     expected = (torch.exp(-squared_distance / (2 * 0.1**2)) / (2.5 * 0.1)).mean(dim=1)
     assert torch.allclose(density, expected.float(), rtol=1e-4)
+
+
+def test_gaussian_kernel_density_does_not_change_under_autocast() -> None:
+    pos = torch.rand(300, 3, generator=torch.Generator().manual_seed(0))
+    batch = torch.zeros(300, dtype=torch.long)
+    with torch.autocast("cpu", dtype=torch.bfloat16):
+        density = gaussian_kernel_density(pos, batch, 0.1)
+    assert torch.equal(density, gaussian_kernel_density(pos, batch, 0.1))
