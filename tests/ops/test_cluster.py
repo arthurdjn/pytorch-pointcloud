@@ -438,6 +438,10 @@ def test_fps_src_batch_length_mismatch_raises() -> None:
         fps(src, batch=batch, num_nodes=10)
 
 
+def _edge_set(edge_index: Tensor) -> set:
+    return set(map(tuple, edge_index.t().tolist()))
+
+
 @pytest.mark.skipif(not _PYG_LIB_AVAILABLE, reason="pyg-lib is not installed")
 def test_radius_returns_tuple_in_both_paths() -> None:
     torch.manual_seed(0)
