@@ -1770,7 +1770,8 @@ def joint_checkpoint_filter_fn(
     The checkpoints of :arxiv: [Point Prompt Training](https://arxiv.org/abs/2308.09718) hold one norm per dataset
     (`norm.{i}`) and one head per dataset. The heads are linear layers (`head.layers.{i}`), or share a projection
     $W x + b$ scored by cosine similarity against fixed embeddings $E$ of the class names. The length of the projection
-    is one positive factor per point, so the linear layer of weight $E W$ and bias $E b$ predicts the same class.
+    is one positive factor per point, so the linear layer of weight $E W$ and bias $E b$ predicts the same class. Its
+    softmax differs, so a vote over several passes can pick another class.
 
     Args:
         state_dict: State dict of the joint checkpoint.

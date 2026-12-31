@@ -58,14 +58,14 @@ class PointTransformerConv(MessagePassing):
         out_channels (int): Size of each output sample.
         pos_nn (torch.nn.Module, optional): A neural network
             $h_\mathbf{\Theta}$ which maps relative spatial coordinates
-            `pos_j - pos_i` of shape $[-1, 3]$ to shape
+            `pos_i - pos_j` of shape $[-1, 3]$ to shape
             $[-1, \text{out\_channels}]$.
             Will default to a `torch.nn.Linear` transformation if not
             further specified.
         attn_nn (torch.nn.Module, optional): A neural network
             $\gamma_\mathbf{\Theta}$ which maps transformed
             node features of shape $[-1, \text{out\_channels}]$
-            to shape $[-1, \text{out\_channels}]$.
+            to shape $[-1, \text{out\_channels} // \text{num\_groups}]$.
         add_self_loops: If `False`, do not add self-loops to the input graph.
         bias: Whether the query, key and value projections carry a bias.
 
@@ -114,7 +114,7 @@ class PointTransformerConv(MessagePassing):
         )
 
         # if no custom attention network provided, create default one
-        # that outputs num_groups weights per edge
+        # that outputs out_channels // num_groups weights per edge
         self.attn_nn = attn_nn or nn.Sequential(
             nn.BatchNorm1d(out_channels),
             nn.ReLU(inplace=True),

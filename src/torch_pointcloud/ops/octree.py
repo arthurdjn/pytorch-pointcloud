@@ -131,11 +131,6 @@ def octree_interpolate(
     r"""Functional interface for `ocnn.nn.OctreeInterp`, for ease of use.
     This function will interpolate the points with an octree feature.
 
-    Note:
-        In comparison to the original `ocnn.nn.OctreeInterp`,
-        this function signature expects (x, pos, octree, depth) instead of (x, octree, depth, pos),
-        to be consistent with other functions and the design philosophy of this library.
-
     Args:
         x: The octree features to interpolate, of shape $(M, C)$ with $M$ the number of octree
             nodes at `depth`.

@@ -848,7 +848,7 @@ class LitePTSegmentation(SemanticSegmentationModel):
 
         from torch_pointcloud.models import LitePTSegmentation
 
-        model = LitePTSegmentation(in_channels=6, num_classes=20, use_flash_attn=False).cuda()
+        model = LitePTSegmentation(in_channels=6, num_classes=20, use_flash_attn=False).cuda().eval()
         x = torch.randn(1000, 6).cuda()
         pos_grid = torch.cartesian_prod(torch.arange(10), torch.arange(10), torch.arange(10)).cuda()
         batch = torch.zeros(1000, dtype=torch.long).cuda()
