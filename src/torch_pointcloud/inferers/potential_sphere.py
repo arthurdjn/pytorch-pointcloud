@@ -108,7 +108,7 @@ def potential_sphere_segmentation_inference(
             `torch.manual_seed` seeds the inferer together with the transforms.
 
     Returns:
-        Per-point score tensor of shape $(N, C)$: the EMA of softmax probabilities over the spheres covering
+        Per-point float32 score tensor of shape $(N, C)$: the EMA of softmax probabilities over the spheres covering
         each point; points no sphere reaches keep all-zero scores. An empty scene ($N = 0$) returns a
         $(0, 0)$ tensor: the predictor is never called, so the channel count cannot be inferred.
     """
@@ -180,7 +180,7 @@ def potential_sphere_segmentation_inference(
                     continue
 
                 packed = collate(spheres, batch_from=pos_key, batch_key=batch_key)
-                probs = torch.softmax(predictor(packed).to(device), dim=-1)
+                probs = torch.softmax(predictor(packed).to(device), dim=-1, dtype=torch.float32)
                 if scores_b is None:
                     scores_b = torch.zeros(n_b, int(probs.size(-1)), device=device, dtype=probs.dtype)
 
@@ -194,9 +194,7 @@ def potential_sphere_segmentation_inference(
                         sphere_probs = sphere_probs[inverse_map]
                         inner = inner[inverse_map]
                     rows = idx[inner]
-                    scores_b[rows] = ema_smoothing * scores_b[rows] + (1.0 - ema_smoothing) * (
-                        sphere_probs[inner].to(scores_b.dtype)
-                    )
+                    scores_b[rows] = ema_smoothing * scores_b[rows] + (1.0 - ema_smoothing) * sphere_probs[inner]
 
                 pbar.update(len(spheres))
                 pbar.set_postfix({"min_potential": f"{float(potentials.min().item()):.2f}"})

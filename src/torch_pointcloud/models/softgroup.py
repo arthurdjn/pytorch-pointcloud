@@ -17,6 +17,7 @@ from torch_pointcloud.models._base import InstanceSegmentationModel
 from torch_pointcloud.models._registry import WeightsDict, register_model
 from torch_pointcloud.models.spformer_unet import SPFormerUNetDecoder, SPFormerUNetEncoder
 from torch_pointcloud.ops.cluster import region_grow
+from torch_pointcloud.ops.math import stable_scatter
 from torch_pointcloud.ops.voxelization import sparse_voxelize
 from torch_pointcloud.utils.conversion import ensure_tuple, ensure_tuple_size
 from torch_pointcloud.utils.data import DataKeys, offset_index
@@ -321,7 +322,7 @@ class SoftGroupInstanceSegmentation(InstanceSegmentationModel):
         )
         bottleneck, skips = self.refine_encoder(features, voxel_grid, voxel_proposal, return_intermediates=True)
         voxel_features = self.refine_decoder(bottleneck, skips).features
-        pooled = scatter(voxel_features, voxel_proposal, dim=0, dim_size=num_proposals, reduce="mean")
+        pooled = stable_scatter(voxel_features, voxel_proposal, dim=0, dim_size=num_proposals, reduce="mean")
         return self.head(pooled), self.iou_head(pooled), self.mask_head(voxel_features)[voxel]
 
     def forward_head(self, x: Tensor, pos: Tensor, batch: Tensor) -> SoftGroupOutput:

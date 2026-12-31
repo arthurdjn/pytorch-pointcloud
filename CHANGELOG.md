@@ -21,8 +21,16 @@ All notable changes to this project are documented in this file. The format is b
 - Changed the strided `TorchSparseConvBlock` and `TorchSparseResidualBlock` to center their kernel and return one voxel per occupied cell of the coarser grid; `TorchSparseResidualBlock(stride=2)` no longer fails.
 - Renamed the segmentation inferers to `*SegmentationInferer` (`SlidingWindowInferer` to `SlidingWindowSegmentationInferer`, ...) and their functions to `*_segmentation_inference`; the former names still work with a `FutureWarning` and will be removed in a future release.
 - Added `TTADetectionInferer` and `utils.data.decollate`; `LitDetectionModel` runs its `inferer` on test batches.
+- Fixed the gradients of `SerializedAttention` and `PackedAttention` with flash attention and no loss scale: they attend in bfloat16 for bfloat16 features, and for float32 features when gradients are recorded.
+- Fixed `SerializedAttention`, `SerializedAttentionRoPE` and `SerializedAttentionRPE` without flash attention counting some points several times in a cloud smaller than the patch.
+- Fixed `ops.serialization.serialize` and `serialize_pos` mixing the samples of an `int32` batch index.
+- Changed `PointTransformerV3Encoder` and `PointTransformerV3Decoder` to raise a `ValueError` for an unknown `pooling` or `stem_type`.
 - Added the `instance-segmentation` task with SPFormer (`spformer.scannet.jiahao-sun`), its loss and its ScanNet benchmark and train scripts.
 - Added `ops.superpoint`, the dice and mask score losses, `mask_matching_cost`, the `MaskedQueryDecoderLayer` layer and the `RandomLinearJitter` transform.
+- Added `ops.math.stable_scatter`, a `scatter` that reduces half-precision values in float32; the pooling and voxelization of large groups use it and are no longer wrong under autocast.
+- Fixed `KNNWindowSegmentationInferer` never finishing or missing the nearest points at large coordinates and failing on float64 positions, and `gaussian_kernel_density` far from the origin or under autocast; the RandLA-Net scores are measured again.
+- Fixed SpUNet, SphereFormer, OpenScene, Part-A2, FCAF3D, TR3D, LION, Voxel Mamba, DGCNN, `PointRCNNLoss` and `VoxelNeXtHeadLoss` failing under autocast, and `TransFusionHead`, `TTASegmentationInferer` and `PotentialSphereSegmentationInferer` rounding in half precision.
+- Fixed the gradients of `safe_divide` at a zero denominator, `sigmoid_focal_loss` at a zero logit and `TR3DDetection` in half precision, the voxel key overflow of `DynamicMeanVFE`, and `build_octree` on a CUDA input.
 - Changed `instance_matches` to take a model's `decode` output (sparse masks, optional `ignore_mask`) and a `batch` to score a packed batch, and to count the points without an instance as void; the dense-mask call, by position, is deprecated and will be removed in a future release.
 - Added a `sigma` option to `RandomColorShift` for normal per-channel offsets.
 - Fixed `LitDetectionModel` multiplying the scores of the anchor heads twice: their `decode` returns the per-class scores as `class_scores` instead of `class_probs`, which holds the class probabilities to multiply with the objectness in every detector.

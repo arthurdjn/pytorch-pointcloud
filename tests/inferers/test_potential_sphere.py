@@ -32,6 +32,17 @@ def test_potential_sphere_covers_every_point_with_probabilities() -> None:
     assert float(out.sum(dim=1).max()) <= 1.0 + 1e-5
 
 
+@pytest.mark.parametrize(
+    "dtype", [pytest.param(torch.float16, id="float16"), pytest.param(torch.bfloat16, id="bfloat16")]
+)
+def test_potential_sphere_averages_a_half_precision_predictor_in_float32(dtype: torch.dtype) -> None:
+    data = _room()
+    inferer = PotentialSphereSegmentationInferer(radius=1.5, num_votes=4.0, seed=0)
+    out = inferer(data, predictor=lambda window: _left_right_predictor(window).to(dtype))
+    expected = PotentialSphereSegmentationInferer(radius=1.5, num_votes=4.0, seed=0)(data, _left_right_predictor)
+    assert torch.equal(out, expected)
+
+
 def test_potential_sphere_more_votes_means_more_spheres() -> None:
     data = _room()
     calls: List[int] = []

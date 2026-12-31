@@ -276,7 +276,7 @@ class PointRCNNLoss(nn.Module):
         r"""Stage-2 binary cross-entropy on the confidence logit, masked to non-ignored ROIs."""
         flat = rcnn_cls.view(-1)
         valid = (labels >= 0).to(flat.dtype)
-        bce = F.binary_cross_entropy(torch.sigmoid(flat), labels.clamp(min=0).to(flat.dtype), reduction="none")
+        bce = F.binary_cross_entropy_with_logits(flat, labels.clamp(min=0).to(flat.dtype), reduction="none")
         loss = (bce * valid).sum() / valid.sum().clamp(min=1.0)
         return loss * self.rcnn_cls_weight
 

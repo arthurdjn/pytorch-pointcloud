@@ -149,10 +149,6 @@ class TR3DDetection(DetectionModel):
     strides $16$ and $32$, where every voxel predicts class logits, the offset to its box center and the box size,
     and for oriented boxes a heading code of its aspect ratio that a quarter turn leaves invariant.
 
-    !!! note
-        Run the model in float32, or in float16 after `model.half()` with float16 features `x`. Under
-        `torch.autocast`, the sparse convolutions of the encoder fail in spconv's kernel tuner.
-
     Args:
         in_channels: Number of point feature channels (e.g. $3$ for RGB).
         num_classes: Number of object classes.
@@ -317,6 +313,8 @@ class TR3DDetection(DetectionModel):
         Returns:
             The boxes $(c_x, c_y, c_z, d_x, d_y, d_z, \theta)$, heading $0$ for axis-aligned boxes, shape $(M, 7)$.
         """
+        # In half precision, the squares of a small heading code underflow and the gradient of `atan2` overflows.
+        box = box.float()
         center = pos + box[:, :3]
         size = torch.exp(box[:, 3:6])
         heading = torch.zeros_like(center[:, :1])

@@ -13,6 +13,7 @@ from torch_pointcloud.layers.pools import (
     create_adaptive_pool,
     create_pool,
 )
+from torch_pointcloud.utils.imports import _CUDA_AVAILABLE
 
 _POOL_CLASSES = [MaxPool, MinPool, MeanPool, MulPool, SumPool]
 _POOL_NAMES = ["max", "min", "mean", "mul", "sum"]
@@ -84,3 +85,14 @@ def test_create_adaptive_pool_defaults_to_global_output() -> None:
     pool = create_adaptive_pool("mean")
     assert isinstance(pool, nn.AdaptiveAvgPool1d)
     assert pool.output_size == 1
+
+
+@pytest.mark.skipif(not _CUDA_AVAILABLE, reason="half-precision sums only lose rows on CUDA")
+@pytest.mark.parametrize(
+    "cls,expected", [pytest.param(MeanPool, 1.5, id="mean"), pytest.param(SumPool, 6144.0, id="sum")]
+)
+def test_pool_of_a_large_cloud_in_half_precision(cls: type, expected: float) -> None:
+    x = torch.full((4096, 2), 1.5, dtype=torch.bfloat16, device="cuda")
+    out = cls()(x, torch.zeros(4096, dtype=torch.long, device="cuda"))
+    assert out.dtype == torch.bfloat16
+    assert out.tolist() == [[expected, expected]]

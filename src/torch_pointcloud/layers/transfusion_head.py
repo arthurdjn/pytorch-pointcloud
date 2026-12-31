@@ -371,7 +371,7 @@ class TransFusionHead(nn.Module):
         ys, xs = torch.meshgrid(
             torch.arange(height, device=x.device), torch.arange(width, device=x.device), indexing="ij"
         )
-        bev_pos = (torch.stack([xs, ys], dim=-1).to(x.dtype) + 0.5).view(1, -1, 2).expand(batch_size, -1, -1)
+        bev_pos = (torch.stack([xs, ys], dim=-1) + 0.5).view(1, -1, 2).expand(batch_size, -1, -1)
 
         dense_heatmap = self.heatmap_head(bev_feat)
         heatmap = dense_heatmap.detach().sigmoid()

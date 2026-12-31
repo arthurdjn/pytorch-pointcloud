@@ -178,6 +178,16 @@ def test_head_bev_positions_follow_each_input_map(monkeypatch: pytest.MonkeyPatc
         assert out["dense_heatmap"].shape == (2, 3, height, width)
 
 
+def test_head_centers_are_exact_on_a_wide_map_in_half_precision() -> None:
+    head = TransFusionHead(16, 3, height_code="center", num_proposals=50, **GEOMETRY).eval()
+    for parameter in head.prediction_head.center.parameters():
+        nn.init.zeros_(parameter)
+    with torch.no_grad(), torch.autocast("cpu", dtype=torch.bfloat16):
+        out = head(torch.randn(1, 16, 4, 300).bfloat16())
+    assert out["center"][0, 0].max() > 256
+    assert (out["center"] % 1 == 0.5).all()
+
+
 def test_head_local_window_keys_on_non_square_map(monkeypatch: pytest.MonkeyPatch) -> None:
     """Each query's (0, 0)-offset key is its own cell and the window cells outside the map are masked."""
     torch.manual_seed(0)

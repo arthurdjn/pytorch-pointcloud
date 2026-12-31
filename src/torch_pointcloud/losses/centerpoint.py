@@ -422,7 +422,7 @@ class VoxelNeXtHeadLoss(nn.Module):
                 dim=1,
             )
 
-            hm_target = torch.zeros_like(hm_pred)
+            hm_target = torch.zeros_like(hm_pred, dtype=torch.float32)
             reg_targets: List[Tensor] = []
             inds: List[Tensor] = []
             masks: List[Tensor] = []

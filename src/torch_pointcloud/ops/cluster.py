@@ -37,6 +37,9 @@ def _ensure_packed_2d(src: Tensor, name: str) -> Tensor:
             "are never padded to (B, N, D): concatenate the clouds along the first dimension and pass a "
             "`batch` index of shape (N,) instead."
         )
+    # On CUDA, the kernels reject `bfloat16` or miss neighbors in it, and round the distances of `float16`.
+    if src.dtype in (torch.float16, torch.bfloat16):
+        src = src.float()
     return src.contiguous()
 
 

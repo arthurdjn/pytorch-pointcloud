@@ -214,3 +214,20 @@ def test_sphereformer_nuscenes_transform_runs_without_labels() -> None:
     assert DataKeys.SEGMENT not in out
     assert out[DataKeys.X].shape[1] == 4
     assert out[DataKeys.INVERSE].shape == (num_points,)
+
+
+@requires_cuda
+@requires_spconv
+@requires_sptr
+@pytest.mark.parametrize(
+    "dtype", [pytest.param(torch.float16, id="float16"), pytest.param(torch.bfloat16, id="bfloat16")]
+)
+def test_sphereformer_segmentation_inference_under_autocast(
+    model_seg: SphereFormerSegmentation, data: Dict[str, Tensor], dtype: torch.dtype
+) -> None:
+    model_seg.eval()
+    with torch.no_grad():
+        expected = model_seg(data["x"], data["pos"], data["pos_grid"], data["batch"])
+        with torch.autocast("cuda", dtype=dtype):
+            logits = model_seg(data["x"], data["pos"], data["pos_grid"], data["batch"])
+    assert (logits.float() - expected).abs().mean() < 0.02 * expected.abs().mean()

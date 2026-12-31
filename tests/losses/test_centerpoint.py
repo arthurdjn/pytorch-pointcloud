@@ -551,3 +551,17 @@ def test_center_loss_rejects_a_label_outside_the_class_groups(label: int) -> Non
     )
     with pytest.raises(ValueError, match=r"must be in 0\.\.2"):
         loss_fn(output, data)
+
+
+def test_sparse_center_loss_half_precision_outputs_match_single_precision() -> None:
+    groups = [[0], [1, 2], [3, 4], [5], [6, 7], [8, 9]]
+    loss_fn = VoxelNeXtHeadLoss(
+        groups,
+        point_cloud_range=(-54.0, -54.0, -5.0, 54.0, 54.0, 3.0),
+        voxel_size=(0.075, 0.075, 0.2),
+        feature_map_stride=8,
+        code_weights=[1.0] * 8 + [0.2, 0.2],
+    )
+    output, data = _sparse_data(groups)
+    half = {key: [v.half() for v in value] if isinstance(value, list) else value for key, value in output.items()}
+    torch.testing.assert_close(loss_fn(half, data), loss_fn(output, data), rtol=1e-3, atol=0.0)

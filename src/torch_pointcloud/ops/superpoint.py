@@ -11,6 +11,8 @@ import torch
 from torch import Tensor
 from torch_geometric.utils import scatter
 
+from torch_pointcloud.ops.math import stable_scatter
+
 
 def superpoint_pool(x: Tensor, superpoint: Tensor, batch: Tensor) -> Tuple[Tensor, Tensor, Tensor]:
     r"""Average point features over every superpoint of a packed batch.
@@ -44,9 +46,7 @@ def superpoint_pool(x: Tensor, superpoint: Tensor, batch: Tensor) -> Tuple[Tenso
     # One integer key per (scene, id rank): a 1-D unique sorts far faster than the row-wise `unique(dim=1)`.
     key = batch.long() * superpoint.numel() + torch.unique(superpoint, return_inverse=True)[1]
     keys, index = torch.unique(key, return_inverse=True)
-    # A mean over thousands of points is wrong in half precision.
-    single = x.to(torch.promote_types(x.dtype, torch.float32))
-    features = scatter(single, index, dim=0, dim_size=keys.numel(), reduce="mean").to(x.dtype)
+    features = stable_scatter(x, index, dim=0, dim_size=keys.numel(), reduce="mean")
     return features, index, keys // superpoint.numel()
 
 
