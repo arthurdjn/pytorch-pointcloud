@@ -3,7 +3,6 @@
 {{ paper("2007.16100") }}
 """
 
-from types import SimpleNamespace
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -43,32 +42,14 @@ if TYPE_CHECKING:
     import torchsparse
     import torchsparse.nn as spnn
     import torchsparse.nn.functional as spF
-    from torchsparse.tensor import SparseTensor
+    from torchsparse.tensor import PointTensor, SparseTensor
 
 
 torchsparse, _ = optional_import("torchsparse", url=_TORCHSPARSE_GITHUB_URL)
 spnn, _ = optional_import("torchsparse.nn", url=_TORCHSPARSE_GITHUB_URL)
 spF, _ = optional_import("torchsparse.nn.functional", url=_TORCHSPARSE_GITHUB_URL)
+PointTensor, _ = optional_import("torchsparse.tensor", "PointTensor", url=_TORCHSPARSE_GITHUB_URL)
 SparseTensor, _ = optional_import("torchsparse.tensor", "SparseTensor", url=_TORCHSPARSE_GITHUB_URL)
-
-
-class PointTensor:
-    r"""Point features with the point to voxel mappings already computed, one per voxel stride.
-
-    The voxelization helpers (`initial_voxelize`, `point_to_voxel`, `voxel_to_point`) share the mappings and expect
-    the coordinates in batch-first layout $[b, x, y, z]$, like the `C` of a `SparseTensor` of `torchsparse`.
-
-    Args:
-        feats: Point features $(N, C)$, stored as `F`.
-        coords: Batch-first point coordinates $(N, 4)$, stored as `C`.
-        stride: Voxel stride of the coordinates, stored as `s`.
-    """
-
-    def __init__(self, feats: Tensor, coords: Tensor, stride: Union[int, Tuple[int, ...]] = 1) -> None:
-        self.F = feats
-        self.C = coords
-        self.s = ensure_tuple_size(stride, 3)
-        self._caches = SimpleNamespace(idx_query={}, idx_query_devox={}, weights_devox={})
 
 
 def _sphashquery(query: Tensor, target: Tensor, kernel_size: int = 1) -> Tensor:
@@ -87,7 +68,7 @@ def _sphashquery(query: Tensor, target: Tensor, kernel_size: int = 1) -> Tensor:
 
 
 def initial_voxelize(z: "PointTensor", init_res: float = 1.0, after_res: float = 1.0) -> "SparseTensor":
-    """Aggregate a `PointTensor` into a `SparseTensor` of voxel features.
+    """Aggregate a `PointTensor` with batch-first coordinates into a `SparseTensor` of voxel features.
 
     Mutates `z.C` to the rescaled (voxel-unit) float coordinates so subsequent
     `voxel_to_point` calls can stay in voxel space.
@@ -102,14 +83,14 @@ def initial_voxelize(z: "PointTensor", init_res: float = 1.0, after_res: float =
 
     sparse_feat = scatter(z.F, idx_query.long(), dim=0, reduce="mean")
     new_tensor = SparseTensor(sparse_feat, sparse_pos, 1)
-    z._caches.idx_query[z.s] = idx_query
+    z.additional_features["idx_query"][new_tensor.s] = idx_query
     z.C = new_float_pos
     return new_tensor
 
 
 def point_to_voxel(x: "SparseTensor", z: "PointTensor") -> "SparseTensor":
     """Aggregate point features (`z.F`) onto the voxel grid of `x`."""
-    if z._caches.idx_query.get(x.s) is None:
+    if x.s not in z.additional_features["idx_query"]:
         # x.C has been downsampled by stride x.s[0]; re-query against the new grid.
         new_int_pos = torch.cat(
             [
@@ -119,9 +100,9 @@ def point_to_voxel(x: "SparseTensor", z: "PointTensor") -> "SparseTensor":
             1,
         )
         idx_query = _sphashquery(new_int_pos, x.C)
-        z._caches.idx_query[x.s] = idx_query
+        z.additional_features["idx_query"][x.s] = idx_query
     else:
-        idx_query = z._caches.idx_query[x.s]
+        idx_query = z.additional_features["idx_query"][x.s]
 
     # Points whose voxel isn't in `x` (idx -1, rare boundary cases) are excluded from the mean.
     # Masking keeps the cached idx_query intact; an in-place clamp would destroy the -1 sentinel.
@@ -135,7 +116,7 @@ def point_to_voxel(x: "SparseTensor", z: "PointTensor") -> "SparseTensor":
 
 def voxel_to_point(x: "SparseTensor", z: "PointTensor", nearest: bool = False) -> "PointTensor":
     """Trilinearly interpolate voxel features (`x.F`) at point positions (`z.C`)."""
-    if z._caches.idx_query_devox.get(x.s) is None or z._caches.weights_devox.get(x.s) is None:
+    if x.s not in z.idx_query:
         point_pos_float = torch.cat(
             [z.C[:, 0].int().view(-1, 1), z.C[:, 1:] / x.s[0]],
             1,
@@ -148,22 +129,12 @@ def voxel_to_point(x: "SparseTensor", z: "PointTensor", nearest: bool = False) -
             weights[:, 1:] = 0.0
             idx_query[:, 1:] = -1
 
-        new_feat = spF.spdevoxelize(x.F, idx_query, weights)
-        new_tensor = PointTensor(new_feat, z.C)
-        new_tensor._caches = z._caches
-        new_tensor._caches.idx_query_devox[x.s] = idx_query
-        new_tensor._caches.weights_devox[x.s] = weights
-        z._caches.idx_query_devox[x.s] = idx_query
-        z._caches.weights_devox[x.s] = weights
-    else:
-        new_feat = spF.spdevoxelize(
-            x.F,
-            z._caches.idx_query_devox.get(x.s),
-            z._caches.weights_devox.get(x.s),
-        )
-        new_tensor = PointTensor(new_feat, z.C)
-        new_tensor._caches = z._caches
+        z.idx_query[x.s] = idx_query
+        z.weights[x.s] = weights
 
+    new_feat = spF.spdevoxelize(x.F, z.idx_query[x.s], z.weights[x.s])
+    new_tensor = PointTensor(new_feat, z.C, z.idx_query, z.weights)
+    new_tensor.additional_features = z.additional_features
     return new_tensor
 
 

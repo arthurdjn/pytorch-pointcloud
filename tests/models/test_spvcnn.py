@@ -6,7 +6,6 @@ from torch import Tensor
 
 from torch_pointcloud.layers.torchsparse_blocks import TorchSparseResidualBlock
 from torch_pointcloud.models.spvcnn import (
-    PointTensor,
     SPVCNNClassification,
     SPVCNNDecoder,
     SPVCNNDecoderBlock,
@@ -211,7 +210,7 @@ def test_spvcnn_semantickitti_transform_back_projects_to_full_resolution() -> No
 
 
 def test_spvcnn_point_to_voxel_masks_out_of_grid_points() -> None:
-    from torchsparse.tensor import SparseTensor
+    from torchsparse.tensor import PointTensor, SparseTensor
 
     x_voxels = SparseTensor(
         feats=torch.zeros(2, 1).cuda(),
@@ -227,11 +226,11 @@ def test_spvcnn_point_to_voxel_masks_out_of_grid_points() -> None:
     assert out.F.shape == (2, 1)
     assert out.F[0].item() == 3.0
     assert out.F[1].item() == 0.0
-    assert int(x_points._caches.idx_query[x_voxels.s].min()) == -1
+    assert int(x_points.additional_features["idx_query"][x_voxels.s].min()) == -1
 
 
 def test_spvcnn_voxel_to_point_matches_trilinear_sparse_devoxelize() -> None:
-    from torchsparse.tensor import SparseTensor
+    from torchsparse.tensor import PointTensor, SparseTensor
 
     torch.manual_seed(0)
     coords = torch.unique(torch.cat([torch.randint(0, 2, (80, 1)), torch.randint(0, 6, (80, 3))], dim=1), dim=0)
