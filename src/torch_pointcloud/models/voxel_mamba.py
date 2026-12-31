@@ -491,6 +491,8 @@ class VoxelMambaDetection(DetectionModel):
         upsample_strides: 2D backbone upsample factors per level.
         num_upsample_filters: 2D backbone upsample channels per level.
         shared_conv_channels: Channels of the head's shared conv.
+        iou_rectifier: Per-class exponent of the IoU rescoring in `decode`, one entry per class; `None` keeps the
+            class scores.
         rms_norm: Use `RMSNorm` inside the Mamba blocks.
         fused_add_norm: Use the fused add+norm kernel inside the Mamba blocks.
         norm_epsilon: LayerNorm epsilon for the Mamba output norms.
@@ -511,6 +513,7 @@ class VoxelMambaDetection(DetectionModel):
         upsample_strides: Sequence[float] = (1, 2, 4),
         num_upsample_filters: Sequence[int] = (128, 128, 128),
         shared_conv_channels: int = 64,
+        iou_rectifier: Optional[Sequence[float]] = None,
         rms_norm: bool = True,
         fused_add_norm: bool = True,
         norm_epsilon: float = 1e-5,
@@ -529,6 +532,7 @@ class VoxelMambaDetection(DetectionModel):
         self.upsample_strides = upsample_strides
         self.num_upsample_filters = num_upsample_filters
         self.shared_conv_channels = shared_conv_channels
+        self.iou_rectifier = iou_rectifier
         self.rms_norm = rms_norm
         self.fused_add_norm = fused_add_norm
         self.norm_epsilon = norm_epsilon
@@ -615,7 +619,7 @@ class VoxelMambaDetection(DetectionModel):
         *,
         score_threshold: float = 0.0,
         top_k: int = 500,
-        iou_rectifier: Sequence[float] = (0.68, 0.71, 0.65),
+        iou_rectifier: Optional[Sequence[float]] = None,
     ) -> Detection3D:
         r"""Decode center-head predictions into raw candidate detections rescored by the predicted IoU (no NMS).
 
@@ -628,13 +632,13 @@ class VoxelMambaDetection(DetectionModel):
             score_threshold: Minimum (pre-rectification) heatmap score to keep a peak; the non-filtering
                 $0$ default returns every peak (the reference protocol filters at $0.1$).
             top_k: Number of heatmap peaks gathered per scene.
-            iou_rectifier: Per-class IoU-rectification exponent, one entry per class (the default holds
-                the reference Waymo 3-class values).
+            iou_rectifier: Per-class IoU-rectification exponent, one entry per class; the model's when `None`.
 
         Returns:
             Packed candidate detections `{"boxes": (K, 7), "scores": (K,), "labels": (K,), "batch": (K,)}`
             (PyG layout).
         """
+        iou_rectifier = self.iou_rectifier if iou_rectifier is None else iou_rectifier
         return self.head.decode(out, top_k=top_k, score_threshold=score_threshold, iou_rectifier=iou_rectifier)
 
 
@@ -658,6 +662,7 @@ class VoxelMambaDetection(DetectionModel):
         upsample_strides=(1, 2, 4),
         num_upsample_filters=(128, 128, 128),
         shared_conv_channels=64,
+        iou_rectifier=(0.68, 0.71, 0.65),
     ),
 )
 def voxel_mamba_waymo(**hparams: Any) -> VoxelMambaDetection:

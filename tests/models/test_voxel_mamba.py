@@ -129,20 +129,40 @@ def test_voxel_mamba_decode() -> None:
     assert raw["boxes"].shape[0] >= det["boxes"].shape[0]
 
 
-@pytest.mark.skipif(not (_MAMBA_SSM_AVAILABLE and _SPCONV_AVAILABLE), reason="mamba_ssm or spconv is not installed")
-def test_voxel_mamba_decode_validates_iou_rectifier_length() -> None:
-    """`iou_rectifier` must carry one exponent per class; a mismatched length raises instead of misindexing."""
+def _make_head_output(num_classes: int) -> CenterHeadOutput:
     torch.manual_seed(0)
-    model = create_model("voxel-mamba.waymo", task="detection")
-    assert isinstance(model, VoxelMambaDetection)
-    out: CenterHeadOutput = {
-        "heatmap": [torch.randn(1, 3, 4, 4)],
+    return {
+        "heatmap": [torch.randn(1, num_classes, 4, 4)],
         "center": [torch.randn(1, 2, 4, 4)],
         "center_z": [torch.randn(1, 1, 4, 4)],
         "dim": [torch.randn(1, 3, 4, 4)],
         "rot": [torch.randn(1, 2, 4, 4)],
         "iou": [torch.randn(1, 1, 4, 4)],
     }
+
+
+@pytest.mark.skipif(not (_MAMBA_SSM_AVAILABLE and _SPCONV_AVAILABLE), reason="mamba_ssm or spconv is not installed")
+def test_voxel_mamba_decodes_any_number_of_classes() -> None:
+    model = create_model("voxel-mamba.waymo", task="detection", num_classes=5, iou_rectifier=None)
+    assert isinstance(model, VoxelMambaDetection)
+    assert model.decode(_make_head_output(5), top_k=8)["boxes"].shape == (8, 7)
+
+
+@pytest.mark.skipif(not (_MAMBA_SSM_AVAILABLE and _SPCONV_AVAILABLE), reason="mamba_ssm or spconv is not installed")
+def test_voxel_mamba_decode_rescores_with_the_registered_rectifier() -> None:
+    model = create_model("voxel-mamba.waymo", task="detection")
+    assert isinstance(model, VoxelMambaDetection)
+    out = _make_head_output(3)
+    expected = model.head.decode(out, iou_rectifier=(0.68, 0.71, 0.65))
+    assert torch.equal(model.decode(out)["scores"], expected["scores"])
+
+
+@pytest.mark.skipif(not (_MAMBA_SSM_AVAILABLE and _SPCONV_AVAILABLE), reason="mamba_ssm or spconv is not installed")
+def test_voxel_mamba_decode_validates_iou_rectifier_length() -> None:
+    """`iou_rectifier` must carry one exponent per class; a mismatched length raises instead of misindexing."""
+    model = create_model("voxel-mamba.waymo", task="detection")
+    assert isinstance(model, VoxelMambaDetection)
+    out = _make_head_output(3)
     with pytest.raises(ValueError, match="iou_rectifier"):
         model.decode(out, iou_rectifier=(0.68, 0.71))
     det = model.decode(out, top_k=8)
