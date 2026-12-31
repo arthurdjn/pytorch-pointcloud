@@ -143,7 +143,9 @@ def _make_head_output(num_classes: int) -> CenterHeadOutput:
 
 @pytest.mark.skipif(not (_MAMBA_SSM_AVAILABLE and _SPCONV_AVAILABLE), reason="mamba_ssm or spconv is not installed")
 def test_voxel_mamba_decodes_any_number_of_classes() -> None:
-    model = create_model("voxel-mamba.waymo", task="detection", num_classes=5, iou_rectifier=None)
+    with pytest.raises(ValueError, match="pass the `iou_rectifier` of these classes"):
+        create_model("voxel-mamba.waymo", task="detection", num_classes=5)
+    model = create_model("voxel-mamba.waymo", task="detection", num_classes=5, iou_rectifier=0.7)
     assert isinstance(model, VoxelMambaDetection)
     assert model.decode(_make_head_output(5), top_k=8)["boxes"].shape == (8, 7)
 

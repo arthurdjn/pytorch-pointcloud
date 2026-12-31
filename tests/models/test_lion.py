@@ -94,7 +94,8 @@ def test_lion_decode_rescores_by_the_predicted_iou() -> None:
     model = create_model("lion-mamba.nuscenes.zhe-liu", task="detection").eval()
     assert isinstance(model, LIONDetection)
     out = _make_head_output(10, model.head.num_proposals)
-    raw = model.head.decode(out)["scores"]
+    raw = model.decode(out, iou_rectifier=0)["scores"]
+    assert torch.equal(raw, model.head.decode(out)["scores"])
     iou = ((out["iou"][:, 0] + 1) * 0.5).clamp(0, 1).reshape(-1)
     assert torch.allclose(model.decode(out)["scores"], (raw * iou).sqrt())
 
@@ -118,8 +119,10 @@ def test_lion_block_shifts_every_second_layer() -> None:
 
 @pytest.mark.skipif(not _SPCONV_AVAILABLE, reason="spconv is not installed")
 def test_lion_decodes_any_number_of_classes() -> None:
-    model = LIONDetection(num_classes=5).eval()
-    assert model.decode(_make_head_output(5, model.head.num_proposals))["scores"].shape == (model.head.num_proposals,)
+    model = create_model("lion-mamba.nuscenes.zhe-liu", task="detection", num_classes=5, local_max_classes=())
+    assert isinstance(model, LIONDetection)
+    num_proposals = model.head.num_proposals
+    assert model.decode(_make_head_output(5, num_proposals))["scores"].shape == (num_proposals,)
 
 
 def test_lion_window_mapping_empty_batch_element() -> None:

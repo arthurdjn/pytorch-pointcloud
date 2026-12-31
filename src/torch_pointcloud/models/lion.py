@@ -4,7 +4,7 @@
 """
 
 import math
-from typing import TYPE_CHECKING, Any, Dict, List, Optional, Sequence, Tuple
+from typing import TYPE_CHECKING, Any, Dict, List, Sequence, Tuple, Union
 
 import numpy as np
 import torch
@@ -731,8 +731,8 @@ class LIONDetection(DetectionModel):
         feature_map_stride: BEV stride of the head.
         local_max_classes: Crowded small-object class indices passed to the head (nuScenes pedestrian /
             traffic-cone); see [`TransFusionHead`][torch_pointcloud.layers.transfusion_head.TransFusionHead].
-        iou_rectifier: Per-class exponent of the IoU rescoring in `decode`, one entry per class; `None` keeps the
-            class scores.
+        iou_rectifier: Exponent of the IoU rescoring in `decode`, one for all classes or one per class; `None`
+            keeps the class scores.
         d_state: SSM state width.
         d_conv: Causal-conv kernel width.
         expand: Inner-width expansion factor of the Mamba operator.
@@ -759,11 +759,17 @@ class LIONDetection(DetectionModel):
         num_upsample_filters: Sequence[int] = (128, 128, 128),
         feature_map_stride: int = 2,
         local_max_classes: Sequence[int] = (),
-        iou_rectifier: Optional[Sequence[float]] = None,
+        iou_rectifier: Union[float, Sequence[float], None] = None,
         d_state: int = 16,
         d_conv: int = 4,
         expand: int = 2,
     ) -> None:
+        if isinstance(iou_rectifier, Sequence) and len(iou_rectifier) != num_classes:
+            raise ValueError(
+                f"`iou_rectifier` must be one exponent or one per class ({num_classes}), got {len(iou_rectifier)}: "
+                "pass the `iou_rectifier` of these classes."
+            )
+
         super().__init__(in_channels=in_channels, num_classes=num_classes)
         self.voxel_size = tuple(voxel_size)
         self.point_cloud_range = tuple(point_cloud_range)
@@ -868,7 +874,7 @@ class LIONDetection(DetectionModel):
         self,
         out: TransFusionHeadOutput,
         *,
-        iou_rectifier: Optional[Sequence[float]] = None,
+        iou_rectifier: Union[float, Sequence[float], None] = None,
     ) -> Detection3D:
         r"""Decode a forward output into raw candidate detections rescored by the predicted IoU (no NMS).
 
@@ -876,7 +882,8 @@ class LIONDetection(DetectionModel):
 
         Args:
             out: A `TransFusionHeadOutput` from `forward`.
-            iou_rectifier: Per-class IoU-rectification exponent, one entry per class; the model's when `None`.
+            iou_rectifier: IoU-rectification exponent, one for all classes or one per class; `None` takes the
+                exponents of the model and $0$ keeps the class scores.
 
         Returns:
             Packed candidate detections `{"boxes": (K, 7), "scores": (K,), "labels": (K,), "batch": (K,)}`
@@ -939,7 +946,7 @@ def checkpoint_filter_fn(state_dict: Dict[str, Any], model: nn.Module) -> Dict[s
         num_upsample_filters=(128, 128, 128),
         feature_map_stride=2,
         local_max_classes=(8, 9),
-        iou_rectifier=(0.5,) * 10,
+        iou_rectifier=0.5,
         d_state=16,
         d_conv=4,
         expand=2,

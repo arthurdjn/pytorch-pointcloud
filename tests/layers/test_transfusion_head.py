@@ -92,6 +92,7 @@ def test_head_decode_rectifies_scores_per_class() -> None:
     assert torch.allclose(det["scores"][labels == 0], scores[labels == 0])
     assert torch.allclose(det["scores"][labels == 1], iou[labels == 1])
     assert torch.allclose(det["scores"][labels == 2], (scores * iou).sqrt()[labels == 2])
+    assert torch.allclose(head.decode(out, iou_rectifier=0.5)["scores"], (scores * iou).sqrt())
 
 
 @pytest.mark.parametrize(

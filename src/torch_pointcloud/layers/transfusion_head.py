@@ -475,7 +475,7 @@ class TransFusionHead(nn.Module):
         self,
         out: TransFusionHeadOutput,
         *,
-        iou_rectifier: Optional[Sequence[float]] = None,
+        iou_rectifier: Union[float, Sequence[float], None] = None,
     ) -> Detection3D:
         r"""Decode the raw head predictions into raw candidate detections (no NMS).
 
@@ -487,7 +487,8 @@ class TransFusionHead(nn.Module):
 
         Args:
             out: The dict returned by `forward`.
-            iou_rectifier: Per-class IoU-rectification exponent, one entry per class, for a head built with `use_iou`.
+            iou_rectifier: IoU-rectification exponent, one for all classes or one per class, for a head built with
+                `use_iou`.
 
         Returns:
             Packed candidate detections `{"boxes": (K, 7), "scores": (K,), "labels": (K,), "batch": (K,)}`
@@ -505,7 +506,7 @@ class TransFusionHead(nn.Module):
 
             ```
         """
-        if iou_rectifier is not None and len(iou_rectifier) != self.num_classes:
+        if isinstance(iou_rectifier, Sequence) and len(iou_rectifier) != self.num_classes:
             raise ValueError(
                 f"`iou_rectifier` must have one entry per class ({self.num_classes}), got {len(iou_rectifier)}."
             )
@@ -526,7 +527,7 @@ class TransFusionHead(nn.Module):
         )
         if iou_rectifier is not None:
             iou = ((out["iou"][:, 0] + 1) * 0.5).clamp(0.0, 1.0)
-            rectifier = scores.new_tensor(iou_rectifier)[labels]
+            rectifier = scores.new_tensor(iou_rectifier).expand(self.num_classes)[labels]
             scores = scores.pow(1 - rectifier) * iou.pow(rectifier)
         batch = torch.arange(scores.shape[0], device=scores.device).view(-1, 1).expand_as(scores)
 
