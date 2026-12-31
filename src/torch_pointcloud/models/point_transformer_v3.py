@@ -2010,7 +2010,7 @@ def ptv3_base_scannet200(**hparams: Any) -> PointTransformerV3Segmentation:
     weights=WeightsDict(
         url="hf://torch-pointcloud/ptv3-base.s3dis-area5.pointcept/resolve/95d483ef0e186a94ffbf8302a2bba9b5ba710344/model.safetensors",
         dataset="s3dis-area5",
-        metrics={"mIoU": 72.03, "OA": 91.15},
+        metrics={"mIoU": 72.02, "OA": 91.15},
         classes=S3DIS_CLASSES,
         author="pointcept",
         license="MIT",

@@ -10,6 +10,7 @@ from torch_geometric.nn.pool.consecutive import consecutive_cluster
 from torch_geometric.utils import scatter
 
 from torch_pointcloud.ops.math import stable_scatter
+from torch_pointcloud.ops.voxelization import _divide_by_size
 
 
 class VoxelGridPool(nn.Module):
@@ -80,7 +81,7 @@ class VoxelGridPool(nn.Module):
         return_inverse: bool = False,
     ) -> Tuple[Tensor, ...]:
         if self.origin == "grid":
-            cell = torch.floor(pos / self.grid_size)
+            cell = torch.floor(_divide_by_size(pos, self.grid_size))
             cluster = voxel_grid(cell - cell.min(dim=0).values, size=1.0, batch=batch, start=0.0)
         else:
             start = scatter(pos, batch, dim=0, reduce="min")

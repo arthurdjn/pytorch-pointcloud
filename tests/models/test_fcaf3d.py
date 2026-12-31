@@ -55,6 +55,18 @@ def test_fcaf3d_encoder_rejects_channels_and_depths_of_different_lengths() -> No
 
 
 @SPCONV
+def test_fcaf3d_voxels_are_the_cells_of_the_product_with_the_inverse_size(monkeypatch: pytest.MonkeyPatch) -> None:
+    model = create_model("fcaf3d.s3dis-area5.mmdet3d", task="detection")
+    assert isinstance(model, FCAF3DDetection)
+    monkeypatch.setattr(model.encoder, "forward", lambda sparse: [sparse])
+    # Every coordinate lies on a voxel boundary, where the division and the product give other voxels.
+    pos = torch.arange(500.0).view(-1, 1).expand(-1, 3) / 100
+    stages, origin = model.forward_features(torch.rand(500, 3), pos, torch.zeros(500, dtype=torch.long))
+    cells = torch.floor(pos * (1.0 / model.voxel_size)).long().unique(dim=0)
+    assert torch.equal(stages[0].indices[:, 1:] + origin, cells)
+
+
+@SPCONV
 def test_fcaf3d_registered_variants() -> None:
     expected = {
         "fcaf3d.scannet.mmdet3d": (18, 6),

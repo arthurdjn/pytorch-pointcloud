@@ -22,6 +22,16 @@ else:
     PointToVoxel, _ = optional_import("spconv.pytorch.utils", "PointToVoxel", url=_SPCONV_GITHUB_URL)
 
 
+def _divide_by_size(pos: Tensor, size: float) -> Tensor:
+    """Positions in units of `size`, the same on CPU and CUDA, in float32 at least.
+
+    CUDA divides by a Python number as a product with its inverse, which moves points on a cell boundary to another
+    cell than on CPU. A tensor on the device divides the same way on both.
+    """
+    pos = pos.to(torch.promote_types(pos.dtype, torch.float32))
+    return pos / torch.full((), size, dtype=pos.dtype, device=pos.device)
+
+
 def dense_voxelize(x: Tensor, pos: Tensor, batch: Tensor, resolution: int, reduce: str = "mean") -> Tensor:
     r"""Pool packed point features into a dense voxel grid, one grid per point cloud.
 
@@ -310,9 +320,9 @@ def sparse_voxelize(
 ) -> Tuple[Tensor, ...]:
     r"""Pool packed point features into sparse voxels of a regular grid.
 
-    With `origin="min"` the grid starts at the minimum of the points and the voxel coordinates count from it. With
-    `origin="grid"` the voxels are the cells $\lfloor p / \text{voxel\_size} \rfloor$ of the grid through the origin of
-    `pos`, and those cells, negative ones included, are the voxel coordinates.
+    With `origin="min"` the grid of each cloud starts at the minimum of its points and the voxel coordinates count from
+    it. With `origin="grid"` the voxels are the cells $\lfloor p / \text{voxel\_size} \rfloor$ of the grid through the
+    origin of `pos`, and those cells, negative ones included, are the voxel coordinates.
 
     Args:
         x: Packed point features $(N, C)$.
@@ -328,18 +338,17 @@ def sparse_voxelize(
         The voxel features $(V, C)$, their integer coordinates $(V, 3)$ and batch index $(V,)$, plus the
         per-point voxel index $(N,)$ when `return_inverse` is `True`.
     """
-    # Ensure the position is float
-    pos = pos.float()
+    # Half-precision coordinates would round points into the neighbouring voxel.
+    pos = pos.to(torch.promote_types(pos.dtype, torch.float32))
     if origin == "grid":
-        cells = torch.cat([batch.view(-1, 1), torch.floor(pos / voxel_size).long()], dim=1)
+        cells = torch.cat([batch.view(-1, 1), torch.floor(_divide_by_size(pos, voxel_size)).long()], dim=1)
         voxels, cluster = torch.unique(cells, dim=0, return_inverse=True)
         pos_voxel, batch_voxel = voxels[:, 1:].int(), voxels[:, 0]
     else:
-        start = pos.min(0)[0]
+        start = scatter(pos, batch, dim=0, reduce="min")
         # The points are grouped by the integer cells the voxel coordinates are read from, so that no two voxels
-        # share their coordinates. A tensor on the device divides the same way on CPU and CUDA.
-        step = torch.as_tensor(voxel_size, dtype=pos.dtype, device=pos.device)
-        cells = torch.div(pos - start, step, rounding_mode="trunc")
+        # share their coordinates.
+        cells = torch.trunc(_divide_by_size(pos - start[batch], voxel_size))
         cluster = voxel_grid(cells, batch=batch, size=1.0, start=0.0)
         cluster, perm = consecutive_cluster(cluster)
         pos_voxel = cells[perm].int()
@@ -389,6 +398,9 @@ def hard_voxelize(
     each scene is voxelized independently (at most `max_num_points` points per voxel and
     `max_num_voxels` voxels per scene), then the per-scene voxels are concatenated with a leading
     batch index. Points outside `point_cloud_range` are dropped by the generator.
+
+    On CUDA the order of the voxels and the points kept in a voxel of more than `max_num_points` points change from one
+    call to the next. `dynamic_voxelize` depends on the points alone.
 
     Args:
         points: Packed point features $(N, C)$ with the first three columns the $xyz$ coordinates.
@@ -547,7 +559,7 @@ def voxel_grid_fnv(
     return_inverse: bool = False,
     return_counts: bool = False,
 ) -> Union[Tensor, Tuple[Tensor, ...]]:
-    r"""FNV-1a 64-bit hash of integer voxel-grid coordinates. $(N, D) \to (N,)$.
+    r"""FNV-1 64-bit hash of integer voxel-grid coordinates. $(N, D) \to (N,)$.
 
     Args:
         pos: Point positions of shape $(N, D)$.
@@ -564,12 +576,11 @@ def voxel_grid_fnv(
         flags enabled returns `(hashed, inverse, count)`.
     """
     if start is not None:
-        pos_grid = torch.floor((pos - start) / size).int()
-    else:
-        pos_grid = torch.floor(pos / size).int()
+        pos = pos - start
+    pos_grid = torch.floor(_divide_by_size(pos, size)).long()
     pos_grid -= pos_grid.min(0).values
 
-    # FNV-1a 64-bit hash (numpy uint64 for correct overflow semantics)
+    # FNV-1 64-bit hash (numpy uint64 for correct overflow semantics)
     arr = pos_grid.cpu().numpy().astype(np.uint64)
     hashed = np.full(arr.shape[0], 14695981039346656037, dtype=np.uint64)
     for j in range(arr.shape[1]):

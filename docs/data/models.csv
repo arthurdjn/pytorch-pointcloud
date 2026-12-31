@@ -90,14 +90,14 @@ dgcnn.s3dis-area4.an-tao,dgcnn,semantic-segmentation,s3dis-area4,true,MIT,0.99,m
 dgcnn.s3dis-area5.an-tao,dgcnn,semantic-segmentation,s3dis-area5,true,MIT,0.99,mIoU,,50.30,mIoU 50.30 · OA 84.92
 dgcnn.s3dis-area6.an-tao,dgcnn,semantic-segmentation,s3dis-area6,true,MIT,0.99,mIoU,,75.60,mIoU 75.60 · OA 92.10
 dgcnn.scannet20.an-tao,dgcnn,semantic-segmentation,scannet20,true,MIT,0.99,mIoU,49.6,52.84,mIoU 52.84 · OA 81.77
-kpfcnn-base-deform.s3dis-area5.hugues-thomas,kpconv,semantic-segmentation,s3dis-area5,true,MIT,25.85,mIoU,67.3,67.08,mIoU 67.08 · OA 89.92
-kpfcnn-base-sm-deform.s3dis-area5.hugues-thomas,kpconv,semantic-segmentation,s3dis-area5,true,MIT,25.59,mIoU,66.7,66.03,mIoU 66.03 · OA 89.52
-kpfcnn-base-sm.s3dis-area5.hugues-thomas,kpconv,semantic-segmentation,s3dis-area5,true,MIT,23.90,mIoU,65.4,65.34,mIoU 65.34 · OA 88.94
-kpfcnn-base.s3dis-area5.hugues-thomas,kpconv,semantic-segmentation,s3dis-area5,true,MIT,24.38,mIoU,66.4,66.60,mIoU 66.60 · OA 89.64
-kpfcnn-deform.parislille3d.open3d,kpconv,semantic-segmentation,parislille3d,true,MIT,14.94,mIoU,76.7,91.78,mIoU 91.78 · OA 99.42
-kpfcnn.s3dis-area3.open3d,kpconv,semantic-segmentation,s3dis-area3,true,MIT,18.34,mIoU,60,60.85,mIoU 60.85 · OA 80.69
+kpfcnn-base-deform.s3dis-area5.hugues-thomas,kpconv,semantic-segmentation,s3dis-area5,true,MIT,25.85,mIoU,67.3,66.88,mIoU 66.88 · OA 89.90
+kpfcnn-base-sm-deform.s3dis-area5.hugues-thomas,kpconv,semantic-segmentation,s3dis-area5,true,MIT,25.59,mIoU,66.7,65.95,mIoU 65.95 · OA 89.51
+kpfcnn-base-sm.s3dis-area5.hugues-thomas,kpconv,semantic-segmentation,s3dis-area5,true,MIT,23.90,mIoU,65.4,65.31,mIoU 65.31 · OA 88.99
+kpfcnn-base.s3dis-area5.hugues-thomas,kpconv,semantic-segmentation,s3dis-area5,true,MIT,24.38,mIoU,66.4,66.60,mIoU 66.60 · OA 89.63
+kpfcnn-deform.parislille3d.open3d,kpconv,semantic-segmentation,parislille3d,true,MIT,14.94,mIoU,76.7,91.86,mIoU 91.86 · OA 99.42
+kpfcnn.s3dis-area3.open3d,kpconv,semantic-segmentation,s3dis-area3,true,MIT,18.34,mIoU,60,60.99,mIoU 60.99 · OA 80.72
 kpfcnn.semantickitti.open3d,kpconv,semantic-segmentation,semantickitti,true,MIT,18.34,mIoU,58,51.03,mIoU 51.03 · OA 91.21
-kpfcnn.toronto3d.open3d,kpconv,semantic-segmentation,toronto3d,true,MIT,14.08,mIoU,65.6,62.77,mIoU 62.77 · OA 94.11
+kpfcnn.toronto3d.open3d,kpconv,semantic-segmentation,toronto3d,true,MIT,14.08,mIoU,65.6,62.87,mIoU 62.87 · OA 94.11
 litept-base.structured3d.prs-eth,litept,semantic-segmentation,structured3d,true,MIT,45.11,mIoU,85.1,,
 litept-large.nuscenes.prs-eth,litept,semantic-segmentation,nuscenes,true,MIT,85.86,mIoU,82.6,,simple/mIoU 81.11 · simple/OA 94.68
 litept-large.structured3d.prs-eth,litept,semantic-segmentation,structured3d,true,MIT,85.88,mIoU,85.4,,
@@ -132,7 +132,7 @@ pointnet2.s3dis-area1.openpoints,pointnet2,semantic-segmentation,s3dis-area1,tru
 pointnet2.s3dis-area2.openpoints,pointnet2,semantic-segmentation,s3dis-area2,true,MIT,0.97,mIoU,,48.31,mIoU 48.31 · OA 80.14
 pointnet2.s3dis-area3.openpoints,pointnet2,semantic-segmentation,s3dis-area3,true,MIT,0.97,mIoU,,76.36,mIoU 76.36 · OA 90.89
 pointnet2.s3dis-area4.openpoints,pointnet2,semantic-segmentation,s3dis-area4,true,MIT,0.97,mIoU,,60.05,mIoU 60.05 · OA 85.69
-pointnet2.s3dis-area5.openpoints,pointnet2,semantic-segmentation,s3dis-area5,true,MIT,0.97,mIoU,63.6,63.67,mIoU 63.67 · OA 88.24
+pointnet2.s3dis-area5.openpoints,pointnet2,semantic-segmentation,s3dis-area5,true,MIT,0.97,mIoU,63.6,63.66,mIoU 63.66 · OA 88.24
 pointnet2.s3dis-area5.xu-yan,pointnet2,semantic-segmentation,s3dis-area5,true,MIT,0.97,mIoU,53.5,54.38,mIoU 54.38 · OA 83.57
 pointnet2.s3dis-area6.openpoints,pointnet2,semantic-segmentation,s3dis-area6,true,MIT,0.97,mIoU,,82.46,mIoU 82.46 · OA 92.99
 pointnext-base,pointnext,semantic-segmentation,,false,,,mIoU,,,
@@ -154,7 +154,7 @@ pointnext-sm.s3dis-area1.openpoints,pointnext,semantic-segmentation,s3dis-area1,
 pointnext-sm.s3dis-area2.openpoints,pointnext,semantic-segmentation,s3dis-area2,true,MIT,0.79,mIoU,,47.63,mIoU 47.63 · OA 78.69
 pointnext-sm.s3dis-area3.openpoints,pointnext,semantic-segmentation,s3dis-area3,true,MIT,0.79,mIoU,,75.94,mIoU 75.94 · OA 91.11
 pointnext-sm.s3dis-area4.openpoints,pointnext,semantic-segmentation,s3dis-area4,true,MIT,0.79,mIoU,,59.94,mIoU 59.94 · OA 86.46
-pointnext-sm.s3dis-area5.openpoints,pointnext,semantic-segmentation,s3dis-area5,true,MIT,0.79,mIoU,64.2,64.30,mIoU 64.30 · OA 88.26
+pointnext-sm.s3dis-area5.openpoints,pointnext,semantic-segmentation,s3dis-area5,true,MIT,0.79,mIoU,64.2,64.33,mIoU 64.33 · OA 88.27
 pointnext-sm.s3dis-area6.openpoints,pointnext,semantic-segmentation,s3dis-area6,true,MIT,0.79,mIoU,,83.23,mIoU 83.23 · OA 93.17
 pointnext-xl,pointnext,semantic-segmentation,,false,,,mIoU,,,
 pointnext-xl.s3dis-area1.openpoints,pointnext,semantic-segmentation,s3dis-area1,true,MIT,41.62,mIoU,,79.59,mIoU 79.59 · OA 91.22
@@ -165,7 +165,7 @@ pointnext-xl.s3dis-area5.openpoints,pointnext,semantic-segmentation,s3dis-area5,
 ptv2-base.scannet20,point_transformer_v2,semantic-segmentation,scannet20,false,,11.32,mIoU,,,
 ptv2-base.scannet200,point_transformer_v2,semantic-segmentation,scannet200,false,,11.33,mIoU,,,
 ptv3-base.nuscenes.pointcept,point_transformer_v3,semantic-segmentation,nuscenes,true,MIT,46.16,mIoU,80.3,80.21,mIoU 80.21 · OA 94.62 · simple/mIoU 78.32 · simple/OA 94.25
-ptv3-base.s3dis-area5.pointcept,point_transformer_v3,semantic-segmentation,s3dis-area5,true,MIT,46.19,mIoU,73.6,72.03,mIoU 72.03 · OA 91.15
+ptv3-base.s3dis-area5.pointcept,point_transformer_v3,semantic-segmentation,s3dis-area5,true,MIT,46.19,mIoU,73.6,72.02,mIoU 72.02 · OA 91.15
 ptv3-base.scannet20.pointcept,point_transformer_v3,semantic-segmentation,scannet20,true,MIT,46.17,mIoU,77.6,77.42,mIoU 77.42 · OA 92.00
 ptv3-base.scannet200.pointcept,point_transformer_v3,semantic-segmentation,scannet200,true,MIT,46.18,mIoU,35.3,35.12,mIoU 35.12 · OA 83.31
 ptv3-ppt.s3dis-area5.pointcept,point_transformer_v3,semantic-segmentation,s3dis-area5,true,MIT,36.94,mIoU,75.4,74.04,mIoU 74.04 · OA 92.29 · simple/mIoU 72.71 · simple/OA 91.74

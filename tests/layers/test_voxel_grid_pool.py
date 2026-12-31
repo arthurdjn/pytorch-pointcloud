@@ -4,7 +4,7 @@ import pytest
 import torch
 
 from torch_pointcloud.layers.voxel_grid_pool import VoxelGridPool
-from torch_pointcloud.utils.imports import _PYG_LIB_AVAILABLE
+from torch_pointcloud.utils.imports import _CUDA_AVAILABLE, _PYG_LIB_AVAILABLE
 
 
 @pytest.mark.skipif(not _PYG_LIB_AVAILABLE, reason="pyg-lib is not installed")
@@ -47,6 +47,27 @@ def test_voxel_grid_pool_grid_origin_is_independent_of_other_clouds() -> None:
     )
 
     assert torch.allclose(pos_batched[inverse_batched[:2000]], pos_alone[inverse_alone], atol=1e-6)
+
+
+@pytest.mark.skipif(not _PYG_LIB_AVAILABLE, reason="pyg-lib is not installed")
+@pytest.mark.skipif(not _CUDA_AVAILABLE, reason="the cells are compared between the CPU and CUDA")
+@pytest.mark.parametrize("dtype", [pytest.param(torch.float32), pytest.param(torch.float16)])
+def test_voxel_grid_pool_gives_the_same_cells_on_cuda(dtype: torch.dtype) -> None:
+    torch.manual_seed(0)
+    pos = (torch.randint(-3000, 3000, (5000, 3)) / 1000.0).to(dtype)
+    batch = torch.zeros(5000, dtype=torch.long)
+    pool = VoxelGridPool(grid_size=0.05)
+    inverse = pool(pos, pos, batch, return_inverse=True)[3]
+    inverse_cuda = pool(pos.cuda(), pos.cuda(), batch.cuda(), return_inverse=True)[3]
+    assert torch.equal(inverse, inverse_cuda.cpu())
+
+
+@pytest.mark.skipif(not _PYG_LIB_AVAILABLE, reason="pyg-lib is not installed")
+def test_voxel_grid_pool_keeps_a_fractional_size_on_integer_positions() -> None:
+    pos = torch.arange(20).view(-1, 1).expand(-1, 3)
+    pool = VoxelGridPool(grid_size=0.5)
+    _, pos_cell, _ = pool(torch.rand(20, 1), pos, torch.zeros(20, dtype=torch.long))
+    assert torch.equal(pos_cell, pos)
 
 
 def test_voxel_grid_pool_rejects_bad_arguments() -> None:

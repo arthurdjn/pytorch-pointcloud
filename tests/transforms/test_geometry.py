@@ -1,4 +1,5 @@
 import math
+from typing import Literal
 
 import pytest
 import torch
@@ -6,7 +7,7 @@ import torch
 import torch_pointcloud.transforms as T
 import torch_pointcloud.transforms.functional as F
 from torch_pointcloud.transforms import Voxelize
-from torch_pointcloud.utils.imports import _PYG_LIB_AVAILABLE
+from torch_pointcloud.utils.imports import _CUDA_AVAILABLE, _PYG_LIB_AVAILABLE
 
 
 def test_center_bbox() -> None:
@@ -293,6 +294,27 @@ def test_quantize_matches_voxelize_grid_representatives() -> None:
     grid = F.quantize(pos, size=0.1)
     voxelized = Voxelize(pos_key="pos", pos_reduce="grid", size=0.1, dst_inverse_key="inverse")({"pos": pos})
     assert torch.equal(voxelized["pos"][voxelized["inverse"]], grid)
+
+
+@pytest.mark.skipif(not _CUDA_AVAILABLE, reason="the cells are compared between the CPU and CUDA")
+@pytest.mark.parametrize("rounding", [pytest.param("floor"), pytest.param("nearest")])
+@pytest.mark.parametrize(
+    ("dtype", "unit", "size"),
+    [
+        pytest.param(torch.float32, 1000, 0.02, id="float32"),
+        pytest.param(torch.float16, 1000, 0.02, id="float16"),
+        pytest.param(torch.int64, 1, 14.0, id="int64"),
+    ],
+)
+def test_quantize_gives_the_same_cells_on_cuda(
+    dtype: torch.dtype,
+    unit: int,
+    size: float,
+    rounding: Literal["floor", "nearest"],
+) -> None:
+    torch.manual_seed(0)
+    pos = (torch.randint(-3000, 3000, (5000, 3)) / unit).to(dtype)
+    assert torch.equal(F.quantize(pos, size, rounding), F.quantize(pos.cuda(), size, rounding).cpu())
 
 
 def test_quantize_empty_and_invalid_size() -> None:

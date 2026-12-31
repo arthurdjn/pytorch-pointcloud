@@ -1641,7 +1641,7 @@ def pointnext_sm_s3dis_area4_seg(**hparams: Any) -> PointNeXtSegmentation:
     weights=WeightsDict(
         url="hf://torch-pointcloud/pointnext-sm.s3dis-area5.openpoints/resolve/9ced8297997443c421ab240fe9e0d3879478f14a/model.safetensors",
         dataset="s3dis-area5",
-        metrics={"mIoU": 64.30, "OA": 88.26},
+        metrics={"mIoU": 64.33, "OA": 88.27},
         classes=S3DIS_CLASSES,
         author="openpoints",
         license="MIT",

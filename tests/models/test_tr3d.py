@@ -54,6 +54,18 @@ def test_tr3d_neck_outputs_one_level_per_stage_but_the_coarsest(
 
 
 @SPCONV
+def test_tr3d_voxels_are_the_cells_of_the_product_with_the_inverse_size(monkeypatch: pytest.MonkeyPatch) -> None:
+    model = create_model("tr3d.s3dis-area5.mmdet3d", task="detection")
+    assert isinstance(model, TR3DDetection)
+    monkeypatch.setattr(model.encoder, "forward", lambda sparse: [sparse])
+    # Every coordinate lies on a voxel boundary, where the division and the product give other voxels.
+    pos = torch.arange(500.0).view(-1, 1).expand(-1, 3) / 100
+    stages, origin = model.forward_features(torch.rand(500, 3), pos, torch.zeros(500, dtype=torch.long))
+    cells = torch.floor(pos * (1.0 / model.voxel_size)).long().unique(dim=0)
+    assert torch.equal(stages[0].indices[:, 1:] + origin, cells)
+
+
+@SPCONV
 def test_tr3d_registered_variants() -> None:
     expected = {"tr3d.scannet.mmdet3d": (18, 6), "tr3d.sunrgbd.mmdet3d": (10, 8), "tr3d.s3dis-area5.mmdet3d": (5, 6)}
     for name, (num_classes, num_box_outputs) in expected.items():
