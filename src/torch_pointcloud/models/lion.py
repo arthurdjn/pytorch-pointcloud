@@ -89,6 +89,15 @@ class BiMamba(nn.Module):
 
         self.out_proj = nn.Linear(self.d_inner, d_model, bias=False)
         self.register_buffer("_eye", torch.eye(self.d_inner), persistent=False)
+        self.reset_parameters()
+
+    def reset_parameters(self) -> None:
+        r"""Start both scans as `mamba_ssm.Mamba` does: decay rates $1 \ldots N$ and step sizes in $[0.001, 0.1]$."""
+        for a_log, dt_proj in ((self.A_log, self.dt_proj), (self.A_b_log, self.dt_proj_b)):
+            step = torch.empty(self.d_inner).uniform_(math.log(0.001), math.log(0.1)).exp()
+            with torch.no_grad():
+                a_log.copy_(torch.arange(1, self.d_state + 1).log())
+                dt_proj.bias.copy_(step.expm1().log())  # softplus(bias) = step
 
     def _scan(
         self,
@@ -500,7 +509,7 @@ class LIONBlock(nn.Module):
         window_shape: Window size $(w_x, w_y, w_z)$.
         group_size: Mamba group length.
         direction: Serialization directions.
-        shift: Whether the second layer per level uses shifted windows.
+        shift: Whether every second layer uses shifted windows.
         d_state: SSM state width.
         d_conv: Causal-conv kernel width.
         expand: Inner-width expansion factor.
@@ -521,7 +530,7 @@ class LIONBlock(nn.Module):
     ) -> None:
         super().__init__()
         self.down_scales = [list(s) for s in down_scales]
-        shifts = [False, shift]
+        shifts = [shift and idx % 2 == 1 for idx in range(depth)]
         mamba_kwargs: Dict[str, Any] = dict(d_state=d_state, d_conv=d_conv, expand=expand)
 
         self.encoder = nn.ModuleList()
