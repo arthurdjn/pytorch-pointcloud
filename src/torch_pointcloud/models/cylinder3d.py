@@ -62,9 +62,9 @@ class Cylinder3DSegmentation(SemanticSegmentationModel):
     loss = torch.nn.functional.cross_entropy(logits, target, ignore_index=-1)
     ```
 
-    Run mixed precision inference under `torch.autocast`, not `.half()`: `.half()` also rounds the positions and the grid
-    bounds to float16, which moves points to neighboring voxels. Fine-tune the released weights in float32: under any
-    autocast `spconv` trains in float16, where their activations overflow.
+    Run mixed precision inference under `torch.autocast`, not `.half()`: `.half()` also rounds the positions and the
+    grid bounds to float16, which moves points to neighboring voxels. Fine-tune the released weights in float32: under
+    any autocast `spconv` trains in float16, where their activations overflow.
 
     Args:
         in_channels: Point feature channels, without the coordinates (e.g. $1$ for the LiDAR intensity).

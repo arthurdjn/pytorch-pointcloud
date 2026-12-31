@@ -10,7 +10,8 @@ from torch_pointcloud.ops.cluster import _ensure_sorted_batch
 def gaussian_kernel_density(x: Tensor, batch: Tensor, bandwidth: float) -> Tensor:
     r"""Computes the Gaussian Kernel Density (KDE) for a given tensor.
 
-    The kernel is divided by $2.5 \cdot \text{bandwidth}$ whatever $C$ is, as in PointConv: the density is up to a scale.
+    The kernel is divided by $2.5 \cdot \text{bandwidth}$ whatever $C$ is, as in PointConv: the density is known up to
+    a scale.
 
     Args:
         x: The input tensor of shape $(N, C)$.
