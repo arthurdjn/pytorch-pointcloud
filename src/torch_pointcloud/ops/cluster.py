@@ -16,17 +16,21 @@ from torch_pointcloud.utils.types import OptTensor
 FPS_TAKES_SAMPLE_RATIOS = not hasattr(torch_geometric.typing, "WITH_FPS")
 
 
-# torch-geometric 2.8 reads a strided tensor, such as a column of a table, as if it were contiguous: the two checks
-# return the contiguous tensor its kernels need.
-def _check_sorted_batch(batch: OptTensor, name: str) -> OptTensor:
+# torch-geometric 2.8 takes int64 batches only and reads a strided tensor, such as a column of a table, as if it were
+# contiguous: the two functions return the tensor its kernels need.
+def _ensure_sorted_batch(batch: OptTensor, name: str, num_points: int) -> OptTensor:
     if batch is None:
         return None
+    if batch.numel() != num_points:
+        raise ValueError(
+            f"`{name}` must hold one index per point; got {batch.numel()} indices for {num_points} points."
+        )
     if batch.numel() > 1 and bool((batch[1:] < batch[:-1]).any()):
         raise ValueError(f"`{name}` must be sorted in non-decreasing order.")
-    return batch.contiguous()
+    return batch.long().contiguous()
 
 
-def _check_packed_2d(src: Tensor, name: str) -> Tensor:
+def _ensure_packed_2d(src: Tensor, name: str) -> Tensor:
     if src.dim() != 2:
         raise ValueError(
             f"`{name}` must be a packed 2D tensor of shape (N, D); got shape {tuple(src.shape)}. Point clouds "
@@ -40,8 +44,7 @@ def _common_batch_size(batch_x: OptTensor, batch_y: OptTensor) -> Optional[int]:
     """The number of samples of two sorted batches, either of which may hold no point of the last ones."""
     if batch_x is None or batch_y is None:
         return None
-    last = torch.cat([batch_x[-1:], batch_y[-1:]])
-    return int(last.max()) + 1 if last.numel() > 0 else 0
+    return int(torch.maximum(batch_x[-1], batch_y[-1])) + 1
 
 
 def knn(
@@ -79,11 +82,14 @@ def knn(
     Returns:
         The nearest neighbors of shape $(2, M \cdot k)$.
     """
-    x, y = _check_packed_2d(x, "x"), _check_packed_2d(y, "y")
-    batch_x, batch_y = _check_sorted_batch(batch_x, "batch_x"), _check_sorted_batch(batch_y, "batch_y")
+    x, y = _ensure_packed_2d(x, "x"), _ensure_packed_2d(y, "y")
+    batch_x = _ensure_sorted_batch(batch_x, "batch_x", x.size(0))
+    batch_y = _ensure_sorted_batch(batch_y, "batch_y", y.size(0))
+    if x.size(0) == 0 or y.size(0) == 0:
+        return torch.empty((2, 0), dtype=torch.long, device=x.device)
+
     if batch_size is None:
         batch_size = _common_batch_size(batch_x, batch_y)
-
     return pool.knn(
         x=x,
         y=y,
@@ -179,8 +185,10 @@ def knn_graph(
     Returns:
         Edge index of shape $(2, k \cdot N)$.
     """
-    x = _check_packed_2d(x, "x")
-    batch = _check_sorted_batch(batch, "batch")
+    x = _ensure_packed_2d(x, "x")
+    batch = _ensure_sorted_batch(batch, "batch", x.size(0))
+    if x.size(0) == 0:
+        return torch.empty((2, 0), dtype=torch.long, device=x.device)
 
     return pool.knn_graph(
         x=x,
@@ -288,12 +296,12 @@ def fps(
     if ratio is not None and num_nodes is not None:
         raise ValueError("Only one of `ratio` or `num_nodes` can be provided.")
 
-    src = _check_packed_2d(src, "src")
-    if batch is not None and src.size(0) != batch.numel():
-        raise ValueError(f"Size of `src` ({src.size(0)}) must match size of `batch` ({batch.numel()}).")
-    batch = _check_sorted_batch(batch, "batch")
+    src = _ensure_packed_2d(src, "src")
+    batch = _ensure_sorted_batch(batch, "batch", src.size(0))
+    if src.size(0) == 0:
+        raise ValueError("`src` must hold at least one point to sample.")
 
-    if batch is not None and batch.numel() > 0:
+    if batch is not None:
         sample_counts = batch.bincount()
         if bool((sample_counts == 0).any()):
             empty = int((sample_counts == 0).nonzero()[0].item())
@@ -473,8 +481,9 @@ def radius(
         Centroids with no in-ball neighbors emit zero edges; pooling leaves those
         rows at the reduction identity.
     """
-    x, y = _check_packed_2d(x, "x"), _check_packed_2d(y, "y")
-    batch_x, batch_y = _check_sorted_batch(batch_x, "batch_x"), _check_sorted_batch(batch_y, "batch_y")
+    x, y = _ensure_packed_2d(x, "x"), _ensure_packed_2d(y, "y")
+    batch_x = _ensure_sorted_batch(batch_x, "batch_x", x.size(0))
+    batch_y = _ensure_sorted_batch(batch_y, "batch_y", y.size(0))
     if x.size(0) == 0 or y.size(0) == 0:
         empty = torch.empty(0, dtype=torch.long, device=x.device)
         return empty, empty
@@ -528,8 +537,10 @@ def radius_graph(
     Returns:
         Edge index of shape $(2, E)$.
     """
-    x = _check_packed_2d(x, "x")
-    batch = _check_sorted_batch(batch, "batch")
+    x = _ensure_packed_2d(x, "x")
+    batch = _ensure_sorted_batch(batch, "batch", x.size(0))
+    if x.size(0) == 0:
+        return torch.empty((2, 0), dtype=torch.long, device=x.device)
 
     return pool.radius_graph(x, r, batch, loop=loop, max_num_neighbors=max_num_neighbors, flow=flow)
 
@@ -847,7 +858,7 @@ def region_grow(
 
         ```
     """
-    _check_packed_2d(pos, "pos")
+    pos = _ensure_packed_2d(pos, "pos")
     num_points = pos.size(0)
     if num_points == 0:
         return torch.empty(0, dtype=torch.long, device=pos.device)
@@ -967,10 +978,10 @@ def mean_shift(
 
         ```
     """
-    _check_packed_2d(x, "x")
+    x = _ensure_packed_2d(x, "x")
+    batch = _ensure_sorted_batch(batch, "batch", x.size(0))
     if batch is None:
         batch = torch.zeros(x.size(0), dtype=torch.long, device=x.device)
-    _check_sorted_batch(batch, "batch")
 
     labels = torch.full((x.size(0),), -1, dtype=torch.long, device=x.device)
     sizes = torch.bincount(batch).tolist() if batch.numel() else []

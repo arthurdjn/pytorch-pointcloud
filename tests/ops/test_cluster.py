@@ -324,6 +324,7 @@ def test_radius_graph_keeps_edges_inside_each_sample() -> None:
 
 
 @pytest.mark.skipif(not _PYG_LIB_AVAILABLE, reason="pyg-lib is not installed")
+@pytest.mark.parametrize("dtype", [pytest.param(torch.int32, id="int32"), pytest.param(torch.int64, id="int64")])
 @pytest.mark.parametrize(
     "search",
     [
@@ -335,11 +336,13 @@ def test_radius_graph_keeps_edges_inside_each_sample() -> None:
         pytest.param(lambda pos, batch: fps(pos, batch, num_nodes=8, random_start=False), id="fps"),
     ],
 )
-def test_cluster_ops_take_the_columns_of_a_table(search: Callable[[Tensor, Tensor], Tensor]) -> None:
+def test_cluster_ops_take_the_columns_of_a_table(
+    search: Callable[[Tensor, Tensor], Tensor], dtype: torch.dtype
+) -> None:
     table = torch.rand(60, 7, generator=torch.Generator().manual_seed(0))
-    indices = torch.stack([torch.arange(60) // 20, torch.arange(60), torch.arange(60)], dim=1)
+    indices = torch.stack([torch.arange(60) // 20, torch.arange(60), torch.arange(60)], dim=1).to(dtype)
     pos, batch = table[:, :3], indices[:, 0]
-    assert torch.equal(search(pos, batch), search(pos.contiguous(), batch.contiguous()))
+    assert torch.equal(search(pos, batch), search(pos.contiguous(), batch.long().contiguous()))
 
 
 @pytest.mark.skipif(not _PYG_LIB_AVAILABLE, reason="pyg-lib is not installed")
@@ -366,11 +369,38 @@ def test_radius_drops_the_points_at_exactly_the_radius(sort: bool) -> None:
     assert torch.equal(row, torch.arange(27)) and torch.equal(col, row)
 
 
-@pytest.mark.parametrize("sort", [pytest.param(False, id="plain"), pytest.param(True, id="sort")])
-def test_radius_without_points_returns_no_edge(sort: bool) -> None:
+@pytest.mark.parametrize(
+    "search",
+    [
+        pytest.param(lambda x, y: knn(x, y, 2), id="knn"),
+        pytest.param(lambda x, y: torch.stack(radius(x, y, 1.0)), id="radius"),
+        pytest.param(lambda x, y: torch.stack(radius(x, y, 1.0, sort=True)), id="radius-sort"),
+        pytest.param(lambda x, y: knn_graph(x[: len(y)], 2), id="knn_graph"),
+        pytest.param(lambda x, y: radius_graph(x[: len(y)], 1.0), id="radius_graph"),
+    ],
+)
+def test_neighbor_search_without_points_returns_no_edge(search: Callable[[Tensor, Tensor], Tensor]) -> None:
     pos, empty = torch.rand(5, 3), torch.zeros(0, 3)
-    assert [index.shape for index in radius(empty, pos, r=1.0, sort=sort)] == [(0,), (0,)]
-    assert [index.shape for index in radius(pos, empty, r=1.0, sort=sort)] == [(0,), (0,)]
+    assert search(empty, pos).shape == search(pos, empty).shape == (2, 0)
+
+
+def test_fps_without_points_raises() -> None:
+    with pytest.raises(ValueError, match="at least one point"):
+        fps(torch.zeros(0, 3), num_nodes=2)
+
+
+@pytest.mark.parametrize(
+    "search",
+    [
+        pytest.param(lambda pos, batch: knn(pos, pos, 4, batch, batch), id="knn"),
+        pytest.param(lambda pos, batch: knn_graph(pos, 4, batch), id="knn_graph"),
+        pytest.param(lambda pos, batch: radius(pos, pos, 0.5, batch, batch), id="radius"),
+        pytest.param(lambda pos, batch: radius_graph(pos, 0.5, batch), id="radius_graph"),
+    ],
+)
+def test_neighbor_search_batch_length_mismatch_raises(search: Callable[[Tensor, Tensor], Tensor]) -> None:
+    with pytest.raises(ValueError, match="one index per point; got 9 indices for 6 points"):
+        search(torch.rand(6, 3), torch.zeros(9, dtype=torch.long))
 
 
 def test_cluster_ops_reject_padded_input() -> None:
@@ -402,9 +432,9 @@ def test_fps_src_batch_length_mismatch_raises() -> None:
     too, instead of a bare AssertionError deep inside the kernel."""
     src = torch.randn(100, 3)
     batch = torch.zeros(90, dtype=torch.long)
-    with pytest.raises(ValueError, match=r"Size of `src` \(100\) must match size of `batch` \(90\)"):
+    with pytest.raises(ValueError, match="one index per point; got 90 indices for 100 points"):
         fps(src, batch=batch, ratio=0.5)
-    with pytest.raises(ValueError, match=r"Size of `src` \(100\) must match size of `batch` \(90\)"):
+    with pytest.raises(ValueError, match="one index per point; got 90 indices for 100 points"):
         fps(src, batch=batch, num_nodes=10)
 
 
