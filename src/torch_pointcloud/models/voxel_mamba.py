@@ -387,7 +387,6 @@ class VoxelMambaBackbone(nn.Module):
     ) -> None:
         super().__init__()
         self.d_model = d_model
-        self.num_stage = list(num_stage)
         self.extra_down = extra_down
         self.sparse_shape = [int(grid_size[2]) + 1, int(grid_size[1]), int(grid_size[0])]
         conv_kwargs: Dict[str, Any] = dict(norm="batch_norm", norm_kwargs=dict(eps=1e-3, momentum=0.01))

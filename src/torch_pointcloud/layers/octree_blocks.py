@@ -21,15 +21,6 @@ Octree, _ = optional_import("ocnn.octree", "Octree", url=_OCNN_GITHUB_URL)
 MAX_BUFFER = int(2e8)
 
 
-def _disable_triton() -> None:
-    # OCNN 2.3.x defaults octree convs to a GPU-only Triton implicit-GEMM kernel whose split-K reductions
-    # drift from the deterministic GEMM the pretrained weights were exported with (and cannot run on CPU).
-    # Force the deterministic path so convs reproduce the reference outputs and run on CPU. The
-    # implementation is chosen when the conv module is constructed, so this must run before building any
-    # `ocnn` conv (including convs that take no `method`, e.g. OctFormer's CPE `OctreeGroupConv`).
-    ocnn.nn.octree_conv.DISABLE_TRITON = True
-
-
 class OctreeConvBlock(nn.Module):
     r"""Octree convolution followed by normalization and activation.
 
@@ -78,7 +69,6 @@ class OctreeConvBlock(nn.Module):
         act_kwargs = act_kwargs or {}
         norm_kwargs = norm_kwargs or {}
 
-        _disable_triton()
         self.conv = ocnn.nn.OctreeConv(
             in_channels,
             out_channels,
@@ -95,11 +85,10 @@ class OctreeConvBlock(nn.Module):
 
     def forward(self, x: Tensor, octree: Octree, depth: int) -> Tensor:
         x = self.conv(x, octree, depth)
-        if self.act is not None and self.act_first:
+        if self.act_first:
             x = self.act(x)
-        if self.norm is not None:
-            x = self.norm(x)
-        if self.act is not None and not self.act_first:
+        x = self.norm(x)
+        if not self.act_first:
             x = self.act(x)
         return x
 
@@ -152,7 +141,6 @@ class OctreeDeconvBlock(nn.Module):
         act_kwargs = act_kwargs or {}
         norm_kwargs = norm_kwargs or {}
 
-        _disable_triton()
         self.deconv = ocnn.nn.OctreeDeconv(
             in_channels,
             out_channels,
@@ -169,10 +157,9 @@ class OctreeDeconvBlock(nn.Module):
 
     def forward(self, x: Tensor, octree: Octree, depth: int) -> Tensor:
         x = self.deconv(x, octree, depth)
-        if self.act is not None and self.act_first:
+        if self.act_first:
             x = self.act(x)
-        if self.norm is not None:
-            x = self.norm(x)
-        if self.act is not None and not self.act_first:
+        x = self.norm(x)
+        if not self.act_first:
             x = self.act(x)
         return x

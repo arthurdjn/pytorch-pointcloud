@@ -53,6 +53,9 @@ All notable changes to this project are documented in this file. The format is b
 - Added the `registration` task, its data keys and the registration metrics.
 - Added GeoTransformer with the authors' 3DMatch, KITTI and ModelNet40 weights, its loss, and its benchmark and training scripts; the ModelNet40 scores of the registration models are measured on random pairs.
 - Added the `ThreeDMatch` and `KITTIOdometry` datasets.
+- Fixed `OctreeConvBlock`, `OctreeDeconvBlock` and OctFormer turning off the `triton` kernel of every `ocnn` convolution built after them; `OctreeConvBlock(method="triton")` now runs that kernel, which does not accept CPU tensors, instead of `block_gemm`.
+- Changed the SPVCNN helpers of `models.spvcnn` to the `PointTensor` of `torchsparse` instead of a class of their own, which had a `stride` argument and the methods of `SparseTensor`.
+- Removed the unused `down_scales` attribute of `LIONBlock` and `num_stage` attribute of `VoxelMambaBackbone`.
 - Added `ops.registration`, `ops.cluster.radius_knn`, `ops.cluster.grid_cluster`, `rotation_matrix_to_quaternion`, `load_pickle`, the packed `GroupNorm`, `LogOptimalTransport`, `WeightedCircleLoss`, `assignment_negative_log_likelihood` and the `RandomPairRotate` transform.
 - Added broadcasting of batched transforms over batched point sets to `transform_points`.
 - Added `RandomJitter(distribution="uniform")`, which draws the noise uniformly in `[-sigma, sigma]`.

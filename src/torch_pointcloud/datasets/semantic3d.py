@@ -32,7 +32,7 @@ from torch_pointcloud.utils.types import PathLike
 from .pointcloud import PointCloudDataset
 from .utils import check_terms_accepted, download_url
 
-py7zr, _PY7ZR_AVAILABLE = optional_import("py7zr", url="https://github.com/miurahr/py7zr")
+py7zr, _ = optional_import("py7zr", url="https://github.com/miurahr/py7zr")
 
 # 9 raw classes; class 0 ("unlabelled") is the standard ignored label.
 Semantic3DClass = Literal[

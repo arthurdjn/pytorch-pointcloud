@@ -831,9 +831,6 @@ def ensure_msg_list(items: Sequence[Any], extra_msg: str = "") -> List[List[List
     items = ensure_list(items, recursive=True)
 
     result = []
-    if not is_iterable(items):
-        raise ValueError(f"Expected a sequence, got {type(items).__name__}. {extra_msg}")
-
     for i, item in enumerate(items):
         if not is_iterable(item):
             raise ValueError(f"Expected a sequence, got {type(item).__name__} at index {i} from {items}. {extra_msg}")

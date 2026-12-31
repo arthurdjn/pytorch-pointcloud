@@ -19,9 +19,9 @@ from torch_pointcloud.utils.types import Detection3D
 
 pytest.importorskip("lightning.pytorch")
 
-import lightning.pytorch as L  # noqa: E402
-from torchmetrics import Accuracy, JaccardIndex  # noqa: E402
-from torchmetrics.classification import MulticlassJaccardIndex  # noqa: E402
+import lightning.pytorch as L
+from torchmetrics import Accuracy, JaccardIndex
+from torchmetrics.classification import MulticlassJaccardIndex
 
 
 class DummyClassificationModel(ClassificationModel):
