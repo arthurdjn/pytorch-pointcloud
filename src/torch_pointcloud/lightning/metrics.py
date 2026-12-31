@@ -24,10 +24,10 @@ from torch_pointcloud.utils.types import Boxes3D, Detection3D, OptTensor
 
 if TYPE_CHECKING:
     from torchmetrics import Metric
-    from torchmetrics.utilities import dim_zero_cat
+    from torchmetrics.utilities.data import dim_zero_cat
 else:
     Metric, _ = optional_import("torchmetrics", "Metric", url=_TORCHMETRICS_GITHUB_URL)
-    dim_zero_cat, _ = optional_import("torchmetrics.utilities", "dim_zero_cat", url=_TORCHMETRICS_GITHUB_URL)
+    dim_zero_cat, _ = optional_import("torchmetrics.utilities.data", "dim_zero_cat", url=_TORCHMETRICS_GITHUB_URL)
 
 
 class _MatchesMetric(Metric):
@@ -69,7 +69,8 @@ class BoxMeanAveragePrecision(_MatchesMetric):
     and ground truth to its compact `box_matches` record, and `compute` returns `{"mAP@t": ...}` (averaged
     over the classes present in the targets) for each IoU threshold. An `ignore_mask` passed to `update`
     is used as the predictions' `ignore_mask` entry, excluding the flagged predictions from scoring
-    entirely (the KITTI min-height rule). `compute` scores the records of every process.
+    entirely (the KITTI min-height rule). `compute` scores the records of every process. A distributed sampler may
+    repeat scenes, so report benchmark scores from a single device.
 
     Args:
         iou_thresholds: IoU thresholds at which `mAP@t` is reported.
@@ -109,10 +110,11 @@ class BoxMeanAveragePrecision(_MatchesMetric):
 
     def compute(self) -> Dict[str, float]:
         """Score the accumulated batches and return one `mAP@t` entry per IoU threshold."""
+        matches = self.matches
         out: Dict[str, float] = {}
         for threshold in self.iou_thresholds:
             out[f"mAP@{threshold:g}"] = box_average_precision(
-                self.matches,
+                matches,
                 iou_threshold=threshold,
                 interpolation=self.interpolation,
             )
@@ -128,7 +130,8 @@ class BoxAveragePrecision(_MatchesMetric):
     convention, e.g. Car@0.7 and Pedestrian/Cyclist@0.5). Targets may carry an `ignore_mask` so predictions
     overlapping an ignore region are not counted as false positives. An `ignore_mask` passed to `update`
     is used as the predictions' `ignore_mask` entry, excluding the flagged predictions from scoring
-    entirely (the KITTI min-height rule). `compute` scores the records of every process.
+    entirely (the KITTI min-height rule). `compute` scores the records of every process. A distributed sampler may
+    repeat scenes, so report benchmark scores from a single device.
 
     Args:
         iou_per_class: Mapping of class index to the IoU threshold used to match its boxes. Keys are
@@ -173,8 +176,9 @@ class BoxAveragePrecision(_MatchesMetric):
 
     def compute(self) -> Dict[str, float]:
         """Score the accumulated batches and return one `AP/<class>` entry per class plus their `mAP`."""
+        matches = self.matches
         per_class = box_average_precision(
-            self.matches,
+            matches,
             iou_threshold=self.iou_per_class,
             average="none",
             interpolation=self.interpolation,
@@ -184,7 +188,7 @@ class BoxAveragePrecision(_MatchesMetric):
             name = self.class_names[label] if self.class_names is not None else str(label)
             out[f"AP/{name}"] = float(per_class[label])
         out["mAP"] = box_average_precision(
-            self.matches,
+            matches,
             iou_threshold=self.iou_per_class,
             interpolation=self.interpolation,
         )
@@ -202,7 +206,8 @@ class NuScenesDetection(Metric):
     from the accumulated prediction velocities in `compute` with the standard speed heuristic
     (`nuscenes_velocity_attributes`). `compute` scores the batches of every process and offsets the sample
     indices of each batch by the number of samples before it (read off the batch tensors), so scenes of
-    different updates never collide.
+    different updates never collide. A distributed sampler may repeat scenes, so report benchmark scores from a
+    single device.
 
     Args:
         class_names: Class name per label index; `barrier` and `traffic_cone` get their official special
@@ -386,7 +391,8 @@ class InstanceAveragePrecision(_MatchesMetric):
     A stateful wrapper of `instance_average_precision`: each `update` appends the `instance_matches` record of a
     scene or a packed batch (the compact reduction of predicted masks against ground-truth instances), and
     `compute` returns `{"AP/<class>": ..., "mAP": ..., "mAP@0.5": ..., "mAP@0.25": ...}`
-    following the standard indoor instance-segmentation protocol. `compute` scores the records of every process.
+    following the standard indoor instance-segmentation protocol. `compute` scores the records of every process. A
+    distributed sampler may repeat scenes, so report benchmark scores from a single device.
 
     Args:
         num_classes: Number of instance classes.
@@ -424,8 +430,9 @@ class InstanceAveragePrecision(_MatchesMetric):
 
     def compute(self) -> Dict[str, float]:
         """Score the accumulated scene records and return the per-class average precisions and their mean."""
+        matches = self.matches
         per_class = instance_average_precision(
-            self.matches,
+            matches,
             average="none",
             num_classes=self.num_classes,
             min_points=self.min_points,
@@ -441,7 +448,7 @@ class InstanceAveragePrecision(_MatchesMetric):
         out["mAP"] = float(np.mean(list(out.values()))) if out else 0.0
         for threshold in (0.5, 0.25):
             out[f"mAP@{threshold:g}"] = instance_average_precision(
-                self.matches,
+                matches,
                 iou_threshold=threshold,
                 num_classes=self.num_classes,
                 min_points=self.min_points,
