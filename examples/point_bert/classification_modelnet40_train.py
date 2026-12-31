@@ -110,7 +110,8 @@ def configure_train_transform(args: Namespace) -> T.Transform:
     entry = MODELS[args.model]
     num_points, point_all = entry["num_points"], entry["point_all"]
     sampling: List[T.Transform] = [
-        T.FarthestPointSample(pos_key=DataKeys.POS, num_samples=point_all, random_start=True),
+        T.ShufflePoint(keys=DataKeys.POS),  # random start of the sampling
+        T.FarthestPointSample(pos_key=DataKeys.POS, num_samples=point_all, random_start=False),
     ]
     if point_all > num_points:
         sampling.append(T.RandomSample(keys=DataKeys.POS, num_samples=num_points))

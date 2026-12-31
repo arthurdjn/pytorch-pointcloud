@@ -52,7 +52,8 @@ TRAIN_TRANSFORM = T.Compose(
     [
         T.KeepItems(keys=[DataKeys.POS, DataKeys.LABEL]),
         T.Rescale(keys=DataKeys.POS, method="centroid"),
-        T.FarthestPointSample(pos_key=DataKeys.POS, num_samples=POINT_ALL, random_start=True),
+        T.ShufflePoint(keys=DataKeys.POS),  # random start of the sampling
+        T.FarthestPointSample(pos_key=DataKeys.POS, num_samples=POINT_ALL, random_start=False),
         T.RandomSample(keys=DataKeys.POS, num_samples=NUM_POINTS),
         *AUGMENTATION,
     ]

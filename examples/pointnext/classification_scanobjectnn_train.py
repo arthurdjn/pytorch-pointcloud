@@ -38,7 +38,8 @@ TRAIN_TRANSFORM = T.Compose(
         T.AxisMinOffset(keys=DataKeys.POS, axis=1, dst_keys="height"),
         T.Rescale(keys=DataKeys.POS, method="centroid"),
         T.RandomRotate(keys=DataKeys.POS, axis=1, angle_range=(-180.0, 180.0), p=1.0),
-        T.FarthestPointSample(pos_key=DataKeys.POS, keys="height", num_samples=NUM_FPS_POINTS, random_start=True),
+        T.ShufflePoint(keys=[DataKeys.POS, "height"]),  # random start of the sampling
+        T.FarthestPointSample(pos_key=DataKeys.POS, keys="height", num_samples=NUM_FPS_POINTS, random_start=False),
         T.RandomSample(keys=[DataKeys.POS, "height"], num_samples=NUM_POINTS),
         T.Cat(keys=[DataKeys.POS, "height"], dst_key=DataKeys.X),
     ]
