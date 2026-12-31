@@ -6,7 +6,7 @@ import torch
 import torch.nn.functional as F
 from torch import Tensor, nn
 
-from torch_pointcloud.losses._utils import scene_splits
+from torch_pointcloud.losses._utils import box_labels, scene_splits
 from torch_pointcloud.losses.focal import one_hot_foreground, sigmoid_focal_loss
 from torch_pointcloud.losses.roi_head import roi_box_loss
 from torch_pointcloud.ops.box3d import points_in_boxes
@@ -210,7 +210,7 @@ class PointRCNNLoss(nn.Module):
             `(point_cls_labels, point_box_labels)` of shapes $(N,)$ (long) and $(N, 8)$.
         """
         gt_boxes: Tensor = data[DataKeys.BOX]
-        gt_labels: Tensor = data[DataKeys.LABEL].long() + 1
+        gt_labels = box_labels(data, self.num_classes) + 1
         gt_batch: Tensor = data[DataKeys.BATCH_BOX]
 
         num_points = point_pos.shape[0]

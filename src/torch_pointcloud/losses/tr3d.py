@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Any, Dict, Sequence, Tuple
 import torch
 from torch import Tensor, nn
 
+from torch_pointcloud.losses._utils import box_labels
 from torch_pointcloud.losses.focal import one_hot_foreground, sigmoid_focal_loss
 from torch_pointcloud.losses.iou import box_iou_loss
 from torch_pointcloud.ops.box3d import box_corners
@@ -113,7 +114,7 @@ class TR3DLoss(nn.Module):
         Returns:
             A dict with the scalar `loss` and detached `cls_loss` and `box_loss`.
         """
-        gt_boxes, gt_labels, gt_batch = data[DataKeys.BOX], data[DataKeys.LABEL].long(), data[DataKeys.BATCH_BOX]
+        gt_boxes, gt_labels, gt_batch = data[DataKeys.BOX], box_labels(data, self.num_classes), data[DataKeys.BATCH_BOX]
         box_targets = output["boxes"].new_zeros(output["boxes"].shape)
         labels = output["batch"].new_full(output["batch"].shape, -1)
         for scene in torch.unique(output["batch"]):

@@ -7,6 +7,7 @@ import torch
 import torch.nn.functional as F
 from torch import Tensor, nn
 
+from torch_pointcloud.losses._utils import box_labels
 from torch_pointcloud.losses.matching import hungarian_match_batched
 from torch_pointcloud.ops.box3d import angle_to_class, box3d_overlap, box_corners
 from torch_pointcloud.utils.data import DataKeys
@@ -203,7 +204,7 @@ class ThreeDETRLoss(nn.Module):
         its meaning. Boxes keep their packed order within a scene.
         """
         box: Tensor = data[DataKeys.BOX]
-        cls: Tensor = data[DataKeys.LABEL].long()
+        cls = box_labels(data, self.num_classes)
         box_batch: Tensor = data[DataKeys.BATCH_BOX]
         lo, hi = point_cloud_dims
         batch_size = lo.shape[0]

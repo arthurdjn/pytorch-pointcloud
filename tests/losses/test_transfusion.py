@@ -1,4 +1,4 @@
-from typing import Any, Dict, Literal, Tuple
+from typing import Any, Dict, Literal, Optional, Sequence, Tuple
 
 import pytest
 import torch
@@ -41,13 +41,15 @@ def _data(batch_size: int = 2, num_queries: int = 20, size: int = 24) -> Tuple[D
     return output, data
 
 
-def _loss(height_code: Literal["center", "top"] = "top") -> TransFusionHeadLoss:
+def _loss(
+    height_code: Literal["center", "top"] = "top", code_weights: Sequence[float] = _CODE_WEIGHTS
+) -> TransFusionHeadLoss:
     return TransFusionHeadLoss(
         _NUM_CLASSES,
         point_cloud_range=_POINT_CLOUD_RANGE,
         voxel_size=_VOXEL_SIZE,
         feature_map_stride=_STRIDE,
-        code_weights=_CODE_WEIGHTS,
+        code_weights=code_weights,
         height_code=height_code,
     )
 
@@ -255,3 +257,28 @@ def test_transfusion_loss_zero_extent_box_is_finite() -> None:
     out = _loss()(output, data)
 
     assert torch.isfinite(out["loss"]) and torch.isfinite(out["box_loss"])
+
+
+def test_transfusion_loss_ignores_a_box_outside_the_range() -> None:
+    output, data = _data()
+    expected = _loss()(output, data)
+    outside = data[DataKeys.BOX][:1] + torch.tensor([40.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
+    data = {
+        DataKeys.BOX: torch.cat([data[DataKeys.BOX], outside]),
+        DataKeys.LABEL: torch.cat([data[DataKeys.LABEL], torch.tensor([0])]),
+        DataKeys.BATCH_BOX: torch.cat([data[DataKeys.BATCH_BOX], torch.tensor([1])]),
+    }
+    torch.testing.assert_close(_loss()(output, data), expected)
+
+
+@pytest.mark.parametrize(
+    "velocity",
+    [pytest.param(None, id="missing"), pytest.param(torch.full((3, 2), float("nan")), id="nan")],
+)
+def test_transfusion_loss_unknown_velocity_adds_nothing(velocity: Optional[Tensor]) -> None:
+    output, data = _data()
+    expected = _loss()(output, data)
+    loss_fn = _loss(code_weights=(1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.2, 0.2))
+    if velocity is not None:
+        data[DataKeys.BOX] = torch.cat([data[DataKeys.BOX], velocity], dim=1)
+    torch.testing.assert_close(loss_fn(output, data), expected)

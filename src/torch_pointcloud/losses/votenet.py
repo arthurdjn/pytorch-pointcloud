@@ -7,6 +7,7 @@ import torch
 import torch.nn.functional as F
 from torch import Tensor, nn
 
+from torch_pointcloud.losses._utils import box_labels
 from torch_pointcloud.ops.box3d import angle_to_class, points_in_boxes
 from torch_pointcloud.utils.data import DataKeys
 
@@ -21,23 +22,21 @@ def _nn_distance(
     dst: Tensor,
     *,
     dst_mask: Tensor,
-    l1: bool = False,
 ) -> Tuple[Tensor, Tensor, Tensor, Tensor]:
-    r"""Bidirectional nearest-neighbor distances between two batched point sets.
+    r"""Bidirectional nearest-neighbor squared $L_2$ distances between two batched point sets.
 
     Args:
         src: Source points, shape $(B, N, 3)$.
         dst: Target points, shape $(B, M, 3)$.
         dst_mask: Mask of the valid target points, shape $(B, M)$. A masked-out target is never the nearest
             target of a source point; a source point without any valid target gets the largest finite distance.
-        l1: If `True` use the $L_1$ (sum-of-abs) distance, otherwise the squared $L_2$ distance.
 
     Returns:
         A tuple `(dist1, idx1, dist2, idx2)`: `dist1`/`idx1` give the distance to and index of each
         source point's nearest target $(B, N)$, and `dist2`/`idx2` the reverse $(B, M)$.
     """
     diff = src.unsqueeze(2) - dst.unsqueeze(1)  # (B, N, M, 3)
-    pairwise = diff.abs().sum(dim=-1) if l1 else (diff * diff).sum(dim=-1)
+    pairwise = (diff * diff).sum(dim=-1)
 
     far = pairwise.min(dim=1)
     pairwise = pairwise.masked_fill(dst_mask.unsqueeze(1) == 0, torch.finfo(pairwise.dtype).max)
@@ -75,7 +74,7 @@ class VoteNetLoss(nn.Module):
     Every target is assigned inside the loss from the packed ground-truth boxes:
 
     - **Vote:** each seed point inside a box votes for its center. A seed collects the centers of the first
-      `gt_vote_factor` boxes containing it (repeating the first when inside fewer), and the smooth-$L_1$
+      `gt_vote_factor` boxes containing it (repeating the first when inside fewer), and the $L_1$
       distance of its closest predicted vote to its closest target vote is averaged over the seeds inside
       a box.
     - **Objectness:** proposals are matched to objects by nearest center. A proposal is positive when its
@@ -86,8 +85,8 @@ class VoteNetLoss(nn.Module):
       normalized residual smooth-$L_1$) and semantic-class terms, each averaged over the positives.
 
     The library heading is counter-clockwise about $+z$ while the heading head predicts the negated angle,
-    so the heading bins are computed from $-\theta$. Scenes are padded to a common object count with zero
-    centers that take part in the proposal-to-object matching.
+    so the heading bins are computed from $-\theta$. Scenes are padded to a common object count; the padded slots
+    take part in neither the matching nor the losses.
 
     Args:
         num_classes: Number of semantic classes.
@@ -186,7 +185,7 @@ class VoteNetLoss(nn.Module):
         """
         ref = self.mean_sizes
         boxes: Tensor = data[DataKeys.BOX][:, :7].to(ref)
-        labels: Tensor = data[DataKeys.LABEL].long().to(ref.device)
+        labels = box_labels(data, self.num_classes).to(ref.device)
         box_batch: Tensor = data[DataKeys.BATCH_BOX].to(ref.device)
 
         counts = torch.bincount(box_batch, minlength=batch_size)

@@ -75,7 +75,8 @@ class AnchorHead(nn.Module):
         num_dir_bins: Number of direction bins.
         dir_offset: Direction-classifier angle offset of the checkpoint. Omitting it is deprecated since 0.0.19 (it
             warns and uses $0.78539$) and will be an error in a future release.
-        dir_limit_offset: Offset used when wrapping the decoded heading before snapping.
+        dir_limit_offset: Offset used when wrapping the decoded heading before snapping. The direction targets of
+            [`AnchorHeadLoss`][torch_pointcloud.losses.anchor.AnchorHeadLoss] assume $0$.
     """
 
     anchors: Tensor

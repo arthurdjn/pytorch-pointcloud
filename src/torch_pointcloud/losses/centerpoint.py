@@ -44,7 +44,6 @@ from torch_pointcloud.ops.heatmap import (
     draw_sparse_heatmap_targets,
     transpose_gather,
 )
-from torch_pointcloud.utils.data import DataKeys
 
 if TYPE_CHECKING:
     from torch_pointcloud.layers.center_head import CenterHeadOutput
@@ -139,17 +138,14 @@ def iou_prediction_loss(
     return F.l1_loss(pred[keep], iou * 2 - 1, reduction="sum") / keep.sum()
 
 
-def _pad_box_columns(boxes: Tensor, num_extra: int) -> Tensor:
-    r"""Keep the seven geometry columns plus `num_extra` trailing ones (e.g. velocity), zero-padding if absent."""
-    geom = boxes[:, :7]
-    if num_extra == 0:
-        return geom
-
-    if boxes.shape[1] >= 7 + num_extra:
-        extra = boxes[:, 7 : 7 + num_extra]
-    else:
-        extra = boxes.new_zeros(boxes.shape[0], num_extra)
-    return torch.cat([geom, extra], dim=1)
+def _target_columns(boxes: Tensor, code_size: int) -> Tensor:
+    r"""Box columns behind `code_size` codes: the seven of the geometry (eight codes), then e.g. the velocity."""
+    if boxes.shape[1] < code_size - 1:
+        raise ValueError(
+            f"{code_size} code weights need boxes with {code_size - 1} columns, got {boxes.shape[1]}: add the missing "
+            "ones, NaN where unknown."
+        )
+    return boxes[:, : code_size - 1]
 
 
 def _select_group(boxes: Tensor, labels: Tensor, group: List[int]) -> Tuple[Tensor, Tensor]:
@@ -250,16 +246,12 @@ class CenterHeadLoss(nn.Module):
         num_codes = 8 + (output["vel"][0].shape[1] if "vel" in output else 0)
         if num_codes != self.code_size:
             raise ValueError(f"The head regresses {num_codes} box codes but `code_weights` has {self.code_size}.")
-        num_columns = data[DataKeys.BOX].shape[1]
-        if num_columns < self.code_size - 1:
-            raise ValueError(
-                f"{self.code_size} code weights need boxes with {self.code_size - 1} columns, got {num_columns}."
-            )
 
         batch_size, _, height, width = output["heatmap"][0].shape
         device = output["heatmap"][0].device
-        boxes_per_scene, labels_per_scene = unbatch_boxes(data, batch_size, device)
-        boxes_per_scene = [_pad_box_columns(boxes, self.code_size - 8) for boxes in boxes_per_scene]
+        num_classes = max(map(max, self.class_groups)) + 1
+        boxes_per_scene, labels_per_scene = unbatch_boxes(data, batch_size, device, num_classes)
+        boxes_per_scene = [_target_columns(boxes, self.code_size) for boxes in boxes_per_scene]
         use_iou = self.iou_weight > 0 and "iou" in output
 
         total = output["heatmap"][0].new_zeros(())
@@ -412,8 +404,9 @@ class VoxelNeXtHeadLoss(nn.Module):
         batch_size = int(batch_index.max().item()) + 1 if voxel_indices.numel() else 0
         voxel_xy = voxel_indices[:, [2, 1]].float()
 
-        boxes_per_scene, labels_per_scene = unbatch_boxes(data, batch_size, voxel_indices.device)
-        boxes_per_scene = [_pad_box_columns(boxes, self.code_size - 8) for boxes in boxes_per_scene]
+        num_classes = max(map(max, self.class_groups)) + 1
+        boxes_per_scene, labels_per_scene = unbatch_boxes(data, batch_size, voxel_indices.device, num_classes)
+        boxes_per_scene = [_target_columns(boxes, self.code_size) for boxes in boxes_per_scene]
 
         total = voxel_indices.new_zeros((), dtype=torch.float32)
         hm_total = voxel_indices.new_zeros((), dtype=torch.float32)
