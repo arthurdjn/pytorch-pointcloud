@@ -30,8 +30,6 @@ SUNRGBD_BASE_URL = "https://rgbd.cs.princeton.edu/data"
 
 SUNRGBD_RELEASE_ZIP = "SUNRGBD.zip"
 SUNRGBD_TOOLBOX_ZIP = "SUNRGBDtoolbox.zip"
-SUNRGBD_META3D_V2 = "SUNRGBDMeta3DBB_v2.mat"
-SUNRGBD_META2D_V2 = "SUNRGBDMeta2DBB_v2.mat"
 TOOLBOX_META_MEMBER = "SUNRGBDtoolbox/Metadata/SUNRGBDMeta.mat"
 TOOLBOX_SPLIT_MEMBER = "SUNRGBDtoolbox/traintestSUNRGBD/allsplit.mat"
 
@@ -272,8 +270,6 @@ class SunRGBD(PointCloudDataset):
     md5: Dict[str, str] = {
         SUNRGBD_RELEASE_ZIP: "59a6919f60ecd6acb1c9a850fcb543b8",
         SUNRGBD_TOOLBOX_ZIP: "18d22e1761d36352f37232cba102f91f",
-        SUNRGBD_META3D_V2: "6aa268dabdd0293ff18aeda78ea558a7",
-        SUNRGBD_META2D_V2: "27397cfaf79277b70493940317817a51",
     }
     classes = SUNRGBD_CLASSES
 
@@ -364,7 +360,7 @@ class SunRGBD(PointCloudDataset):
 
         Path(self.raw_dir).mkdir(parents=True, exist_ok=True)
 
-        for file_name in (SUNRGBD_TOOLBOX_ZIP, SUNRGBD_META3D_V2, SUNRGBD_META2D_V2, SUNRGBD_RELEASE_ZIP):
+        for file_name in (SUNRGBD_TOOLBOX_ZIP, SUNRGBD_RELEASE_ZIP):
             out_path = Path(self.raw_dir, file_name)
 
             if (
@@ -377,7 +373,7 @@ class SunRGBD(PointCloudDataset):
                     out_path,
                     description=f"Downloading {file_name!r}",
                     show_progress=self.show_progress,
-                    overwrite=True if force else "incomplete",
+                    overwrite=True,
                 )
 
             if not is_hash_valid(out_path, expected_hash=self.md5[file_name], hash_type="md5"):

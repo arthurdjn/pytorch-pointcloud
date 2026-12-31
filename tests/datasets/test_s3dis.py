@@ -756,3 +756,10 @@ def test_load_s3dis_object_raises_on_a_malformed_value(tmp_path: Path) -> None:
 
     with pytest.raises(ValueError):
         load_s3dis_object(object_path)
+
+
+def test_tile_s3dis_room_smaller_than_a_block() -> None:
+    generator = torch.Generator().manual_seed(0)
+    room = {"pos": torch.rand(200, 3, generator=generator) * 0.3}
+    blocks = tile_s3dis_room(room, block_size=1.0, block_stride=0.5, num_nodes=None)
+    assert len(blocks) == 1 and blocks[0]["pos"].shape == (200, 3)
