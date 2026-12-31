@@ -8,14 +8,14 @@ from torch_pointcloud.layers import GeometricAttention, GeometricStructureEmbedd
 def test_geometric_structure_embedding_is_rigid_invariant() -> None:
     torch.manual_seed(0)
     embedding = GeometricStructureEmbedding(16, sigma_d=0.2, sigma_a=15.0, angle_k=3)
-    points = torch.rand(1, 20, 3)
+    pos = torch.rand(1, 20, 3)
     angle = torch.tensor(0.7)
     rotation = torch.tensor(
         [[torch.cos(angle), -torch.sin(angle), 0.0], [torch.sin(angle), torch.cos(angle), 0.0], [0.0, 0.0, 1.0]]
     )
     for shift in (torch.tensor([0.1, -0.2, 0.3]), torch.tensor([500.0, -200.0, 0.0])):
-        assert torch.allclose(embedding(points), embedding(points @ rotation.T + shift), atol=1e-2)
-    assert embedding(points).shape == (1, 20, 20, 16)
+        assert torch.allclose(embedding(pos), embedding(pos @ rotation.T + shift), atol=1e-2)
+    assert embedding(pos).shape == (1, 20, 20, 16)
 
 
 @pytest.mark.parametrize(
@@ -28,8 +28,8 @@ def test_geometric_structure_embedding_is_rigid_invariant() -> None:
 def test_geometric_structure_embedding_of_small_sets(num_points: int) -> None:
     """Fewer superpoints than `angle_k + 1` measure the angles against all the others; a single one has none."""
     embedding = GeometricStructureEmbedding(16, sigma_d=0.2, sigma_a=15.0, angle_k=3)
-    points = torch.rand(1, num_points, 3)
-    out = embedding(points)
+    pos = torch.rand(1, num_points, 3)
+    out = embedding(pos)
     assert out.shape == (1, num_points, num_points, 16)
     assert torch.isfinite(out).all()
     if num_points == 1:

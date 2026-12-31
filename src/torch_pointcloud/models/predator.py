@@ -499,18 +499,18 @@ class PredatorRegistration(RegistrationModel):
 
         Returns:
             A `Registration3D` with the `transform` $(B, 4, 4)$ of every pair and the mutual descriptor matches of the
-            sampled points as `src_points`, `ref_points`, `scores` (the descriptor similarity) and `batch`.
+            sampled points as `src_pos`, `ref_pos`, `scores` (the descriptor similarity) and `batch`.
         """
         src_batch, ref_batch = output["src_batch"], output["ref_batch"]
         batch_size = int(src_batch.max()) + 1 if src_batch.numel() else 0
         src_index = self.sample_points(output["src_overlap"] * output["src_saliency"], src_batch, batch_size, generator)
         ref_index = self.sample_points(output["ref_overlap"] * output["ref_saliency"], ref_batch, batch_size, generator)
-        src_points, src_feats, src_batch = (
+        src_pos, src_feats, src_batch = (
             output["src_pos"][src_index],
             output["src_feats"][src_index],
             src_batch[src_index],
         )
-        ref_points, ref_feats, ref_batch = (
+        ref_pos, ref_feats, ref_batch = (
             output["ref_pos"][ref_index],
             output["ref_feats"][ref_index],
             ref_batch[ref_index],
@@ -518,8 +518,8 @@ class PredatorRegistration(RegistrationModel):
 
         correspondences = knn(ref_feats, src_feats, k=1, batch_x=ref_batch, batch_y=src_batch, batch_size=batch_size)
         transform = ransac_registration(
-            src_points,
-            ref_points,
+            src_pos,
+            ref_pos,
             correspondences,
             self.distance_threshold,
             max_iterations=self.max_iterations,
@@ -539,8 +539,8 @@ class PredatorRegistration(RegistrationModel):
         src_corr, ref_corr = src_corr[mutual], ref_corr[mutual]
         return {
             "transform": transform,
-            "src_points": src_points[src_corr],
-            "ref_points": ref_points[ref_corr],
+            "src_pos": src_pos[src_corr],
+            "ref_pos": ref_pos[ref_corr],
             "scores": (src_feats[src_corr] * ref_feats[ref_corr]).sum(dim=1),
             "batch": src_batch[src_corr],
         }

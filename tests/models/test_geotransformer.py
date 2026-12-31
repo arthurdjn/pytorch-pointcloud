@@ -137,7 +137,7 @@ def test_geotransformer_forward_decode_shapes() -> None:
     num_corr = output["node_corr_batch"].numel()
     assert 0 < num_corr <= 32
     assert output["matching_scores"].shape == (num_corr, 17, 17)
-    assert output["ref_patch_points"].shape == (num_corr, 16, 3)
+    assert output["ref_patch_pos"].shape == (num_corr, 16, 3)
     assert output["src_feats_c"].shape[1] == 32
     assert torch.allclose(output["src_feats_c"].norm(dim=1), torch.ones(output["src_feats_c"].size(0)), atol=1e-4)
     assert "gt_node_corr_indices" not in output
@@ -145,8 +145,8 @@ def test_geotransformer_forward_decode_shapes() -> None:
     assert torch.allclose(registration["transform"][0, 3], torch.tensor([0.0, 0.0, 0.0, 1.0]))
     rotation = registration["transform"][0, :3, :3]
     assert torch.allclose(rotation @ rotation.T, torch.eye(3), atol=1e-4)
-    assert registration["src_points"].shape == registration["ref_points"].shape
-    assert registration["scores"].shape[0] == registration["batch"].shape[0] == registration["src_points"].shape[0]
+    assert registration["src_pos"].shape == registration["ref_pos"].shape
+    assert registration["scores"].shape[0] == registration["batch"].shape[0] == registration["src_pos"].shape[0]
 
 
 def test_geotransformer_batch_matches_single_pairs() -> None:
@@ -203,7 +203,7 @@ def test_geotransformer_decode_without_point_correspondences_is_identity() -> No
         registration = model.decode(out)
     assert out["node_corr_batch"].numel() > 0
     assert torch.equal(registration["transform"], torch.eye(4).repeat(2, 1, 1))
-    assert registration["src_points"].shape == (0, 3) and registration["batch"].shape == (0,)
+    assert registration["src_pos"].shape == (0, 3) and registration["batch"].shape == (0,)
 
 
 def test_geotransformer_decode_without_superpoint_correspondences_is_identity() -> None:
@@ -225,7 +225,7 @@ def test_geotransformer_decode_without_superpoint_correspondences_is_identity() 
         registration = model.decode(out)
     assert out["node_corr_batch"].numel() == 0
     assert torch.equal(registration["transform"], torch.eye(4).unsqueeze(0))
-    assert registration["src_points"].shape == (0, 3) and registration["scores"].shape == (0,)
+    assert registration["src_pos"].shape == (0, 3) and registration["scores"].shape == (0,)
 
 
 def test_geotransformer_runs_under_bfloat16_autocast() -> None:

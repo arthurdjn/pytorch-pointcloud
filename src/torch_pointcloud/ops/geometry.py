@@ -9,6 +9,7 @@ import torch
 from torch import Tensor
 
 from torch_pointcloud.ops.math import safe_divide
+from torch_pointcloud.utils.misc import _renamed_argument
 
 
 def axis_aligned_bounding_box(pos: Tensor) -> Tensor:
@@ -29,7 +30,8 @@ def axis_aligned_bounding_box(pos: Tensor) -> Tensor:
     return torch.tensor([cx, cy, cz, dx, dy, dz], device=pos.device)
 
 
-def transform_points(points: Tensor, transform: Tensor) -> Tensor:
+@_renamed_argument("points", "pos")
+def transform_points(pos: Tensor, transform: Tensor) -> Tensor:
     r"""Transform points using a $4 \times 4$ transformation matrix.
 
     This function applies a $4 \times 4$ transformation matrix to a set of points.
@@ -44,21 +46,21 @@ def transform_points(points: Tensor, transform: Tensor) -> Tensor:
 
     Where $R$ is a $3 \times 3$ rotation matrix and $t$ is a $3 \times 1$ translation vector. Leading dimensions
     broadcast, so one transform applies to a set of patches $(M, K, 3)$ and a batch of transforms $(B, 4, 4)$ to a
-    batch of point sets $(B, N, 3)$. The product runs outside autocast, in the dtype of `points`.
+    batch of point sets $(B, N, 3)$. The product runs outside autocast, in the dtype of `pos`.
 
     Args:
-        points: Points of shape $(\ldots, N, 3)$, in XYZ order.
+        pos: Points of shape $(\ldots, N, 3)$, in XYZ order.
         transform: Transformation matrices of shape $(\ldots, 4, 4)$, broadcastable to the leading dimensions of
-            `points`.
+            `pos`.
 
     Returns:
         The transformed points of shape $(\ldots, N, 3)$.
 
     Examples:
         ```pycon
-        >>> points = torch.tensor([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])
+        >>> pos = torch.tensor([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])
         >>> transform = torch.tensor([[1.0, 0.0, 0.0, 1.0], [0.0, 1.0, 0.0, 2.0], [0.0, 0.0, 1.0, 3.0], [0.0, 0.0, 0.0, 1.0]])
-        >>> transform_points(points, transform)
+        >>> transform_points(pos, transform)
         tensor([[2., 4., 6.],
                 [5., 7., 9.]])
 
@@ -66,8 +68,8 @@ def transform_points(points: Tensor, transform: Tensor) -> Tensor:
     """
     rotation = transform[..., :3, :3]
     translation = transform[..., :3, 3]
-    with torch.autocast(points.device.type, enabled=False):
-        return torch.matmul(points, rotation.transpose(-1, -2)) + translation.unsqueeze(-2)
+    with torch.autocast(pos.device.type, enabled=False):
+        return torch.matmul(pos, rotation.transpose(-1, -2)) + translation.unsqueeze(-2)
 
 
 def rotate(x: Tensor, R: Tensor) -> Tensor:

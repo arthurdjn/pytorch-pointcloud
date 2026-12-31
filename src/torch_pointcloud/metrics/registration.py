@@ -115,8 +115,8 @@ def root_mean_square_alignment_error(transform: Tensor, target: Tensor, informat
 
 
 def inlier_ratio(
-    src_points: Tensor,
-    ref_points: Tensor,
+    src_pos: Tensor,
+    ref_pos: Tensor,
     target: Tensor,
     radius: float,
     batch: Tensor,
@@ -124,8 +124,8 @@ def inlier_ratio(
     r"""Fraction of correspondences whose points lie within `radius` once the source is moved by the ground truth.
 
     Args:
-        src_points: Source point of each correspondence, shape $(K, 3)$.
-        ref_points: Reference point of each correspondence, shape $(K, 3)$.
+        src_pos: Source point of each correspondence, shape $(K, 3)$.
+        ref_pos: Reference point of each correspondence, shape $(K, 3)$.
         target: Ground-truth transform of each pair, shape $(B, 4, 4)$.
         radius: Distance under which a correspondence is an inlier.
         batch: Per-correspondence pair index, shape $(K,)$.
@@ -134,8 +134,8 @@ def inlier_ratio(
         The inlier ratio of each pair, shape $(B,)$, 0 for a pair without correspondences.
 
     Shape:
-        - src_points: $(K, 3)$
-        - ref_points: $(K, 3)$
+        - src_pos: $(K, 3)$
+        - ref_pos: $(K, 3)$
         - target: $(B, 4, 4)$
         - batch: $(K,)$
         - output: $(B,)$
@@ -152,13 +152,13 @@ def inlier_ratio(
         ```
     """
     batch_size = target.size(0)
-    aligned = transform_points(src_points.unsqueeze(1), target[batch]).squeeze(1)
-    inliers = (torch.linalg.norm(ref_points - aligned, dim=-1) < radius).to(aligned.dtype)
+    aligned = transform_points(src_pos.unsqueeze(1), target[batch]).squeeze(1)
+    inliers = (torch.linalg.norm(ref_pos - aligned, dim=-1) < radius).to(aligned.dtype)
     return scatter(inliers, batch, dim=0, dim_size=batch_size, reduce="mean")
 
 
 def alignment_error(
-    src_points: Tensor,
+    src_pos: Tensor,
     transform: Tensor,
     target: Tensor,
     batch: Tensor,
@@ -167,7 +167,7 @@ def alignment_error(
     of the coordinates.
 
     Args:
-        src_points: Source points, shape $(N, 3)$.
+        src_pos: Source points, shape $(N, 3)$.
         transform: Estimated transform of each pair, shape $(B, 4, 4)$.
         target: Ground-truth transform of each pair, shape $(B, 4, 4)$.
         batch: Per-point pair index, shape $(N,)$.
@@ -176,7 +176,7 @@ def alignment_error(
         The mean displacement of each pair, shape $(B,)$.
 
     Shape:
-        - src_points: $(N, 3)$
+        - src_pos: $(N, 3)$
         - transform: $(B, 4, 4)$
         - target: $(B, 4, 4)$
         - batch: $(N,)$
@@ -194,8 +194,8 @@ def alignment_error(
 
         ```
     """
-    estimated = transform_points(src_points.unsqueeze(1), transform[batch]).squeeze(1)
-    expected = transform_points(src_points.unsqueeze(1), target[batch]).squeeze(1)
+    estimated = transform_points(src_pos.unsqueeze(1), transform[batch]).squeeze(1)
+    expected = transform_points(src_pos.unsqueeze(1), target[batch]).squeeze(1)
     distances = torch.linalg.norm(estimated - expected, dim=-1)
     return scatter(distances, batch, dim=0, dim_size=target.size(0), reduce="mean")
 

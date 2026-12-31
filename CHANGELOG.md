@@ -46,6 +46,7 @@ All notable changes to this project are documented in this file. The format is b
 - Added `normalize_by_positive_neighbors` to `KPConv`, `KPConvBlock` and `KPResidualBlock`, and `max_num_neighbors` to `KPResidualBlock`.
 - Added a `prefix` argument to `extract_zip`, limiting the extracted members.
 - Changed `KPConvBlock` and `KPResidualBlock` to pass the batch index to the normalizations that take one.
+- Renamed the `points` argument of `transform_points`, `minimal_enclosing_ball` and `rescale` to `pos`; the former keyword still works with a `FutureWarning` and will be removed in a future release.
 - Added Predator (`PredatorRegistration`) with the authors' 3DMatch, KITTI and ModelNet40 weights, and RegTR (`RegTRRegistration`) with their 3DMatch and ModelNet40 weights, and their benchmark scripts.
 - Added `ops.registration.ransac_registration`.
 - Added the `RandomPlaneCrop` transform, `dst_transform_key` to `RandomRotate` and `RandomTranslate`, and `classes` to `ModelNet40Hdf5`.

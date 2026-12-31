@@ -10,7 +10,7 @@ def _output(batch_size: int = 2, num_nodes: int = 6, num_corr: int = 4, k: int =
     feats = torch.nn.functional.normalize(torch.randn(batch_size * num_nodes, 16), dim=1)
     node_batch = torch.arange(batch_size).repeat_interleave(num_nodes)
     gt_indices = torch.stack([torch.arange(num_nodes), torch.arange(num_nodes)], dim=1).repeat(batch_size, 1)
-    patch_points = torch.rand(batch_size * num_corr, k, 3)
+    patch_pos = torch.rand(batch_size * num_corr, k, 3)
     return {
         "ref_feats_c": feats,
         "src_feats_c": feats.clone(),
@@ -20,8 +20,8 @@ def _output(batch_size: int = 2, num_nodes: int = 6, num_corr: int = 4, k: int =
         "gt_node_corr_overlaps": torch.full((batch_size * num_nodes,), 0.6),
         "gt_node_corr_batch": node_batch.clone(),
         "node_corr_batch": torch.arange(batch_size).repeat_interleave(num_corr),
-        "ref_patch_points": patch_points,
-        "src_patch_points": patch_points.clone(),
+        "ref_patch_pos": patch_pos,
+        "src_patch_pos": patch_pos.clone(),
         "ref_patch_masks": torch.ones(batch_size * num_corr, k, dtype=torch.bool),
         "src_patch_masks": torch.ones(batch_size * num_corr, k, dtype=torch.bool),
         "matching_scores": torch.log_softmax(torch.randn(batch_size * num_corr, k + 1, k + 1), dim=-1),
@@ -50,7 +50,7 @@ def test_geotransformer_fine_loss_rewards_matching_diagonal() -> None:
 
 def test_geotransformer_fine_loss_without_patches_is_zero() -> None:
     output = _output(batch_size=1)
-    for key in ("ref_patch_points", "src_patch_points", "ref_patch_masks", "src_patch_masks", "matching_scores"):
+    for key in ("ref_patch_pos", "src_patch_pos", "ref_patch_masks", "src_patch_masks", "matching_scores"):
         output[key] = output[key][:0]
     output["node_corr_batch"] = output["node_corr_batch"][:0]
     output["matching_scores"].requires_grad_(True)

@@ -104,15 +104,15 @@ class Registration3D(TypedDict):
 
     Attributes:
         transform: Estimated transform of each source onto its reference, shape $(B, 4, 4)$.
-        src_points: Source point of each correspondence, shape $(K, 3)$.
-        ref_points: Reference point of each correspondence, shape $(K, 3)$.
+        src_pos: Source point of each correspondence, shape $(K, 3)$.
+        ref_pos: Reference point of each correspondence, shape $(K, 3)$.
         scores: Confidence of each correspondence, shape $(K,)$.
         batch: Per-correspondence pair index, shape $(K,)$.
     """
 
     transform: Tensor
-    src_points: NotRequired[Tensor]
-    ref_points: NotRequired[Tensor]
+    src_pos: NotRequired[Tensor]
+    ref_pos: NotRequired[Tensor]
     scores: NotRequired[Tensor]
     batch: NotRequired[Tensor]
 

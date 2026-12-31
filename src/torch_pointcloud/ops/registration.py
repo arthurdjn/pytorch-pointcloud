@@ -21,21 +21,21 @@ from torch_pointcloud.utils.types import OptTensor
 
 # inspired by: https://github.com/XuyangBai/PointDSC/blob/5ca8ce5e2a4f9d0cec4b8e4dd46ce7a1be2d8e52/models/common.py#L36
 def weighted_procrustes(
-    src_points: Tensor,
-    ref_points: Tensor,
+    src_pos: Tensor,
+    ref_pos: Tensor,
     weights: OptTensor = None,
     weight_threshold: float = 0.0,
 ) -> Tensor:
-    r"""Rigid transform aligning `src_points` onto `ref_points` by weighted SVD (the Kabsch solution).
+    r"""Rigid transform aligning `src_pos` onto `ref_pos` by weighted SVD (the Kabsch solution).
 
     Weights below `weight_threshold` are zeroed, then normalized to sum to one per set; a set without any positive
     weight gets the identity. The rotation is the closest proper rotation to the weighted cross-covariance, with the
     reflection corrected through the sign of its determinant. The fit runs in at least float32, outside autocast, and
-    the transforms come back in the dtype of `src_points`.
+    the transforms come back in the dtype of `src_pos`.
 
     Args:
-        src_points: Source correspondences, shape $(\ldots, N, 3)$.
-        ref_points: Reference correspondences aligned to `src_points`, same shape.
+        src_pos: Source correspondences, shape $(\ldots, N, 3)$.
+        ref_pos: Reference correspondences aligned to `src_pos`, same shape.
         weights: Per-correspondence weights, shape $(\ldots, N)$; `None` weights every pair equally.
         weight_threshold: Weights strictly below it are ignored.
 
@@ -43,8 +43,8 @@ def weighted_procrustes(
         The transforms mapping the source onto the reference, shape $(\ldots, 4, 4)$.
 
     Shape:
-        - src_points: $(\ldots, N, 3)$
-        - ref_points: $(\ldots, N, 3)$
+        - src_pos: $(\ldots, N, 3)$
+        - ref_pos: $(\ldots, N, 3)$
         - weights: $(\ldots, N)$
         - output: $(\ldots, 4, 4)$
 
@@ -60,25 +60,25 @@ def weighted_procrustes(
         ```
     """
     # SVD and determinant have no half-precision kernels, so the fit runs in at least float32 and outside autocast.
-    dtype = src_points.dtype
+    dtype = src_pos.dtype
     compute_dtype = torch.promote_types(dtype, torch.float32)
-    batch_shape, num_points = src_points.shape[:-2], src_points.size(-2)
+    batch_shape, num_points = src_pos.shape[:-2], src_pos.size(-2)
     num_sets = math.prod(batch_shape)
-    with torch.autocast(src_points.device.type, enabled=False):
-        src_points = src_points.reshape(num_sets, num_points, 3).to(compute_dtype)
-        ref_points = ref_points.reshape(num_sets, num_points, 3).to(compute_dtype)
+    with torch.autocast(src_pos.device.type, enabled=False):
+        src_pos = src_pos.reshape(num_sets, num_points, 3).to(compute_dtype)
+        ref_pos = ref_pos.reshape(num_sets, num_points, 3).to(compute_dtype)
         if weights is None:
-            weights = torch.ones_like(src_points[:, :, 0])
+            weights = torch.ones_like(src_pos[:, :, 0])
         weights = weights.reshape(num_sets, num_points).to(compute_dtype)
         weights = torch.where(weights < weight_threshold, torch.zeros_like(weights), weights)
         total = weights.sum(dim=1, keepdim=True)
         weights = weights / torch.where(total > 0, total, 1.0)
         weights = weights.unsqueeze(2)  # (B, N, 1)
 
-        src_centroid = torch.sum(src_points * weights, dim=1, keepdim=True)  # (B, 1, 3)
-        ref_centroid = torch.sum(ref_points * weights, dim=1, keepdim=True)  # (B, 1, 3)
-        src_centered = src_points - src_centroid
-        ref_centered = ref_points - ref_centroid
+        src_centroid = torch.sum(src_pos * weights, dim=1, keepdim=True)  # (B, 1, 3)
+        ref_centroid = torch.sum(ref_pos * weights, dim=1, keepdim=True)  # (B, 1, 3)
+        src_centered = src_pos - src_centroid
+        ref_centered = ref_pos - ref_centroid
 
         covariance = src_centered.transpose(1, 2) @ (weights * ref_centered)  # (B, 3, 3)
         u, _, vh = torch.linalg.svd(covariance)
@@ -145,8 +145,8 @@ def mutual_topk_correspondences(
 
 @torch.no_grad()
 def local_to_global_registration(
-    src_points: Tensor,
-    ref_points: Tensor,
+    src_pos: Tensor,
+    ref_pos: Tensor,
     scores: Tensor,
     group: Tensor,
     acceptance_radius: float,
@@ -162,8 +162,8 @@ def local_to_global_registration(
     correspondence the transform is the identity. The registration runs outside autocast.
 
     Args:
-        src_points: Source point of every correspondence, shape $(C, 3)$.
-        ref_points: Reference point of every correspondence, shape $(C, 3)$.
+        src_pos: Source point of every correspondence, shape $(C, 3)$.
+        ref_pos: Reference point of every correspondence, shape $(C, 3)$.
         scores: Weight of every correspondence, shape $(C,)$.
         group: Hypothesis every correspondence belongs to, shape $(C,)$, sorted.
         acceptance_radius: Residual under which a correspondence is an inlier of a transform.
@@ -174,8 +174,8 @@ def local_to_global_registration(
         The transform moving the source onto the reference, shape $(4, 4)$.
 
     Shape:
-        - src_points: $(C, 3)$
-        - ref_points: $(C, 3)$
+        - src_pos: $(C, 3)$
+        - ref_pos: $(C, 3)$
         - scores: $(C,)$
         - group: $(C,)$
         - output: $(4, 4)$
@@ -192,41 +192,41 @@ def local_to_global_registration(
 
         ```
     """
-    if src_points.size(0) == 0:
-        return torch.eye(4, dtype=src_points.dtype, device=src_points.device)
+    if src_pos.size(0) == 0:
+        return torch.eye(4, dtype=src_pos.dtype, device=src_pos.device)
 
     def inlier_scores(transform: Tensor) -> Tensor:
-        residuals = torch.linalg.norm(ref_points - transform_points(src_points, transform), dim=1)
+        residuals = torch.linalg.norm(ref_pos - transform_points(src_pos, transform), dim=1)
         return scores * (residuals < acceptance_radius).float()
 
     # Residuals in half precision would blur the inlier test, so the registration runs outside autocast.
-    with torch.autocast(src_points.device.type, enabled=False):
+    with torch.autocast(src_pos.device.type, enabled=False):
         counts = torch.bincount(group)
         proposals = mask_to_index(counts >= min_group_size)
         if proposals.numel() > 0:
             max_group_size = int(counts[proposals].max())
-            group_src_points, _ = to_dense_batch(src_points, group, max_num_nodes=max_group_size)
-            group_ref_points, _ = to_dense_batch(ref_points, group, max_num_nodes=max_group_size)
+            group_src_pos, _ = to_dense_batch(src_pos, group, max_num_nodes=max_group_size)
+            group_ref_pos, _ = to_dense_batch(ref_pos, group, max_num_nodes=max_group_size)
             group_scores, _ = to_dense_batch(scores, group, max_num_nodes=max_group_size)
             transforms = weighted_procrustes(
-                group_src_points[proposals], group_ref_points[proposals], group_scores[proposals]
+                group_src_pos[proposals], group_ref_pos[proposals], group_scores[proposals]
             )
-            aligned = transform_points(src_points.unsqueeze(0), transforms)  # (P, C, 3)
-            inliers = torch.linalg.norm(ref_points.unsqueeze(0) - aligned, dim=2) < acceptance_radius
+            aligned = transform_points(src_pos.unsqueeze(0), transforms)  # (P, C, 3)
+            inliers = torch.linalg.norm(ref_pos.unsqueeze(0) - aligned, dim=2) < acceptance_radius
             current_scores = scores * inliers[inliers.sum(dim=1).argmax()].float()
         else:
-            current_scores = inlier_scores(weighted_procrustes(src_points, ref_points, scores))
+            current_scores = inlier_scores(weighted_procrustes(src_pos, ref_pos, scores))
 
-        transform = weighted_procrustes(src_points, ref_points, current_scores)
+        transform = weighted_procrustes(src_pos, ref_pos, current_scores)
         for _ in range(num_refinement_steps - 1):
-            transform = weighted_procrustes(src_points, ref_points, inlier_scores(transform))
+            transform = weighted_procrustes(src_pos, ref_pos, inlier_scores(transform))
     return transform
 
 
 @torch.no_grad()
 def ransac_registration(
-    src_points: Tensor,
-    ref_points: Tensor,
+    src_pos: Tensor,
+    ref_pos: Tensor,
     correspondences: Tensor,
     distance_threshold: float,
     max_iterations: int,
@@ -251,10 +251,10 @@ def ransac_registration(
     hypothesis gets the identity. The registration runs outside autocast.
 
     Args:
-        src_points: Source points, shape $(N, 3)$.
-        ref_points: Reference points, shape $(M, 3)$.
-        correspondences: Putative `[source, reference]` correspondences, indices into `src_points` and
-            `ref_points` of the same pair, shape $(2, C)$.
+        src_pos: Source points, shape $(N, 3)$.
+        ref_pos: Reference points, shape $(M, 3)$.
+        correspondences: Putative `[source, reference]` correspondences, indices into `src_pos` and
+            `ref_pos` of the same pair, shape $(2, C)$.
         distance_threshold: Residual under which a point is an inlier of a transform.
         max_iterations: Number of hypotheses drawn for every pair.
         max_validations: Number of validated hypotheses of a pair that are scored.
@@ -269,8 +269,8 @@ def ransac_registration(
         The transform moving the source onto the reference of every pair, shape $(B, 4, 4)$.
 
     Shape:
-        - src_points: $(N, 3)$
-        - ref_points: $(M, 3)$
+        - src_pos: $(N, 3)$
+        - ref_pos: $(M, 3)$
         - correspondences: $(2, C)$
         - batch: $(N,)$
         - ref_batch: $(M,)$
@@ -291,18 +291,18 @@ def ransac_registration(
         raise ValueError(f"`sample_size` must be at least 3, got {sample_size}.")
 
     if batch is None:
-        batch = src_points.new_zeros(src_points.size(0), dtype=torch.long)
+        batch = src_pos.new_zeros(src_pos.size(0), dtype=torch.long)
     if ref_batch is None:
-        ref_batch = ref_points.new_zeros(ref_points.size(0), dtype=torch.long)
+        ref_batch = ref_pos.new_zeros(ref_pos.size(0), dtype=torch.long)
     if batch_size is None:
         batch_size = int(batch.max()) + 1 if batch.numel() else 1
 
-    identity = torch.eye(4, dtype=src_points.dtype, device=src_points.device).repeat(batch_size, 1, 1)
+    identity = torch.eye(4, dtype=src_pos.dtype, device=src_pos.device).repeat(batch_size, 1, 1)
     if correspondences.size(1) == 0:
         return identity
 
-    with torch.autocast(src_points.device.type, enabled=False):
-        src_points, ref_points = src_points.float(), ref_points.float()
+    with torch.autocast(src_pos.device.type, enabled=False):
+        src_pos, ref_pos = src_pos.float(), ref_pos.float()
         corr_batch = batch[correspondences[0]]
         order = torch.argsort(corr_batch, stable=True)
         src_corr, ref_corr = correspondences[:, order]
@@ -310,14 +310,14 @@ def ransac_registration(
         ptr = cumsum(counts)[:-1]
 
         # A pair without correspondences draws from the last one of the previous pair and keeps none of its draws.
-        draw_device = generator_device(generator, src_points.device)
+        draw_device = generator_device(generator, src_pos.device)
         draws = torch.rand(batch_size, max_iterations, sample_size, generator=generator, device=draw_device)
-        draws = draws.to(src_points.device)
+        draws = draws.to(src_pos.device)
         picks = (draws * counts.view(-1, 1, 1)).long().clamp(max=(counts - 1).clamp(min=0).view(-1, 1, 1))
         picks = (picks + ptr.view(-1, 1, 1)).clamp(max=src_corr.numel() - 1)
         has_corr = (counts > 0).view(-1, 1).expand(-1, max_iterations)
 
-        sample_src, sample_ref = src_points[src_corr[picks]], ref_points[ref_corr[picks]]  # (B, I, S, 3)
+        sample_src, sample_ref = src_pos[src_corr[picks]], ref_pos[ref_corr[picks]]  # (B, I, S, 3)
         src_lengths = torch.linalg.norm(sample_src.unsqueeze(-2) - sample_src.unsqueeze(-3), dim=-1)  # (B, I, S, S)
         ref_lengths = torch.linalg.norm(sample_ref.unsqueeze(-2) - sample_ref.unsqueeze(-3), dim=-1)
         similar = (src_lengths >= ref_lengths * edge_length_ratio) & (ref_lengths >= src_lengths * edge_length_ratio)
@@ -342,8 +342,8 @@ def ransac_registration(
             return identity
 
         num_hypotheses = pairs.numel()
-        src_dense, src_mask = to_dense_batch(src_points, batch, batch_size=batch_size)  # (B, N_max, 3)
-        ref_dense, ref_mask = to_dense_batch(ref_points, ref_batch, batch_size=batch_size)  # (B, M_max, 3)
+        src_dense, src_mask = to_dense_batch(src_pos, batch, batch_size=batch_size)  # (B, N_max, 3)
+        ref_dense, ref_mask = to_dense_batch(ref_pos, ref_batch, batch_size=batch_size)  # (B, M_max, 3)
         moved = transform_points(src_dense[pairs], transforms)[src_mask[pairs]]  # (H * N_b, 3)
         moved_batch = mask_to_index(src_mask[pairs].flatten()) // src_mask.size(1)
         targets = ref_dense[pairs][ref_mask[pairs]]  # (H * M_b, 3)
@@ -369,7 +369,7 @@ def ransac_registration(
 
 @torch.no_grad()
 def point_to_node_partition(
-    points: Tensor,
+    pos: Tensor,
     nodes: Tensor,
     point_limit: int,
 ) -> Tuple[Tensor, Tensor, Tensor, Tensor]:
@@ -379,7 +379,7 @@ def point_to_node_partition(
     keeps the nearest ones, a node with fewer is padded with the index $N$ (a shadow row) and masked.
 
     Args:
-        points: Fine points, shape $(N, 3)$.
+        pos: Fine points, shape $(N, 3)$.
         nodes: Coarse points, shape $(M, 3)$.
         point_limit: Patch size $K$.
 
@@ -389,7 +389,7 @@ def point_to_node_partition(
         the validity of every patch slot $(M, K)$.
 
     Shape:
-        - points: $(N, 3)$
+        - pos: $(N, 3)$
         - nodes: $(M, 3)$
         - output: $(N,)$, $(M,)$, $(M, K)$ and $(M, K)$
 
@@ -397,31 +397,31 @@ def point_to_node_partition(
         ```pycon
         >>> import torch
         >>> from torch_pointcloud.ops.registration import point_to_node_partition
-        >>> points = torch.tensor([[0.0, 0, 0], [0.1, 0, 0], [5.0, 0, 0]])
+        >>> pos = torch.tensor([[0.0, 0, 0], [0.1, 0, 0], [5.0, 0, 0]])
         >>> nodes = torch.tensor([[0.0, 0, 0], [5.0, 0, 0]])
-        >>> point_to_node, node_masks, knn_indices, knn_masks = point_to_node_partition(points, nodes, 2)
+        >>> point_to_node, node_masks, knn_indices, knn_masks = point_to_node_partition(pos, nodes, 2)
         >>> point_to_node.tolist(), knn_indices.tolist(), knn_masks.tolist()
         ([0, 0, 1], [[0, 1], [2, 3]], [[True, True], [True, False]])
 
         ```
     """
-    dist_mat = torch.linalg.vector_norm(nodes.unsqueeze(1) - points, dim=2)  # (M, N)
+    dist_mat = torch.linalg.vector_norm(nodes.unsqueeze(1) - pos, dim=2)  # (M, N)
     point_to_node = dist_mat.min(dim=0)[1]  # (N,)
     node_masks = index_to_mask(point_to_node, size=nodes.size(0))
 
     matching_masks = torch.zeros_like(dist_mat, dtype=torch.bool)
-    point_indices = torch.arange(points.size(0), device=points.device)
+    point_indices = torch.arange(pos.size(0), device=pos.device)
     matching_masks[point_to_node, point_indices] = True
     dist_mat.masked_fill_(~matching_masks, torch.inf)
 
-    k = min(point_limit, points.size(0))
+    k = min(point_limit, pos.size(0))
     node_knn_indices = dist_mat.topk(k=k, dim=1, largest=False)[1]  # (M, k)
     node_knn_node_indices = point_to_node[node_knn_indices]  # (M, k)
     node_indices = torch.arange(nodes.size(0), device=nodes.device).unsqueeze(1).expand(-1, k)
     node_knn_masks = node_knn_node_indices == node_indices
-    node_knn_indices.masked_fill_(~node_knn_masks, points.size(0))
+    node_knn_indices.masked_fill_(~node_knn_masks, pos.size(0))
     if k < point_limit:
-        node_knn_indices = F.pad(node_knn_indices, (0, point_limit - k), value=points.size(0))
+        node_knn_indices = F.pad(node_knn_indices, (0, point_limit - k), value=pos.size(0))
         node_knn_masks = F.pad(node_knn_masks, (0, point_limit - k), value=False)
     return point_to_node, node_masks, node_knn_indices, node_knn_masks
 
@@ -430,8 +430,8 @@ def point_to_node_partition(
 def node_correspondences(
     src_nodes: Tensor,
     ref_nodes: Tensor,
-    src_knn_points: Tensor,
-    ref_knn_points: Tensor,
+    src_knn_pos: Tensor,
+    ref_knn_pos: Tensor,
     transform: Tensor,
     radius: float,
     src_masks: OptTensor = None,
@@ -448,8 +448,8 @@ def node_correspondences(
     Args:
         src_nodes: Source nodes, shape $(N, 3)$.
         ref_nodes: Reference nodes, shape $(M, 3)$.
-        src_knn_points: Source patches, shape $(N, K, 3)$.
-        ref_knn_points: Reference patches, shape $(M, K, 3)$.
+        src_knn_pos: Source patches, shape $(N, K, 3)$.
+        ref_knn_pos: Reference patches, shape $(M, K, 3)$.
         transform: Ground-truth transform of the source onto the reference, shape $(4, 4)$.
         radius: Distance under which two points match.
         src_masks: Nodes of the source with a non-empty patch, shape $(N,)$.
@@ -464,8 +464,8 @@ def node_correspondences(
     Shape:
         - src_nodes: $(N, 3)$
         - ref_nodes: $(M, 3)$
-        - src_knn_points: $(N, K, 3)$
-        - ref_knn_points: $(M, K, 3)$
+        - src_knn_pos: $(N, K, 3)$
+        - ref_knn_pos: $(M, K, 3)$
         - transform: $(4, 4)$
         - src_masks: $(N,)$
         - ref_masks: $(M,)$
@@ -486,23 +486,23 @@ def node_correspondences(
         ```
     """
     src_nodes = transform_points(src_nodes, transform)
-    src_knn_points = transform_points(src_knn_points, transform)
+    src_knn_pos = transform_points(src_knn_pos, transform)
 
     if ref_masks is None:
         ref_masks = torch.ones(ref_nodes.size(0), dtype=torch.bool, device=ref_nodes.device)
     if src_masks is None:
         src_masks = torch.ones(src_nodes.size(0), dtype=torch.bool, device=src_nodes.device)
     if ref_knn_masks is None:
-        ref_knn_masks = torch.ones(ref_knn_points.shape[:2], dtype=torch.bool, device=ref_nodes.device)
+        ref_knn_masks = torch.ones(ref_knn_pos.shape[:2], dtype=torch.bool, device=ref_nodes.device)
     if src_knn_masks is None:
-        src_knn_masks = torch.ones(src_knn_points.shape[:2], dtype=torch.bool, device=src_nodes.device)
+        src_knn_masks = torch.ones(src_knn_pos.shape[:2], dtype=torch.bool, device=src_nodes.device)
 
     node_mask_mat = ref_masks.unsqueeze(1) & src_masks.unsqueeze(0)  # (M, N)
 
-    ref_knn_dists = torch.linalg.norm(ref_knn_points - ref_nodes.unsqueeze(1), dim=-1)  # (M, K)
+    ref_knn_dists = torch.linalg.norm(ref_knn_pos - ref_nodes.unsqueeze(1), dim=-1)  # (M, K)
     ref_knn_dists.masked_fill_(~ref_knn_masks, 0.0)
     ref_max_dists = ref_knn_dists.max(1)[0]
-    src_knn_dists = torch.linalg.norm(src_knn_points - src_nodes.unsqueeze(1), dim=-1)  # (N, K)
+    src_knn_dists = torch.linalg.norm(src_knn_pos - src_nodes.unsqueeze(1), dim=-1)  # (N, K)
     src_knn_dists.masked_fill_(~src_knn_masks, 0.0)
     src_max_dists = src_knn_dists.max(1)[0]
     dist_mat = torch.linalg.vector_norm(ref_nodes.unsqueeze(1) - src_nodes, dim=2)  # (M, N)
@@ -512,13 +512,11 @@ def node_correspondences(
 
     ref_knn_masks = ref_knn_masks[sel_ref_indices]  # (P, K)
     src_knn_masks = src_knn_masks[sel_src_indices]  # (P, K)
-    ref_knn_points = ref_knn_points[sel_ref_indices]  # (P, K, 3)
-    src_knn_points = src_knn_points[sel_src_indices]  # (P, K, 3)
+    ref_knn_pos = ref_knn_pos[sel_ref_indices]  # (P, K, 3)
+    src_knn_pos = src_knn_pos[sel_src_indices]  # (P, K, 3)
     point_mask_mat = ref_knn_masks.unsqueeze(2) & src_knn_masks.unsqueeze(1)  # (P, K, K)
 
-    point_dist_mat = torch.linalg.vector_norm(
-        ref_knn_points.unsqueeze(2) - src_knn_points.unsqueeze(1), dim=3
-    )  # (P, K, K)
+    point_dist_mat = torch.linalg.vector_norm(ref_knn_pos.unsqueeze(2) - src_knn_pos.unsqueeze(1), dim=3)  # (P, K, K)
     point_overlap_mat = (point_dist_mat < radius) & point_mask_mat
     ref_overlap_counts = torch.count_nonzero(point_overlap_mat.sum(-1), dim=-1).float()
     src_overlap_counts = torch.count_nonzero(point_overlap_mat.sum(-2), dim=-1).float()

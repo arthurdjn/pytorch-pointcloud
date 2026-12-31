@@ -198,8 +198,8 @@ def evaluate(model: GeoTransformerRegistration, loader: DataLoader, device: str)
         target = data[DataKeys.TRANSFORM]
         inlier_ratios.append(
             inlier_ratio(
-                registration["src_points"],
-                registration["ref_points"],
+                registration["src_pos"],
+                registration["ref_pos"],
                 target,
                 INLIER_RADIUS,
                 registration["batch"],

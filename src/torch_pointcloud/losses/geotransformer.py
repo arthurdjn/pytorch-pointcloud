@@ -115,11 +115,11 @@ class GeoTransformerLoss(nn.Module):
         return torch.stack(losses).mean()
 
     def fine_loss(self, output: "GeoTransformerOutput", transform: Tensor) -> Tensor:
-        src_points = transform_points(output["src_patch_points"], transform[output["node_corr_batch"]])
+        src_pos = transform_points(output["src_patch_pos"], transform[output["node_corr_batch"]])
         return assignment_negative_log_likelihood(
             output["matching_scores"],
-            output["ref_patch_points"],
-            src_points,
+            output["ref_patch_pos"],
+            src_pos,
             self.positive_radius,
             row_mask=output["ref_patch_masks"],
             col_mask=output["src_patch_masks"],
