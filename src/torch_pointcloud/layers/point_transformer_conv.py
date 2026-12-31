@@ -90,7 +90,7 @@ class PointTransformerConv(MessagePassing):
         num_groups: int = 8,
         pos_nn: Optional[Callable[[Tensor], Tensor]] = None,
         attn_nn: Optional[Callable[[Tensor], Tensor]] = None,
-        add_self_loops: bool = False,  # noqa: F811
+        add_self_loops: bool = False,
         bias: bool = False,
         **kwargs: Unpack[MessagePassingParams],
     ) -> None:
