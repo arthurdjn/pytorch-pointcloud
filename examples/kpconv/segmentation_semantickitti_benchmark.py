@@ -1,4 +1,15 @@
-"""Benchmark the KP-FCNN SemanticKITTI model on sequence 08 with Open3D-ML's sphere-voting protocol."""
+"""Benchmark the KP-FCNN SemanticKITTI model on sequence 08 with Open3D-ML's sphere-voting protocol.
+
+NOTE: 51.03 is the score on the first 200 scans (`--limit 200`). On these scans the code below gives the released file
+30.20 mIoU and 76.52 OA. Its height feature is relative to the sphere center, the one used here is the absolute height.
+
+```python
+# isl-org/Open3D-ML at a3d0f7a (v0.20.0), with ml3d/configs/kpconv_semantickitti.yml as `cfg`
+pipeline = SemanticSegmentation(KPFCNN(**cfg.model), device="cuda", **cfg.pipeline)
+pipeline.load_ckpt("kpconv_semantickitti_202009090354utc.pth")
+pipeline.run_inference({"point": points, "feat": None, "label": labels})  # for each scan
+```
+"""
 
 import os
 from argparse import ArgumentParser, Namespace
